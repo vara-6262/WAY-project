@@ -28,7 +28,6 @@ class PlaceWizard extends ConsumerStatefulWidget {
 class _PlaceWizardState extends ConsumerState<PlaceWizard> {
   int _step = 0;
   late final TextEditingController _name;
-  late final TextEditingController _description;
   late String _glyphKey;
   late bool _useCore;
   late List<String> _taskIds;
@@ -38,7 +37,6 @@ class _PlaceWizardState extends ConsumerState<PlaceWizard> {
     super.initState();
     final p = widget.existing;
     _name = TextEditingController(text: p?.name ?? '');
-    _description = TextEditingController(text: p?.description ?? '');
     _glyphKey = p?.glyphKey ?? 'pin';
     _useCore = p?.useCore ?? true;
     _taskIds = List.of(p?.taskIds ?? const <String>[]);
@@ -47,7 +45,6 @@ class _PlaceWizardState extends ConsumerState<PlaceWizard> {
   @override
   void dispose() {
     _name.dispose();
-    _description.dispose();
     super.dispose();
   }
 
@@ -63,7 +60,7 @@ class _PlaceWizardState extends ConsumerState<PlaceWizard> {
         id: newId(),
         name: _name.text.trim(),
         glyphKey: _glyphKey,
-        description: _description.text.trim(),
+        description: '',
         useCore: _useCore,
         taskIds: _taskIds,
       );
@@ -80,7 +77,6 @@ class _PlaceWizardState extends ConsumerState<PlaceWizard> {
         existing.copyWith(
           name: _name.text.trim(),
           glyphKey: _glyphKey,
-          description: _description.text.trim(),
           useCore: _useCore,
           taskIds: _taskIds,
         ),
@@ -130,13 +126,6 @@ class _PlaceWizardState extends ConsumerState<PlaceWizard> {
           icons: placeGlyphs,
           selected: _glyphKey,
           onSelect: (key) => setState(() => _glyphKey = key),
-        ),
-        const SizedBox(height: 15),
-        LabeledField(
-          label: context.s.descriptionOptional,
-          controller: _description,
-          hint: 'Che periodo e\', e cosa cambia rispetto agli altri.',
-          multiline: true,
         ),
       ],
     );

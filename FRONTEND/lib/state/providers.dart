@@ -346,15 +346,23 @@ class AppController extends Notifier<AppData> {
     required int start,
     required int end,
     required DomainPeriod period,
-  }) =>
-      updateTask(t.copyWith(
-        name: name,
-        criteria: _mkCriteria(requirements),
-        days: days,
-        start: start,
-        end: end,
-        period: period,
-      ));
+    String? triggerId,
+    int? windowMinutes,
+  }) {
+    // Task codipendente: l'orario fisso non si applica (decide la finestra del
+    // trigger); giorni = sottoinsieme di quelli del trigger, periodo giornaliero.
+    final codep = triggerId != null;
+    updateTask(t.copyWith(
+      name: name,
+      criteria: _mkCriteria(requirements),
+      days: days,
+      start: codep ? 0 : start,
+      end: codep ? 23 : end,
+      period: codep ? DomainPeriod.daily : period,
+      triggerId: codep ? triggerId : null,
+      windowMinutes: windowMinutes ?? t.windowMinutes,
+    ));
+  }
 
   // --- Storico livelli (per il level down) ----------------------------------
 
@@ -590,6 +598,28 @@ class AppController extends Notifier<AppData> {
 
   void addPlace(Place place) =>
       _write(state.copyWith(places: [...state.places, place]));
+
+  /// Aggiunge una task a un ambiente (dedup). Se e' codipendente, trascina
+  /// anche il trigger, cosi' la dipendente puo' sbloccarsi davvero.
+  void addTaskToPlace(String placeId, String taskId, {String? alsoTrigger}) {
+    _write(state.copyWith(
+      places: [
+        for (final p in state.places)
+          if (p.id == placeId)
+            p.copyWith(
+              taskIds: <String>{
+                ...p.taskIds,
+                taskId,
+                if (alsoTrigger != null &&
+                    !(p.useCore && state.isCore(alsoTrigger)))
+                  alsoTrigger,
+              }.toList(),
+            )
+          else
+            p,
+      ],
+    ));
+  }
 
   void updatePlace(Place place) => _write(
         state.copyWith(

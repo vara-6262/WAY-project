@@ -14,7 +14,7 @@ import 'wizard_scaffold.dart';
 
 /// Creazione della task in quattro passi: riconoscimento, durata, criteri,
 /// tipologia. Ogni passo ha una sola domanda.
-enum _Stage { identity, kind, duration, criteria }
+enum _Stage { identity, kind, duration, criteria, placement }
 
 class TaskWizard extends ConsumerStatefulWidget {
   const TaskWizard({super.key});
@@ -48,6 +48,10 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
   String? _triggerId;
   int _windowMinutes = 120;
 
+  // Collocazione (ultimo passo): nucleo e/o ambienti, scelti subito.
+  bool _toCore = false;
+  final Set<String> _placeIds = {};
+
   bool get _canCodep =>
       _kind == TaskKind.complete || _kind == TaskKind.measure;
   bool get _isCodep => _codependent && _canCodep;
@@ -75,6 +79,7 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
         _Stage.kind,
         if (_kind != TaskKind.abstinence) _Stage.duration,
         _Stage.criteria,
+        _Stage.placement,
       ];
 
   _Stage get _stage => _stages[_step.clamp(0, _stages.length - 1)];
@@ -116,7 +121,13 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
       level: 0,
       streak: 0,
     );
-    ref.read(appProvider.notifier).addTask(task);
+    final notifier = ref.read(appProvider.notifier);
+    notifier.addTask(task);
+    // Collocazione scelta nell'ultimo passo.
+    if (_toCore) notifier.addToCore(task.id);
+    for (final pid in _placeIds) {
+      notifier.addTaskToPlace(pid, task.id, alsoTrigger: task.triggerId);
+    }
     Navigator.of(context).pop();
     showToast(context, context.s.taskCreated(task.name));
   }
@@ -130,12 +141,14 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
       _Stage.kind: context.s.wizStepType,
       _Stage.duration: context.s.wizStepDuration,
       _Stage.criteria: context.s.wizStepCriteria,
+      _Stage.placement: context.s.wizStepPlacement,
     };
     final subtitles = {
       _Stage.identity: context.s.wizSubRecognition,
       _Stage.kind: context.s.wizSubType,
       _Stage.duration: context.s.wizSubDuration,
       _Stage.criteria: context.s.wizSubCriteria,
+      _Stage.placement: context.s.wizSubPlacement,
     };
 
     return WizardScaffold(
@@ -152,7 +165,76 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
         _Stage.kind => _stepKind(),
         _Stage.duration => _stepDuration(),
         _Stage.criteria => _stepCriteria(),
+        _Stage.placement => _stepPlacement(),
       },
+    );
+  }
+
+  Widget _stepPlacement() {
+    final c = context.c;
+    final data = ref.watch(appProvider);
+    final places = data.places;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GestureDetector(
+          onTap: () => setState(() => _toCore = !_toCore),
+          child: Container(
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(
+              color: _toCore ? c.accentTint : c.surface2,
+              border: Border.all(color: _toCore ? c.accent : c.line),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(context.s.coreSession,
+                          style: WayFonts.ui(
+                              size: 13.5,
+                              weight: FontWeight.w600,
+                              color: c.ink)),
+                      const SizedBox(height: 3),
+                      Text(context.s.placeToCoreCaption,
+                          style: WayFonts.ui(size: 11.5, color: c.inkSoft)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Icon(
+                    _toCore
+                        ? Icons.check_circle
+                        : Icons.radio_button_off,
+                    size: 22,
+                    color: _toCore ? c.accent : c.inkFaint),
+              ],
+            ),
+          ),
+        ),
+        if (places.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          SectionLabel(context.s.placeEnvironments),
+          for (final p in places)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _KindOption(
+                title: p.name,
+                caption: p.useCore ? context.s.coreSession : '',
+                selected: _placeIds.contains(p.id),
+                onTap: () => setState(() {
+                  _placeIds.contains(p.id)
+                      ? _placeIds.remove(p.id)
+                      : _placeIds.add(p.id);
+                }),
+              ),
+            ),
+        ],
+        const SizedBox(height: 12),
+        ExplainBox(context.s.placeNoneHint),
+      ],
     );
   }
 

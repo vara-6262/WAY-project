@@ -2,7 +2,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:way/screens/wizard_scaffold.dart';
 
 import '../data/dates.dart';
 import '../l10n/strings.dart';
@@ -11,6 +10,7 @@ import '../data/glyphs.dart';
 import '../models/app_data.dart';
 import '../models/models.dart';
 import '../screens/place_wizard.dart';
+import '../screens/wizard_scaffold.dart';
 import '../state/providers.dart';
 import '../theme/way_colors.dart';
 import '../theme/way_theme.dart';
@@ -577,8 +577,7 @@ Future<void> showCorePickerSheet(BuildContext context, WidgetRef ref) async {
             children: [
               SheetTitle(
                 context.s.addToCore,
-                subtitle:
-                    context.s.coreNote,
+                subtitle: context.s.coreNote,
               ),
               const SizedBox(height: 14),
               if (available.isEmpty)
@@ -835,6 +834,15 @@ class _EditTaskSheetState extends ConsumerState<_EditTaskSheet> {
   late DomainPeriod _period;
   late int _start;
   late int _end;
+  // Codipendenza: se la task e' agganciata a un trigger (id fisso), l'edit
+  // deve gestirla come tale, non con orari fissi.
+  late String? _triggerId;
+  late int _windowMinutes;
+
+  bool get _isCodep => _triggerId != null;
+
+  String _winLabel(int m) =>
+      m < 60 ? context.s.winMinutes(m) : context.s.winHours(m ~/ 60);
 
   @override
   void initState() {
@@ -845,6 +853,8 @@ class _EditTaskSheetState extends ConsumerState<_EditTaskSheet> {
     _period = widget.task.period;
     _start = widget.task.start;
     _end = widget.task.end;
+    _triggerId = widget.task.triggerId;
+    _windowMinutes = widget.task.windowMinutes;
   }
 
   @override
@@ -911,24 +921,14 @@ class _EditTaskSheetState extends ConsumerState<_EditTaskSheet> {
         const SizedBox(height: 16),
         Text(s.whenLabel, style: WayFonts.label(color: c.inkFaint, size: 9.5)),
         const SizedBox(height: 8),
-        DomainEditor(
-          days: _days,
-          period: _period,
-          start: _start,
-          end: _end,
-          onToggleDay: (i) => setState(() {
-            _days.contains(i) ? _days.remove(i) : _days.add(i);
-          }),
-          onPeriod: (p) => setState(() => _period = p),
-          onStart: (h) => setState(() => _start = h),
-          onEnd: (h) => setState(() => _end = h),
-        ),
+        if (_isCodep) _codepEditor(c) else _fixedEditor(),
         const SizedBox(height: 16),
         PrimaryButton(
           label: s.save,
           onPressed: () {
             final name = _name.text.trim();
             if (name.isEmpty || _days.isEmpty) return;
+            if (_isCodep && _triggerId == null) return;
             ref.read(appProvider.notifier).applyTaskEdit(
                   widget.task,
                   name: name,
@@ -937,10 +937,186 @@ class _EditTaskSheetState extends ConsumerState<_EditTaskSheet> {
                   start: _start,
                   end: _end,
                   period: _period,
+                  triggerId: _isCodep ? _triggerId : null,
+                  windowMinutes: _isCodep ? _windowMinutes : null,
                 );
             Navigator.of(context).pop();
           },
         ),
+      ],
+    );
+  }
+
+  Widget _fixedEditor() => DomainEditor(
+        days: _days,
+        period: _period,
+        start: _start,
+        end: _end,
+        onToggleDay: (i) => setState(() {
+          _days.contains(i) ? _days.remove(i) : _days.add(i);
+        }),
+        onPeriod: (p) => setState(() => _period = p),
+        onStart: (h) => setState(() => _start = h),
+        onEnd: (h) => setState(() => _end = h),
+      );
+
+  /// Editor della codipendenza: trigger + finestra + giorni (sottoinsieme di
+  /// quelli del trigger). Specchio del passo del wizard di creazione.
+  Widget _codepEditor(dynamic c) {
+    final data = ref.watch(appProvider);
+    // Candidati: complete/misura, esclusa se stessa e chi dipende da questa.
+    final triggers = data.tasks
+        .where((t) =>
+            t.id != widget.task.id &&
+            t.triggerId != widget.task.id &&
+            (t.kind == TaskKind.complete || t.kind == TaskKind.measure))
+        .toList();
+    final trig = triggers.isEmpty
+        ? null
+        : triggers.firstWhere((t) => t.id == _triggerId,
+            orElse: () => triggers.first);
+    if (trig != null && _triggerId != trig.id) _triggerId = trig.id;
+
+    Widget tile(String title, String caption, bool selected, VoidCallback? onTap) =>
+        GestureDetector(
+          onTap: onTap,
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+            decoration: BoxDecoration(
+              color: selected ? c.accentTint : c.surface2,
+              border: Border.all(
+                  color: selected ? c.accent : c.line, width: selected ? 2 : 1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        style: WayFonts.ui(
+                            size: 13.5,
+                            weight: FontWeight.w600,
+                            color: selected ? c.accent : c.ink)),
+                    if (caption.isNotEmpty)
+                      Text(caption,
+                          style: WayFonts.mono(size: 10, color: c.inkFaint)),
+                  ],
+                ),
+              ),
+              Icon(selected ? Icons.radio_button_checked : Icons.radio_button_off,
+                  size: 18, color: selected ? c.accent : c.inkFaint),
+            ]),
+          ),
+        );
+
+    if (triggers.isEmpty) return ExplainBox(context.s.codepNoTriggers);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(context.s.codepTrigger,
+            style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+        const SizedBox(height: 8),
+        for (final t in triggers)
+          tile(
+            t.name,
+            t.kind == TaskKind.measure
+                ? context.s.kindMeasure
+                : context.s.kindComplete,
+            _triggerId == t.id,
+            () => setState(() {
+              _triggerId = t.id;
+              // Giorni ristretti a quelli del nuovo trigger.
+              _days.removeWhere((d) => !t.days.contains(d));
+              if (_days.isEmpty) _days.addAll(t.days);
+            }),
+          ),
+        const SizedBox(height: 10),
+        Text(context.s.codepWindow,
+            style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+        const SizedBox(height: 8),
+        tile(context.s.winNoLimit, context.s.winNoLimitSub, _windowMinutes <= 0,
+            () => setState(() => _windowMinutes = 0)),
+        Row(
+          children: [
+            for (final m in const [30, 60, 120, 240])
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: GestureDetector(
+                    onTap: () => setState(() => _windowMinutes = m),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: _windowMinutes == m ? c.accentTint : c.surface2,
+                        border: Border.all(
+                            color: _windowMinutes == m ? c.accent : c.line),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(_winLabel(m),
+                          style: WayFonts.mono(size: 10.5, color: c.inkSoft)),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Text(context.s.codepDaysLabel,
+            style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+        const SizedBox(height: 4),
+        Text(context.s.codepDaysHint,
+            style: WayFonts.ui(color: c.inkFaint, size: 11)),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            for (var i = 0; i < 7; i++)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Builder(builder: (_) {
+                    final allowed = trig?.days.contains(i) ?? false;
+                    final on = allowed && _days.contains(i);
+                    return GestureDetector(
+                      onTap: allowed
+                          ? () => setState(() {
+                                _days.contains(i)
+                                    ? _days.remove(i)
+                                    : _days.add(i);
+                              })
+                          : null,
+                      child: Opacity(
+                        opacity: allowed ? 1 : 0.35,
+                        child: Container(
+                          height: 42,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: on ? c.accent : c.surface2,
+                            border: Border.all(color: on ? c.accent : c.line),
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Text(Dates.dayShort[i],
+                              style: WayFonts.mono(
+                                  size: 12,
+                                  weight: FontWeight.w700,
+                                  color: on ? c.onSolid : c.inkSoft)),
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        ExplainBox(context.s.codepDesc(
+            trig?.name ?? '',
+            _windowMinutes <= 0
+                ? context.s.winUntilEod
+                : _winLabel(_windowMinutes))),
       ],
     );
   }

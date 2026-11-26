@@ -809,6 +809,24 @@ class S {
   String get descriptionOptional => _p('Descrizione (facoltativa)',
       'Description (optional)', 'Descripción (opcional)', 'Description (facultative)');
   String get coreSession => 'Core session';
+  String get wizStepPlacement => _p('Dove', 'Where', 'Dónde', 'Où');
+  String get wizSubPlacement => _p(
+      'Aggiungila subito al nucleo o a un ambiente. Puoi cambiare dopo.',
+      'Add it to the core or an environment now. You can change later.',
+      'Añádela al núcleo o a un entorno ahora. Puedes cambiarlo luego.',
+      'Ajoute-la au noyau ou à un environnement. Modifiable plus tard.');
+  String get placeToCoreCaption => _p(
+      'Sempre presente, in ogni ambiente.',
+      'Always present, in every environment.',
+      'Siempre presente, en todos los entornos.',
+      'Toujours présente, dans chaque environnement.');
+  String get placeEnvironments => _p('Ambienti', 'Environments', 'Entornos',
+      'Environnements');
+  String get placeNoneHint => _p(
+      'Puoi anche non metterla da nessuna parte: resta tra le task.',
+      'You can leave it unplaced: it stays among your tasks.',
+      'Puedes dejarla sin asignar: queda entre tus tareas.',
+      'Tu peux la laisser non placée : elle reste dans tes tâches.');
   String get tasksInEnv => _p("Task nell'ambiente", 'Tasks in the environment',
       'Tareas del entorno', 'Tâches de l’environnement');
   String get noTasksCreated => _p(

@@ -55,8 +55,13 @@ android {
             resValue("string", "app_name", "WAY dev")
         }
         release {
-             signingConfig = signingConfigs.getByName("release")
-            resValue("string", "app_name", "WAY")
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 }

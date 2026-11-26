@@ -27,6 +27,12 @@ class NotificationService {
       priority: Priority.high,
       icon: 'ic_stat_image',
     ),
+    // iOS/macOS: senza questo blocco su iOS non viene mostrato NULLA.
+    iOS: DarwinNotificationDetails(
+      presentAlert: true,
+      presentBadge: true,
+      presentSound: true,
+    ),
   );
 
   Future<void> init() async {
@@ -37,7 +43,19 @@ class NotificationService {
       tz.setLocalLocation(tz.getLocation('UTC'));
     }
     const android = AndroidInitializationSettings('@drawable/ic_stat_image');
-    await _plugin.initialize(const InitializationSettings(android: android));
+    // iOS: chiedo i permessi al primo avvio (alert/badge/suono). Senza le
+    // DarwinInitializationSettings il plugin su iOS non chiede nulla e non
+    // mostra notifiche, in debug come in release.
+    const darwin = DarwinInitializationSettings(
+      requestAlertPermission: true,
+      requestBadgePermission: true,
+      requestSoundPermission: true,
+    );
+    await _plugin.initialize(
+      const InitializationSettings(android: android, iOS: darwin, macOS: darwin),
+    );
+
+    // Android: canale + permesso notifiche (Android 13+).
     final a = _plugin
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     await a?.requestNotificationsPermission();
@@ -47,6 +65,15 @@ class NotificationService {
       description: 'Disponibilità e scadenze delle task',
       importance: Importance.high,
     ));
+
+    // iOS: richiesta esplicita (ridondante con le init settings ma robusta se
+    // il permesso era stato negato e poi riconcesso dalle impostazioni).
+    final i = _plugin.resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin>();
+    await i?.requestPermissions(alert: true, badge: true, sound: true);
+    final m = _plugin.resolvePlatformSpecificImplementation<
+        MacOSFlutterLocalNotificationsPlugin>();
+    await m?.requestPermissions(alert: true, badge: true, sound: true);
   }
 
   /// Promemoria futuri per i prossimi [horizon] giorni, ordinati.
