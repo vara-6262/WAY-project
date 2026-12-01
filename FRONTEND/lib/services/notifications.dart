@@ -6,6 +6,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../data/dates.dart';
 import '../models/app_data.dart';
 import '../models/models.dart';
+import '../models/sabus_scoring.dart';
 
 class Reminder {
   const Reminder(this.when, this.text);
@@ -76,6 +77,20 @@ class NotificationService {
     await m?.requestPermissions(alert: true, badge: true, sound: true);
   }
 
+  /// Ri-richiede il permesso notifiche su richiesta esplicita dell'utente
+  /// (es. dal passo "promemoria" dell'onboarding). Idempotente.
+  Future<void> ensurePermission() async {
+    final a = _plugin
+        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    await a?.requestNotificationsPermission();
+    final i = _plugin.resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin>();
+    await i?.requestPermissions(alert: true, badge: true, sound: true);
+    final m = _plugin.resolvePlatformSpecificImplementation<
+        MacOSFlutterLocalNotificationsPlugin>();
+    await m?.requestPermissions(alert: true, badge: true, sound: true);
+  }
+
   /// Promemoria futuri per i prossimi [horizon] giorni, ordinati.
   List<Reminder> reminders(AppData data, {int horizon = 7}) {
     final now = DateTime.now();
@@ -86,6 +101,7 @@ class NotificationService {
     // Messaggi gia' formattati, raggruppati per istante.
     final startMsgs = <DateTime, List<String>>{}; // inizio finestra
     final endMsgs = <DateTime, List<String>>{}; // scadenza (solo complete/measure)
+    final checkMsgs = <DateTime, List<String>>{}; // check serale mantenimento
 
     for (var d = 0; d < horizon; d++) {
       final day = Dates.addDays(Dates.today(), d);
@@ -111,12 +127,24 @@ class NotificationService {
             final warnH = (t.end - 1).clamp(0, 23);
             final w = DateTime(day.year, day.month, day.day, warnH, 30);
             if (w.isAfter(now)) {
-              (endMsgs[w] ??= <String>[]).add('${t.name}: scade tra 30 minuti');
+              // Se ha una buona streak e non e' ancora fatta: ricordagliela.
+              final st = data.derivedStreak(t);
+              (endMsgs[w] ??= <String>[]).add(st >= 3
+                  ? '${t.name}: non perdere la streak di $st giorni'
+                  : '${t.name}: scade tra 30 minuti');
             }
           case TaskKind.maintenance:
-            // Stato passivo: un solo promemoria gentile, nessuna scadenza.
-            if (a.isAfter(now)) {
-              (startMsgs[a] ??= <String>[]).add('Mantieni: ${t.name}');
+            // Niente promemoria passivi. Solo un check serale per le task di
+            // mantenimento a bassa consistenza (ultimamente fallite spesso).
+            final created = t.createdOn;
+            final oldEnough = created != null &&
+                day.difference(Dates.dayOf(created)).inDays >= 7;
+            if (oldEnough && data.recentStats(t).successRate < 0.6) {
+              final alreadyDone = isToday && data.percentOf(t, day) >= 100;
+              final e = DateTime(day.year, day.month, day.day, 20, 0);
+              if (!alreadyDone && e.isAfter(now)) {
+                (checkMsgs[e] ??= <String>[]).add('${t.name}: l\'hai fatto oggi?');
+              }
             }
           case TaskKind.abstinence:
             if (a.isAfter(now)) {
@@ -142,6 +170,7 @@ class NotificationService {
 
     emit(startMsgs, (c) => 'Hai $c task da seguire oggi');
     emit(endMsgs, (c) => '$c task in scadenza tra 30 minuti');
+    emit(checkMsgs, (c) => '$c cose da confermare stasera');
 
     out.sort((a, b) => a.when.compareTo(b.when));
     return out;

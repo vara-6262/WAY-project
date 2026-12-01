@@ -829,6 +829,21 @@ class S {
       'Tu peux la laisser non placée : elle reste dans tes tâches.');
   String get tasksInEnv => _p("Task nell'ambiente", 'Tasks in the environment',
       'Tareas del entorno', 'Tâches de l’environnement');
+  String get fromCore =>
+      _p('Dal core', 'From the core', 'Del núcleo', 'Du noyau');
+  String get guideExpected =>
+      _p('atteso', 'expected', 'previsto', 'attendu');
+  String get addTaskToEnv => _p('Aggiungi task', 'Add task', 'Añadir tarea',
+      'Ajouter une tâche');
+  String get noAddableTasks => _p('Nessuna task da aggiungere.',
+      'No tasks to add.', 'No hay tareas para añadir.', 'Aucune tâche à ajouter.');
+  String get editEnvironment => _p('Modifica ambiente', 'Edit environment',
+      'Editar entorno', 'Modifier l’environnement');
+  String get useCoreSub => _p(
+      'Includi le task del nucleo in questo ambiente.',
+      'Include the core tasks in this environment.',
+      'Incluye las tareas del núcleo en este entorno.',
+      'Inclure les tâches du noyau dans cet environnement.');
   String get noTasksCreated => _p(
       'Nessuna task creata. Torna in Tasks e creane almeno una.',
       'No tasks created. Go back to Tasks and create at least one.',
@@ -955,6 +970,60 @@ class S {
   String get environmentDeleted => _p('Ambiente eliminato', 'Environment deleted',
       'Entorno eliminado', 'Environnement supprimé');
 
+  // --- nuovo onboarding (welcome flow) ---
+  String get obWelcomeKicker =>
+      _p('Benvenuto', 'Welcome', 'Bienvenido', 'Bienvenue');
+  String get obWelcomeTitle => _p('Non una lista da spuntare.',
+      'Not a checklist to tick off.', 'No una lista que marcar.',
+      'Pas une liste à cocher.');
+  String get obWelcomeBody => _p(
+      'WAY ti dà sistemi di abitudini che lavorano insieme e crescono con te, un passo alla volta.',
+      'WAY gives you habit systems that work together and grow with you, one step at a time.');
+  String get obStart => _p('Inizia', 'Start', 'Empezar', 'Commencer');
+  String get obPickTitle => _p('Cosa vuoi costruire per primo?',
+      'What do you want to build first?', '¿Qué quieres construir primero?',
+      'Que veux-tu construire en premier ?');
+  String get obPickBody => _p(
+      'Scegli un sistema già pronto. Puoi cambiarlo o aggiungerne altri quando vuoi.',
+      'Pick a ready-made system. You can change it or add more anytime.');
+  String get obPickStarter =>
+      _p('Parti leggero', 'Start light', 'Empieza ligero', 'Commence léger');
+  String get obPickStarterSub => _p('Micro-abitudini facilissime',
+      'Super-easy micro-habits', 'Microhábitos muy fáciles', 'Micro-habitudes très faciles');
+  String get obPickSleep =>
+      _p('Dormire meglio', 'Sleep better', 'Dormir mejor', 'Mieux dormir');
+  String get obPickMorning =>
+      _p('La mattina', 'The morning', 'La mañana', 'Le matin');
+  String get obPickTraining =>
+      _p('Allenarmi', 'Train', 'Entrenar', "M'entraîner");
+  String get obPickFocus =>
+      _p('Concentrarmi', 'Focus', 'Concentrarme', 'Me concentrer');
+  String obActivatePack(String name) => _p('Attiva "$name"', 'Activate "$name"',
+      'Activar "$name"', 'Activer « $name »');
+  String get obChooseAnother =>
+      _p('Scegli un altro', 'Choose another', 'Elegir otro', 'En choisir un autre');
+  String get obNotifyKicker =>
+      _p('Promemoria', 'Reminders', 'Recordatorios', 'Rappels');
+  String get obNotifyTitle => _p('Te lo ricordiamo noi.',
+      "We'll remind you.", 'Te lo recordamos.', 'On te le rappelle.');
+  String get obNotifyBody => _p(
+      'Un promemoria gentile al momento giusto: è la cosa che più ti fa tornare. Niente spam.',
+      'A gentle reminder at the right time: it is what brings you back most. No spam.');
+  String get obNotifyYes => _p('Attiva i promemoria', 'Turn on reminders',
+      'Activar recordatorios', 'Activer les rappels');
+  String get obNotNow =>
+      _p('Non ora', 'Not now', 'Ahora no', 'Pas maintenant');
+  String get obPromiseKicker =>
+      _p('Ci sei', "You're set", 'Ya está', 'C’est prêt');
+  String get obPromiseTitle => _p('Domani ritrovi i tuoi rituali qui.',
+      'Tomorrow your rituals are right here.',
+      'Mañana vuelves a encontrar tus rituales aquí.',
+      'Demain tu retrouves tes rituels ici.');
+  String get obPromiseBody => _p(
+      'Col tempo salgono di livello da soli. Oggi basta segnare la prima come fatta.',
+      'Over time they level up on their own. For today, just mark the first one done.');
+  String get obGo => _p('Entra in WAY', 'Enter WAY', 'Entrar en WAY', 'Entrer dans WAY');
+
   // --- onboarding flow & nav ---
   String get firstUse =>
       _p('Primo utilizzo', 'First time', 'Primer uso', 'Première fois');
@@ -1037,6 +1106,13 @@ class S {
 
   String get editTask =>
       _p('Modifica task', 'Edit task', 'Editar tarea', 'Modifier la tâche');
+  String get renameTask =>
+      _p('Rinomina', 'Rename', 'Renombrar', 'Renommer');
+  String get renameNote => _p(
+      'Nome e icona si possono cambiare sempre.',
+      'Name and icon can be changed anytime.',
+      'El nombre y el icono se pueden cambiar siempre.',
+      'Le nom et l’icône se changent à tout moment.');
   String get editWindowNote => _p(
       "Hai 12h dalla creazione o dall'upgrade per correggere nome e requisiti.",
       'You have 12h from creation or upgrade to fix the name and requirements.',

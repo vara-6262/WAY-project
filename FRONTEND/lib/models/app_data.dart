@@ -18,6 +18,7 @@ enum PrototypeMode { proxy, zero }
 /// Tappe del primo utilizzo. Sono uno stato salvato, non un contatore in
 /// memoria: se l'utente chiude l'app a meta' tutorial, riprende da li'.
 enum OnboardingStage {
+  welcome, // nuovo onboarding a schermo intero (promessa -> pack -> promemoria)
   taskIntro,
   taskWizard,
   coreIntro,
@@ -43,7 +44,7 @@ class OnboardingState {
   final bool measureSeen;
 
   static const start = OnboardingState(
-    stage: OnboardingStage.taskIntro,
+    stage: OnboardingStage.welcome,
     criteriaSeen: false,
     completeSeen: false,
     measureSeen: false,

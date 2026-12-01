@@ -351,9 +351,10 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
     final today = Dates.today();
     final values = <double?>[];
     final labels = <String>[];
-    // Serie in PERCENTUALE Sabus (bonus incluso, congelata nei giorni passati):
-    // stessa base dell'anello, cosi' la guida "100%" e' il 100% reale.
-    double? dayVal(DateTime day) => data.dayPercentSabus(day)?.toDouble();
+    // Serie in PUNTI (crescono con gli upgrade/livelli), congelati nei giorni
+    // passati. La guida tratteggiata e' il "atteso" del giorno: raggiungerla =
+    // giornata piena a base; sopra = bonus streak / overshoot.
+    double? dayVal(DateTime day) => data.dayScorePoints(day);
     switch (data.range) {
       case TrendRange.week:
         for (var i = 6; i >= 0; i--) {
@@ -419,12 +420,12 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
             key: ValueKey(data.range),
             values: values,
             labels: labels,
-            // Guida al 100% reale: la serie e' in percentuale, quindi la linea
-            // tratteggiata sta esattamente dove l'anello segna 100%.
-            guide: 100,
-            guideLabel: '100%',
+            // Guida = punti attesi di oggi: la serie in punti la tocca a
+            // giornata piena (base) e la supera coi bonus.
+            guide: data.expectedPointsFor(today),
+            guideLabel: context.s.guideExpected,
             height: 140,
-            format: (v) => '${v.round()}%',
+            format: (v) => v.round().toString(),
           ),
         ),
       ]),

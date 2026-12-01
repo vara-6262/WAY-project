@@ -1,401 +1,424 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../fx/anchors.dart';
+import '../data/glyphs.dart';
+import '../data/packs.dart';
 import '../l10n/strings.dart';
 import '../models/app_data.dart';
-import '../screens/shell.dart';
 import '../state/providers.dart';
 import '../theme/way_colors.dart';
 import '../theme/way_theme.dart';
 
-/// Il riflettore del primo utilizzo.
+/// Onboarding del primo utilizzo, orientato alla retention.
 ///
-/// Ritaglia un buco sull'elemento vero invece di clonarlo: quattro
-/// pannelli scuri intorno bloccano i tocchi, il buco resta libero e sotto
-/// c'e' il pulsante autentico, con i suoi gestori. Niente copie, niente
-/// doppioni della chiamata all'azione.
-class OnboardingOverlay extends ConsumerStatefulWidget {
+/// Non fa il tour dei pulsanti: porta l'utente al valore in fretta.
+/// Promessa -> scegli un sistema pronto -> attivalo -> promemoria ->
+/// "domani ritrovi i tuoi rituali qui". Il vecchio tour a riflettore e'
+/// stato ritirato (gli stage restano nell'enum solo per compatibilita').
+class OnboardingOverlay extends ConsumerWidget {
   const OnboardingOverlay({super.key});
 
   @override
-  ConsumerState<OnboardingOverlay> createState() => _OnboardingOverlayState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final active = ref.watch(tutorialActiveProvider);
+    final stage = ref.watch(onboardingProvider).stage;
+    if (!active || stage != OnboardingStage.welcome) {
+      return const SizedBox.shrink();
+    }
+    return const _WelcomeFlow();
+  }
 }
 
-class _OnboardingOverlayState extends ConsumerState<OnboardingOverlay> {
-  Rect? _rect;
-  OnboardingStage? _measured;
+enum _FlowStep { intro, pick, preview, notify, promise }
 
-  void _scheduleMeasure(OnboardingStage stage, GlobalKey target) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final r = rectOf(target);
-      if (r == null) {
-        // Il bersaglio non e' ancora in albero: riprovo al frame dopo.
-        _scheduleMeasure(stage, target);
-        return;
-      }
-      if (_rect != r || _measured != stage) {
-        setState(() {
-          _rect = r;
-          _measured = stage;
-        });
-      }
+/// Le scelte del passo "cosa vuoi costruire": etichetta, sottotitolo, pack.
+class _PickOption {
+  const _PickOption(this.label, this.sub, this.icon, this.packId);
+  final String label;
+  final String sub;
+  final String icon;
+  final String packId;
+}
+
+class _WelcomeFlow extends ConsumerStatefulWidget {
+  const _WelcomeFlow();
+
+  @override
+  ConsumerState<_WelcomeFlow> createState() => _WelcomeFlowState();
+}
+
+class _WelcomeFlowState extends ConsumerState<_WelcomeFlow> {
+  _FlowStep _step = _FlowStep.intro;
+  String _packId = 'starter';
+  bool _asking = false;
+
+  List<_PickOption> _options(S s) => [
+        _PickOption(s.obPickStarter, s.obPickStarterSub, 'check', 'starter'),
+        _PickOption(s.obPickSleep, '', 'moon', 'circadian'),
+        _PickOption(s.obPickMorning, '', 'coffee', 'morning'),
+        _PickOption(s.obPickTraining, '', 'gym', 'training'),
+        _PickOption(s.obPickFocus, '', 'bolt', 'focus'),
+      ];
+
+  void _activate() {
+    final pack = habitPackById(_packId);
+    if (pack != null) ref.read(appProvider.notifier).applyPack(pack);
+    setState(() => _step = _FlowStep.notify);
+  }
+
+  Future<void> _askNotify() async {
+    setState(() => _asking = true);
+    try {
+      await ref.read(notificationsProvider).ensurePermission();
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      _asking = false;
+      _step = _FlowStep.promise;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final active = ref.watch(tutorialActiveProvider);
-    final stage = ref.watch(onboardingProvider).stage;
-    final data = ref.watch(appProvider);
-    final ctrl = ref.read(appProvider.notifier);
-
-    if (!active) return const SizedBox.shrink();
-
-    final step = _stepFor(stage, data, ctrl);
-    if (step == null) return const SizedBox.shrink();
-
-    // Ogni tappa vive su una schermata precisa.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      shellKey.currentState?.goTo(step.tab, animate: false);
-    });
-    _scheduleMeasure(stage, step.target);
-
-    final rect = _measured == stage ? _rect : null;
-    if (rect == null) return const SizedBox.shrink();
-
-    final size = MediaQuery.of(context).size;
-    const pad = 7.0;
-    final hole = Rect.fromLTRB(
-      (rect.left - pad).clamp(0.0, size.width),
-      (rect.top - pad).clamp(0.0, size.height),
-      (rect.right + pad).clamp(0.0, size.width),
-      (rect.bottom + pad).clamp(0.0, size.height),
-    );
-    // Il testo sta dalla parte opposta al buco, cosi' non lo copre mai.
-    final copyAtTop = hole.center.dy > size.height * 0.52;
-
-    return Stack(
-      children: [
-        _dim(Rect.fromLTRB(0, 0, size.width, hole.top)),
-        _dim(Rect.fromLTRB(0, hole.bottom, size.width, size.height)),
-        _dim(Rect.fromLTRB(0, hole.top, hole.left, hole.bottom)),
-        _dim(Rect.fromLTRB(hole.right, hole.top, size.width, hole.bottom)),
-        Positioned.fromRect(
-          rect: hole,
-          child: IgnorePointer(
-            child: _PulseRing(live: step.targetIsAction),
-          ),
+    final c = context.c;
+    return Material(
+      color: c.canvas,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 18, 22, 22),
+          child: switch (_step) {
+            _FlowStep.intro => _intro(c),
+            _FlowStep.pick => _pick(c),
+            _FlowStep.preview => _preview(c),
+            _FlowStep.notify => _notify(c),
+            _FlowStep.promise => _promise(c),
+          },
         ),
-        Positioned(
-          left: 18,
-          right: 18,
-          top: copyAtTop ? 90 : null,
-          bottom: copyAtTop ? null : 104,
-          child: _CopyPanel(
-            kicker: step.kicker,
-            title: step.title,
-            body: step.body,
-            pointLabel: step.targetIsAction ? step.pointLabel : null,
-            pointUp: !copyAtTop,
-            actions: step.actions,
+      ),
+    );
+  }
+
+  // --- passi ----------------------------------------------------------------
+
+  Widget _intro(WayColors c) {
+    final s = context.s;
+    return _Frame(
+      c: c,
+      kicker: s.obWelcomeKicker,
+      title: s.obWelcomeTitle,
+      body: s.obWelcomeBody,
+      hero: _logo(c),
+      primary: _Btn(s.obStart, () => setState(() => _step = _FlowStep.pick)),
+    );
+  }
+
+  Widget _pick(WayColors c) {
+    final s = context.s;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 4),
+        Text(s.obPickTitle, style: WayFonts.display(size: 24, color: c.ink)),
+        const SizedBox(height: 10),
+        Text(s.obPickBody, style: WayFonts.ui(size: 13.5, color: c.inkSoft)),
+        const SizedBox(height: 22),
+        Expanded(
+          child: ListView(
+            children: [
+              for (final o in _options(s))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _OptionCard(
+                    c: c,
+                    option: o,
+                    onTap: () => setState(() {
+                      _packId = o.packId;
+                      _step = _FlowStep.preview;
+                    }),
+                  ),
+                ),
+            ],
           ),
         ),
       ],
     );
   }
 
-  Widget _dim(Rect r) => Positioned.fromRect(
-        rect: r,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {},
-          child: const ColoredBox(color: Color(0xDB050504)),
-        ),
+  Widget _preview(WayColors c) {
+    final s = context.s;
+    final lang = ref.watch(localeProvider);
+    final pack = habitPackById(_packId);
+    if (pack == null) {
+      return _Frame(
+        c: c,
+        kicker: '',
+        title: '—',
+        body: '',
+        primary: _Btn(s.obChooseAnother,
+            () => setState(() => _step = _FlowStep.pick)),
       );
-
-  _Step? _stepFor(OnboardingStage stage, AppData data, AppController ctrl) {
-    switch (stage) {
-      case OnboardingStage.taskIntro:
-        return _Step(
-          tab: 1,
-          target: taskCreateKey,
-          kicker: context.s.firstUse,
-          title: context.s.onbStartTitle,
-          body:
-              context.s.onbStartBody,
-          targetIsAction: true,
-          pointLabel: context.s.onbTapCreateTask,
-          actions: [
-            _Action(context.s.skipTutorial, ctrl.finishOnboarding, ghost: true),
-          ],
-        );
-      case OnboardingStage.coreIntro:
-        return _Step(
-          tab: 1,
-          target: coreHubKey,
-          kicker: context.s.onbCoreKicker,
-          title: context.s.onbCoreTitle,
-          body:
-              context.s.onbCoreBody,
-          actions: [
-            _Action(context.s.onbPutTask, () {
-              final first = data.tasks.isNotEmpty ? data.tasks.first : null;
-              if (first != null) ctrl.addToCore(first.id);
-              ctrl.setStage(OnboardingStage.placesInvite);
-            }),
-            _Action(
-              context.s.notNow,
-              () => ctrl.setStage(OnboardingStage.placesInvite),
-              ghost: true,
-            ),
-          ],
-        );
-      case OnboardingStage.placesInvite:
-        return _Step(
-          tab: 1,
-          target: placesTabKey,
-          kicker: context.s.optional,
-          title: context.s.onbPlacesTitle,
-          body:
-              context.s.onbPlacesBody,
-          actions: [
-            _Action(
-              context.s.onbSeePlaces,
-              () => ctrl.setStage(OnboardingStage.placeIntro),
-            ),
-            _Action(context.s.onbDone, ctrl.finishOnboarding, ghost: true),
-          ],
-        );
-      case OnboardingStage.placeIntro:
-        return _Step(
-          tab: 2,
-          target: placeCreateKey,
-          kicker: context.s.firstUse,
-          title: context.s.onbCreateFirstEnv,
-          body:
-              context.s.onbEnvBody,
-          targetIsAction: true,
-          pointLabel: context.s.onbTapCreateEnv,
-          actions: [_Action(context.s.onbDone, ctrl.finishOnboarding, ghost: true)],
-        );
-      case OnboardingStage.taskWizard:
-      case OnboardingStage.placeWizard:
-      case OnboardingStage.done:
-        return null;
     }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: c.accentTint,
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(taskIcon(pack.iconKey), color: c.accent, size: 24),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(pack.name(lang),
+                  style: WayFonts.display(size: 21, color: c.ink)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Text(pack.description(lang),
+            style: WayFonts.ui(size: 13.5, color: c.inkSoft, height: 1.5)),
+        const SizedBox(height: 20),
+        Expanded(
+          child: ListView(
+            children: [
+              for (final seed in pack.seeds)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: c.surface2,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: c.line),
+                        ),
+                        child: Icon(taskIcon(seed.iconKey),
+                            color: c.inkSoft, size: 19),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(seed.name(lang),
+                            style: WayFonts.ui(
+                                size: 14,
+                                weight: FontWeight.w600,
+                                color: c.ink)),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        _Btn(s.obActivatePack(pack.name(lang)), _activate),
+        const SizedBox(height: 8),
+        _Btn(s.obChooseAnother, () => setState(() => _step = _FlowStep.pick),
+            ghost: true),
+      ],
+    );
   }
+
+  Widget _notify(WayColors c) {
+    final s = context.s;
+    return _Frame(
+      c: c,
+      kicker: s.obNotifyKicker,
+      title: s.obNotifyTitle,
+      body: s.obNotifyBody,
+      hero: Icon(Icons.notifications_active_rounded,
+          size: 64, color: c.accent),
+      primary: _Btn(
+        _asking ? '…' : s.obNotifyYes,
+        _asking ? null : _askNotify,
+      ),
+      secondary: _Btn(
+        s.obNotNow,
+        _asking ? null : () => setState(() => _step = _FlowStep.promise),
+        ghost: true,
+      ),
+    );
+  }
+
+  Widget _promise(WayColors c) {
+    final s = context.s;
+    return _Frame(
+      c: c,
+      kicker: s.obPromiseKicker,
+      title: s.obPromiseTitle,
+      body: s.obPromiseBody,
+      hero: _logo(c),
+      primary: _Btn(
+        s.obGo,
+        () => ref.read(appProvider.notifier).finishOnboarding(),
+      ),
+    );
+  }
+
+  Widget _logo(WayColors c) => Container(
+        width: 84,
+        height: 84,
+        decoration: BoxDecoration(
+          color: c.accentTint,
+          shape: BoxShape.circle,
+        ),
+        child: Icon(Icons.auto_awesome_rounded, size: 40, color: c.accent),
+      );
 }
 
-class _Step {
-  const _Step({
-    required this.tab,
-    required this.target,
+/// Impaginazione comune dei passi "a schermo": hero centrato in alto,
+/// testo al centro, pulsanti in fondo.
+class _Frame extends StatelessWidget {
+  const _Frame({
+    required this.c,
     required this.kicker,
     required this.title,
     required this.body,
-    this.targetIsAction = false,
-    this.pointLabel = '',
-    this.actions = const [],
+    this.hero,
+    required this.primary,
+    this.secondary,
   });
 
-  final int tab;
-  final GlobalKey target;
+  final WayColors c;
   final String kicker;
   final String title;
   final String body;
-  final bool targetIsAction;
-  final String pointLabel;
-  final List<_Action> actions;
-}
-
-class _Action {
-  const _Action(this.label, this.onTap, {this.ghost = false});
-
-  final String label;
-  final VoidCallback onTap;
-  final bool ghost;
-}
-
-/// L'invito pulsa tre volte e poi si ferma: un richiamo infinito diventa
-/// rumore e rende piu' difficile centrare il tocco.
-class _PulseRing extends StatefulWidget {
-  const _PulseRing({required this.live});
-
-  final bool live;
-
-  @override
-  State<_PulseRing> createState() => _PulseRingState();
-}
-
-class _PulseRingState extends State<_PulseRing>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1500),
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.live) {
-      _c.repeat(reverse: true);
-      Future.delayed(const Duration(milliseconds: 4500), () {
-        if (mounted) _c.animateTo(0);
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
+  final Widget? hero;
+  final Widget primary;
+  final Widget? secondary;
 
   @override
   Widget build(BuildContext context) {
-    final accent = context.c.accent;
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (_, __) => DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: accent, width: 2),
-          boxShadow: [
-            BoxShadow(
-              color: accent.withValues(alpha: 0.10 + 0.10 * _c.value),
-              blurRadius: 0,
-              spreadRadius: 3 + 6 * _c.value,
-            ),
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Spacer(flex: 2),
+        if (hero != null) ...[
+          Center(child: hero!),
+          const SizedBox(height: 28),
+        ],
+        if (kicker.isNotEmpty) ...[
+          Text(kicker.toUpperCase(),
+              textAlign: TextAlign.center,
+              style: WayFonts.mono(
+                  size: 10, weight: FontWeight.w700, color: c.advice)),
+          const SizedBox(height: 10),
+        ],
+        Text(title,
+            textAlign: TextAlign.center,
+            style: WayFonts.display(size: 26, color: c.ink)),
+        const SizedBox(height: 14),
+        Text(body,
+            textAlign: TextAlign.center,
+            style: WayFonts.ui(size: 14.5, color: c.inkSoft, height: 1.5)),
+        const Spacer(flex: 3),
+        primary,
+        if (secondary != null) ...[
+          const SizedBox(height: 8),
+          secondary!,
+        ],
+      ],
+    );
+  }
+}
+
+class _OptionCard extends StatelessWidget {
+  const _OptionCard({required this.c, required this.option, required this.onTap});
+
+  final WayColors c;
+  final _PickOption option;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: c.surface,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: c.line),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: c.surface2,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(taskIcon(option.icon), color: c.accent, size: 23),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(option.label,
+                        style: WayFonts.ui(
+                            size: 15,
+                            weight: FontWeight.w700,
+                            color: c.ink)),
+                    if (option.sub.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(option.sub,
+                          style: WayFonts.ui(size: 12, color: c.inkFaint)),
+                    ],
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: c.inkFaint, size: 22),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _CopyPanel extends StatelessWidget {
-  const _CopyPanel({
-    required this.kicker,
-    required this.title,
-    required this.body,
-    required this.pointLabel,
-    required this.pointUp,
-    required this.actions,
-  });
+class _Btn extends StatelessWidget {
+  const _Btn(this.label, this.onTap, {this.ghost = false});
 
-  final String kicker;
-  final String title;
-  final String body;
-  final String? pointLabel;
-  final bool pointUp;
-  final List<_Action> actions;
+  final String label;
+  final VoidCallback? onTap;
+  final bool ghost;
 
   @override
   Widget build(BuildContext context) {
     final c = context.c;
     return Material(
-      color: Colors.transparent,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
-        decoration: BoxDecoration(
-          color: const Color(0xF7100F0A),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.09)),
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.48),
-              blurRadius: 48,
-              offset: const Offset(0, 18),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              kicker.toUpperCase(),
-              style: WayFonts.mono(
-                size: 9,
-                weight: FontWeight.w700,
-                color: c.advice,
-                letterSpacing: 1.5,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(title, style: WayFonts.display(size: 18, color: c.ink)),
-            const SizedBox(height: 6),
-            Text(body, style: WayFonts.ui(size: 12, color: c.inkSoft)),
-            if (pointLabel != null) ...[
-              const SizedBox(height: 11),
-              Row(
-                children: [
-                  Icon(
-                    pointUp
-                        ? Icons.keyboard_arrow_up_rounded
-                        : Icons.keyboard_arrow_down_rounded,
-                    size: 18,
-                    color: c.accent,
-                  ),
-                  const SizedBox(width: 5),
-                  Flexible(
-                    child: Text(
-                      pointLabel!,
-                      style: WayFonts.ui(
-                        size: 11,
-                        weight: FontWeight.w700,
-                        color: c.accent,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-            if (actions.isNotEmpty) ...[
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  for (var i = 0; i < actions.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 8),
-                    Flexible(
-                      flex: actions[i].ghost ? 0 : 1,
-                      child: _panelButton(c, actions[i]),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _panelButton(WayColors c, _Action a) {
-    return Material(
-      color: a.ghost ? Colors.transparent : c.accent,
+      color: ghost ? Colors.transparent : c.accent,
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
         borderRadius: BorderRadius.circular(999),
-        onTap: a.onTap,
+        onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+          padding: const EdgeInsets.symmetric(vertical: 16),
           decoration: BoxDecoration(
-            border: Border.all(color: a.ghost ? c.line : c.accent),
+            border: Border.all(color: ghost ? c.line : c.accent),
             borderRadius: BorderRadius.circular(999),
           ),
           alignment: Alignment.center,
           child: Text(
-            a.label,
+            label,
             maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.fade,
+            overflow: TextOverflow.ellipsis,
             style: WayFonts.ui(
-              size: 13,
+              size: 15,
               weight: FontWeight.w800,
-              color: a.ghost ? c.ink : c.accentInk,
+              color: ghost ? c.ink : c.accentInk,
             ),
           ),
         ),

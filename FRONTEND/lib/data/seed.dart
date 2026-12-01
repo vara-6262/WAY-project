@@ -48,7 +48,7 @@ AppData buildProxyData() {
   final allenamento = Task(
     id: 'task-allenamento',
     name: 'Allenamento',
-    iconKey: 'dumbbell',
+    iconKey: 'gym',
     description: 'Palestra o corsa, conta il tempo sotto sforzo.',
     days: const [0, 2, 4],
     criteria: [
@@ -83,7 +83,7 @@ AppData buildProxyData() {
   final lettura = Task(
     id: 'task-lettura',
     name: 'Lettura',
-    iconKey: 'paper',
+    iconKey: 'task',
     description: 'Lettura non universitaria.',
     days: const [0, 1, 2, 3, 4, 5, 6],
     criteria: [c('Carta o e-reader, non telefono')],
@@ -112,7 +112,7 @@ AppData buildProxyData() {
   final demoLevelup = Task(
     id: 'demo-levelup',
     name: 'Meditazione',
-    iconKey: 'paper',
+    iconKey: 'task',
     description: 'Demo: completata ogni giorno, pronta per il LEVEL UP.',
     days: const [0, 1, 2, 3, 4, 5, 6],
     criteria: [c('Almeno 5 minuti da seduto')],
@@ -126,7 +126,7 @@ AppData buildProxyData() {
   final demoRivedi = Task(
     id: 'demo-rivedi',
     name: 'Corsa mattutina',
-    iconKey: 'dumbbell',
+    iconKey: 'gym',
     description: 'Demo: saltata gli ultimi giorni, chiede RIVEDI.',
     days: const [0, 1, 2, 3, 4, 5, 6],
     criteria: [c('Almeno 20 minuti continuativi')],

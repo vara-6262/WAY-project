@@ -559,6 +559,11 @@ class AppController extends Notifier<AppData> {
         ),
       ]));
 
+  /// Nome e icona si cambiano SEMPRE, anche fuori dalla finestra di edit
+  /// (non toccano condizioni/finestra, quindi non vanno gatati da editable).
+  void renameTask(Task t, {required String name, required String iconKey}) =>
+      updateTask(t.copyWith(name: name, iconKey: iconKey));
+
   void updateTask(Task task) => _write(
         state.copyWith(
           tasks: [
@@ -761,29 +766,34 @@ class AppController extends Notifier<AppData> {
     final v = value < 0 ? 0.0 : value;
     final log = {for (final e in state.log.entries) e.key: {...e.value}};
     final entry = log.putIfAbsent(key, () => <String, double>{});
+    final old = entry[task.id] ?? 0.0;
     entry[task.id] = v;
 
-    // Timestamp di completamento (apertura finestra per le codipendenti).
-    // Solo complete/measure fanno da trigger; registro il minuto solo per OGGI.
-    var doneAt = state.doneAt;
-    if (task.kind == TaskKind.complete || task.kind == TaskKind.measure) {
-      final done =
-          task.kind == TaskKind.complete ? v > 0 : v >= task.target;
-      final isToday = key == Dates.key(Dates.today());
-      final map = {
-        for (final e in state.doneAt.entries) e.key: {...e.value}
-      };
-      final dayMap = map.putIfAbsent(key, () => <String, int>{});
-      if (done) {
-        // Non sovrascrivo un'apertura gia' registrata oggi (la finestra parte
-        // dal PRIMO completamento); per i giorni passati uso 0 come segnaposto.
-        dayMap[task.id] ??= isToday
-            ? DateTime.now().hour * 60 + DateTime.now().minute
-            : 0;
-      } else {
-        dayMap.remove(task.id);
-        if (dayMap.isEmpty) map.remove(key);
+    final isTrig = task.kind == TaskKind.complete || task.kind == TaskKind.measure;
+    bool trigDone(double x) =>
+        task.kind == TaskKind.complete ? x > 0 : x >= task.target;
+    final wasDone = isTrig && trigDone(old);
+    final isDone = isTrig && trigDone(v);
+
+    // Fix: se un trigger passa da fatto -> non fatto, decheck a CASCATA le
+    // dipendenti (prima restavano "spuntate ma spente", ambiguo).
+    if (wasDone && !isDone) {
+      for (final dep in state.tasks) {
+        if (dep.id == task.id || !dep.isCodependent) continue;
+        if (state.resolveTriggerId(dep) != task.id) continue;
+        if ((entry[dep.id] ?? 0) > 0) entry[dep.id] = 0.0;
       }
+    }
+
+    // Finestra codipendenti: parte dal PRIMO check e NON si sposta ne' si
+    // azzera con uncheck/recheck (niente estensione furba della finestra).
+    var doneAt = state.doneAt;
+    if (isTrig && isDone) {
+      final isToday = key == Dates.key(Dates.today());
+      final map = {for (final e in state.doneAt.entries) e.key: {...e.value}};
+      final dayMap = map.putIfAbsent(key, () => <String, int>{});
+      dayMap[task.id] ??=
+          isToday ? DateTime.now().hour * 60 + DateTime.now().minute : 0;
       doneAt = map;
     }
     _write(state.copyWith(log: log, doneAt: doneAt));

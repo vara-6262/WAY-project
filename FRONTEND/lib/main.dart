@@ -14,11 +14,13 @@ Future<void> main() async {
   ]);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.dark,
+    statusBarIconBrightness: Brightness.light,
     statusBarBrightness: Brightness.dark,
   ));
 
-
+  // I dati vengono letti prima del primo frame e iniettati con un override:
+  // il controller resta sincrono e l'app non parte mai da uno stato vuoto
+  // che poi cambia sotto gli occhi.
   final prefs = await SharedPreferences.getInstance();
   final boot = Bootstrap.load(prefs);
 
@@ -26,7 +28,10 @@ Future<void> main() async {
   try {
     await notif.init();
   } catch (e, s) {
-    debugPrint('Init notifiche: $e\n$s');
+    // print (non debugPrint) cosi' l'errore e' visibile anche in release via
+    // `adb logcat`. Diagnostico: si puo' rimettere debugPrint dopo.
+    // ignore: avoid_print
+    print('WAY Init notifiche FALLITO: $e\n$s');
   }
   try {
     await notif.scheduleFor(boot.data);

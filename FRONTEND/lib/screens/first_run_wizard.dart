@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/glyphs.dart';
+import '../data/icon_keywords.dart';
 import '../models/app_data.dart';
 import '../models/models.dart';
 import '../state/providers.dart';
@@ -13,32 +14,9 @@ import '../widgets/day_flower.dart';
 import '../l10n/strings.dart';
 import 'wizard_scaffold.dart';
 
-/// Suggerisce l'icona dal nome: nella maggior parte dei casi indovina, e
-/// toglie un passaggio a chi sta creando la prima task della sua vita.
-const _iconHints = <(String, String)>[
-  (r'stud|esam|univ|less|corso|libri', 'book'),
-  (r'legg|lettur|pagin|libro', 'paper'),
-  (r'allen|palestr|sport|corsa|corr|gym|fitness|pesi', 'dumbbell'),
-  (r'svegl|matt|alzar|orari|dormi|sonno', 'alarm'),
-  (r'amic|social|usci|famigl|chiam', 'people'),
-  (r'medit|calm|respir|yoga|natur', 'leaf'),
-  (r'acqu|bere|idrat', 'drop'),
-  (r'scriv|diari|nota|appunt', 'pen'),
-  (r'cod|program|svilupp|lavoro', 'code'),
-  (r'music|chitarr|pian|strument', 'music'),
-  (r'cura|salut|medic|terap', 'heart'),
-  (r'foto|video|scatt', 'camera'),
-  (r'sera|notte|riposo', 'moon'),
-];
-
-String guessIcon(String name) {
-  final n = name.trim();
-  if (n.isEmpty) return 'book';
-  for (final (pattern, key) in _iconHints) {
-    if (RegExp(pattern, caseSensitive: false).hasMatch(n)) return key;
-  }
-  return 'target';
-}
+/// Suggerisce l'icona dal nome tramite il dizionario keyword condiviso
+/// (icon_keywords.dart), lo stesso usato nel wizard di creazione task.
+String guessIcon(String name) => suggestIcon(name) ?? 'check';
 
 enum _Page { name, days, track, curve, amount, criteria }
 
@@ -114,7 +92,11 @@ class _FirstRunTaskWizardState extends ConsumerState<FirstRunTaskWizard> {
     final ctrl = ref.read(appProvider.notifier);
     ctrl.addTask(task);
     ctrl.markEducation(criteria: true);
-    ctrl.setStage(OnboardingStage.coreIntro);
+    // Avanza il vecchio tour solo se era attivo; col nuovo onboarding
+    // (welcome -> done) non deve riattivarsi.
+    if (ref.read(onboardingProvider).stage == OnboardingStage.taskWizard) {
+      ctrl.setStage(OnboardingStage.coreIntro);
+    }
     Navigator.of(context).pop();
     showToast(context, context.s.taskCreated(task.name));
   }

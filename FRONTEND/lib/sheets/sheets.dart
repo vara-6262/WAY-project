@@ -9,7 +9,6 @@ import '../models/sabus_scoring.dart';
 import '../data/glyphs.dart';
 import '../models/app_data.dart';
 import '../models/models.dart';
-import '../screens/place_wizard.dart';
 import '../screens/wizard_scaffold.dart';
 import '../state/providers.dart';
 import '../theme/way_colors.dart';
@@ -252,7 +251,7 @@ Future<void> showTaskContextSheet(
                 children: [
                   Text(task.name, style: WayFonts.display(size: 18, color: c.ink)),
                   Text(
-                    'LV${task.level} Â· ${inCore ? context.s.inCore : context.s.outOfCore}',
+                    'LV${task.level} · ${inCore ? context.s.inCore : context.s.outOfCore}',
                     style: WayFonts.ui(size: 12.5, color: c.inkSoft),
                   ),
                 ],
@@ -401,7 +400,7 @@ Future<void> showTaskDetailSheet(
                 children: [
                   Text(task.name, style: WayFonts.display(size: 18, color: c.ink)),
                   Text(
-                    'LV${task.level} Â· ${task.kind == TaskKind.measure ? '${context.s.kindMeasure} Â· ${task.reward == RewardCurve.exponential ? context.s.rewardExp : context.s.rewardLinear}' : task.kind == TaskKind.maintenance ? context.s.kindMaintain : task.kind == TaskKind.abstinence ? context.s.kindAbstinence : context.s.kindComplete}',
+                    'LV${task.level} · ${task.kind == TaskKind.measure ? '${context.s.kindMeasure} · ${task.reward == RewardCurve.exponential ? context.s.rewardExp : context.s.rewardLinear}' : task.kind == TaskKind.maintenance ? context.s.kindMaintain : task.kind == TaskKind.abstinence ? context.s.kindAbstinence : context.s.kindComplete}',
                     style: WayFonts.ui(size: 12.5, color: c.inkSoft),
                   ),
                 ],
@@ -439,12 +438,31 @@ Future<void> showTaskDetailSheet(
           ],
         ),
         const SizedBox(height: 16),
-        Text('ORARIO', style: WayFonts.label(color: c.inkFaint, size: 9.5)),
-        const SizedBox(height: 6),
-        Text(
-          '${task.start.toString().padLeft(2, '0')}:00 â ${task.end.toString().padLeft(2, '0')}:00 Â· ${task.period.label}',
-          style: WayFonts.ui(size: 12.5, color: c.inkSoft),
-        ),
+        if (task.isCodependent) ...[
+          Text(context.s.whenLabel.toUpperCase(),
+              style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+          const SizedBox(height: 6),
+          Builder(builder: (_) {
+            final data = ref.read(appProvider);
+            final trigId = data.resolveTriggerId(task);
+            final trig = data.tasks.where((t) => t.id == trigId);
+            final trigName = trig.isNotEmpty ? trig.first.name : '';
+            final win = task.windowMinutes <= 0
+                ? context.s.winUntilEod
+                : (task.windowMinutes < 60
+                    ? context.s.winMinutes(task.windowMinutes)
+                    : context.s.winHours(task.windowMinutes ~/ 60));
+            return Text(context.s.codepDesc(trigName, win),
+                style: WayFonts.ui(size: 12.5, color: c.inkSoft));
+          }),
+        ] else ...[
+          Text('ORARIO', style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+          const SizedBox(height: 6),
+          Text(
+            '${task.start.toString().padLeft(2, '0')}:00 – ${task.end.toString().padLeft(2, '0')}:00 · ${task.period.label}',
+            style: WayFonts.ui(size: 12.5, color: c.inkSoft),
+          ),
+        ],
         if (task.kind == TaskKind.measure) ...[
           const SizedBox(height: 16),
           Text('TARGET', style: WayFonts.label(color: c.inkFaint, size: 9.5)),
@@ -500,10 +518,19 @@ Future<void> showTaskDetailSheet(
         Text('PRESENTE IN', style: WayFonts.label(color: c.inkFaint, size: 9.5)),
         const SizedBox(height: 6),
         Text(
-          places.isEmpty ? context.s.noEnvironments : places.join(' Â· '),
+          places.isEmpty ? context.s.noEnvironments : places.join(' · '),
           style: WayFonts.ui(size: 12.5, color: c.inkSoft),
         ),
         const SizedBox(height: 18),
+        // Rinomina + icona: sempre disponibili (non cambiano le condizioni).
+        GhostButton(
+          label: context.s.renameTask,
+          onPressed: () {
+            Navigator.of(ctx).pop();
+            showRenameSheet(context, ref, task);
+          },
+        ),
+        const SizedBox(height: 8),
         if (task.editable) ...[
           GhostButton(
             label: context.s.editTask,
@@ -524,7 +551,8 @@ Future<void> showTaskDetailSheet(
           ),
           const SizedBox(height: 8),
         ],
-        if (task.kind == TaskKind.complete) ...[
+        // Cambio tipo solo dentro la finestra di edit (o via upgrade/downgrade).
+        if (task.editable && task.kind == TaskKind.complete) ...[
           GhostButton(
             label: context.s.convertToMaintenance,
             onPressed: () {
@@ -689,22 +717,60 @@ Future<String?> showCriterionSheet(
 
 // --- Fogli degli ambienti ---------------------------------------------------
 
+/// Schermata unica di gestione dell'ambiente: niente piu' vista in sola
+/// lettura + wizard separato. Nome/icona inline, task dell'ambiente gestibili
+/// qui, task del core mostrate come ereditate (sola lettura).
 Future<void> showPlaceDetailSheet(
   BuildContext context,
   WidgetRef ref,
   Place place,
-) async {
-  final c = context.c;
-  final data = ref.read(appProvider);
-  final tasks = data.tasksOf(place);
-  final isActive = data.activePlaceId == place.id;
+) =>
+    showAppSheet<void>(context,
+        builder: (ctx) => _PlaceDetailSheet(placeId: place.id));
 
-  await showAppSheet<void>(
-    context,
-    builder: (ctx) => Column(
+class _PlaceDetailSheet extends ConsumerWidget {
+  const _PlaceDetailSheet({required this.placeId});
+  final String placeId;
+
+  Task? _byId(AppData data, String id) {
+    for (final t in data.tasks) {
+      if (t.id == id) return t;
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final s = context.s;
+    final data = ref.watch(appProvider);
+    final place = () {
+      for (final p in data.places) {
+        if (p.id == placeId) return p;
+      }
+      return null;
+    }();
+    if (place == null) return const SizedBox.shrink(); // eliminato
+
+    final ctrl = ref.read(appProvider.notifier);
+    final coreSet = place.useCore ? data.coreIds.toSet() : <String>{};
+    final own = [
+      for (final id in place.taskIds)
+        if (!coreSet.contains(id))
+          if (_byId(data, id) != null) _byId(data, id)!,
+    ];
+    final core = [
+      if (place.useCore)
+        for (final id in data.coreIds)
+          if (_byId(data, id) != null) _byId(data, id)!,
+    ];
+    final isActive = data.activePlaceId == place.id;
+
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
+        // --- header con rename/icona inline ---
         Row(
           children: [
             Container(
@@ -718,83 +784,244 @@ Future<void> showPlaceDetailSheet(
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+              child:
                   Text(place.name, style: WayFonts.display(size: 18, color: c.ink)),
-                  Text(
-                    context.s.coreSessionState(place.useCore),
-                    style: WayFonts.ui(size: 12.5, color: c.inkSoft),
+            ),
+            IconButton(
+              icon: Icon(Icons.edit_outlined, size: 20, color: c.inkFaint),
+              onPressed: () => _showPlaceRename(context, ref, place),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        // --- toggle usa core ---
+        GestureDetector(
+          onTap: () => ctrl.updatePlace(place.copyWith(useCore: !place.useCore)),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+            decoration: BoxDecoration(
+              color: c.surface2,
+              border: Border.all(color: c.line),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(s.coreSession,
+                          style: WayFonts.ui(
+                              size: 13.5,
+                              weight: FontWeight.w600,
+                              color: c.ink)),
+                      const SizedBox(height: 2),
+                      Text(s.useCoreSub,
+                          style: WayFonts.ui(size: 11.5, color: c.inkFaint)),
+                    ],
                   ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        if (place.description.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Text(place.description, style: WayFonts.ui(size: 12.5, color: c.inkSoft)),
-        ],
-        const SizedBox(height: 16),
-        Text(
-          'TASK IN CARICO (${tasks.length})',
-          style: WayFonts.label(color: c.inkFaint, size: 9.5),
-        ),
-        const SizedBox(height: 8),
-        if (tasks.isEmpty)
-          Text(context.s.noTasks, style: WayFonts.ui(size: 12.5, color: c.inkFaint))
-        else
-          for (final t in tasks)
-            PickRow(
-              task: t,
-              selected: false,
-              locked: place.useCore && data.isCore(t.id),
-              lockedLabel: 'core',
-            ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: GhostButton(
-                label: context.s.edit,
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => PlaceWizard(existing: place),
-                    ),
-                  );
-                },
-              ),
-            ),
-            if (!isActive) ...[
-              const SizedBox(width: 8),
-              Expanded(
-                child: PrimaryButton(
-                  label: context.s.activate,
-                  onPressed: () {
-                    ref.read(appProvider.notifier).activatePlace(place.id);
-                    Navigator.of(ctx).pop();
-                    showToast(context, context.s.activeEnv(place.name));
-                  },
                 ),
-              ),
-            ],
-          ],
+                Switch(
+                  value: place.useCore,
+                  activeColor: c.accent,
+                  onChanged: (v) => ctrl.updatePlace(place.copyWith(useCore: v)),
+                ),
+              ],
+            ),
+          ),
         ),
+        const SizedBox(height: 16),
+        // --- task dell'ambiente (gestibili) ---
+        Text('${s.tasksInEnv} (${own.length})',
+            style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+        const SizedBox(height: 8),
+        if (own.isEmpty)
+          Text(s.noTasks, style: WayFonts.ui(size: 12.5, color: c.inkFaint))
+        else
+          for (final t in own)
+            _PlaceTaskRow(
+              task: t,
+              trailing: IconButton(
+                icon: Icon(Icons.close_rounded, size: 18, color: c.inkFaint),
+                onPressed: () => ctrl.updatePlace(place.copyWith(
+                    taskIds:
+                        place.taskIds.where((x) => x != t.id).toList())),
+              ),
+            ),
         const SizedBox(height: 8),
         GhostButton(
-          label: context.s.deleteEnvironment,
+          label: s.addTaskToEnv,
+          onPressed: () => _showAddTaskToPlace(context, ref, place),
+        ),
+        // --- task ereditate dal core (sola lettura) ---
+        if (core.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text(s.fromCore, style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+          const SizedBox(height: 8),
+          for (final t in core)
+            _PlaceTaskRow(
+              task: t,
+              dim: true,
+              trailing: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: c.surface2,
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Text('core',
+                    style: WayFonts.mono(size: 9.5, color: c.inkFaint)),
+              ),
+            ),
+        ],
+        const SizedBox(height: 16),
+        if (!isActive)
+          PrimaryButton(
+            label: s.activate,
+            onPressed: () {
+              ctrl.activatePlace(place.id);
+              Navigator.of(context).pop();
+              showToast(context, s.activeEnv(place.name));
+            },
+          ),
+        const SizedBox(height: 8),
+        GhostButton(
+          label: s.deleteEnvironment,
           foreground: c.hard,
           onPressed: () {
-            ref.read(appProvider.notifier).deletePlace(place.id);
-            Navigator.of(ctx).pop();
-            showToast(context, context.s.environmentDeleted);
+            ctrl.deletePlace(place.id);
+            Navigator.of(context).pop();
+            showToast(context, s.environmentDeleted);
           },
         ),
       ],
-    ),
-  );
+    );
+  }
+}
+
+/// Riga task compatta dentro la gestione ambiente.
+class _PlaceTaskRow extends StatelessWidget {
+  const _PlaceTaskRow(
+      {required this.task, required this.trailing, this.dim = false});
+  final Task task;
+  final Widget trailing;
+  final bool dim;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Opacity(
+        opacity: dim ? 0.6 : 1,
+        child: Row(
+          children: [
+            Icon(taskIcon(task.iconKey), size: 19, color: c.inkSoft),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Text(task.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: WayFonts.ui(size: 13.5, color: c.ink)),
+            ),
+            trailing,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Picker delle task aggiungibili all'ambiente (non gia' presenti, non core).
+Future<void> _showAddTaskToPlace(
+    BuildContext context, WidgetRef ref, Place place) {
+  return showAppSheet<void>(context, builder: (ctx) {
+    final c = context.c;
+    final s = context.s;
+    final data = ref.read(appProvider);
+    final coreSet = place.useCore ? data.coreIds.toSet() : <String>{};
+    final addable = data.tasks
+        .where((t) =>
+            !t.archived &&
+            !place.taskIds.contains(t.id) &&
+            !coreSet.contains(t.id))
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SheetTitle(s.addTaskToEnv),
+        const SizedBox(height: 12),
+        if (addable.isEmpty)
+          Text(s.noAddableTasks, style: WayFonts.ui(size: 13, color: c.inkFaint))
+        else
+          for (final t in addable)
+            InkWell(
+              onTap: () {
+                ref
+                    .read(appProvider.notifier)
+                    .addTaskToPlace(place.id, t.id, alsoTrigger: t.triggerId);
+                Navigator.of(ctx).pop();
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Row(
+                  children: [
+                    Icon(taskIcon(t.iconKey), size: 20, color: c.inkSoft),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(t.name,
+                          style: WayFonts.ui(size: 14, color: c.ink)),
+                    ),
+                    Icon(Icons.add_rounded, size: 20, color: c.accent),
+                  ],
+                ),
+              ),
+            ),
+      ],
+    );
+  });
+}
+
+/// Rinomina ambiente + cambio icona (inline, sempre disponibile).
+Future<void> _showPlaceRename(
+    BuildContext context, WidgetRef ref, Place place) {
+  return showAppSheet<void>(context, builder: (ctx) {
+    final name = TextEditingController(text: place.name);
+    var glyph = place.glyphKey;
+    return StatefulBuilder(builder: (ctx, setLocal) {
+      final c = context.c;
+      final s = context.s;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SheetTitle(s.editEnvironment),
+          const SizedBox(height: 16),
+          LabeledField(label: s.name, controller: name, hint: s.nameHint),
+          const SizedBox(height: 16),
+          Text(s.icon, style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+          const SizedBox(height: 7),
+          IconPicker(
+            icons: placeGlyphs,
+            selected: glyph,
+            onSelect: (k) => setLocal(() => glyph = k),
+          ),
+          const SizedBox(height: 16),
+          PrimaryButton(
+            label: s.save,
+            onPressed: () {
+              final n = name.text.trim();
+              if (n.isEmpty) return;
+              ref
+                  .read(appProvider.notifier)
+                  .updatePlace(place.copyWith(name: n, glyphKey: glyph));
+              Navigator.of(ctx).pop();
+            },
+          ),
+        ],
+      );
+    });
+  });
 }
 
 String _num(double v) =>
@@ -815,6 +1042,70 @@ String _fmtWhen(DateTime d) {
 /// Le due modalita' non sono un interruttore da prodotto finito: servono
 /// a mostrare l'app popolata oppure il primo utilizzo. Ognuna ha il suo
 /// archivio, quindi passare dall'una all'altra non distrugge il lavoro.
+
+/// Rinomina + cambio icona: sempre disponibile, separato dall'edit condizioni.
+Future<void> showRenameSheet(BuildContext context, WidgetRef ref, Task task) =>
+    showAppSheet<void>(context, builder: (ctx) => _RenameSheet(task: task));
+
+class _RenameSheet extends ConsumerStatefulWidget {
+  const _RenameSheet({required this.task});
+  final Task task;
+  @override
+  ConsumerState<_RenameSheet> createState() => _RenameSheetState();
+}
+
+class _RenameSheetState extends ConsumerState<_RenameSheet> {
+  late final TextEditingController _name;
+  late String _iconKey;
+
+  @override
+  void initState() {
+    super.initState();
+    _name = TextEditingController(text: widget.task.name);
+    _iconKey = widget.task.iconKey;
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final s = context.s;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SheetTitle(s.renameTask, subtitle: s.renameNote),
+        const SizedBox(height: 16),
+        LabeledField(label: s.name, controller: _name, hint: s.nameHint),
+        const SizedBox(height: 16),
+        Text(s.icon, style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+        const SizedBox(height: 7),
+        IconPicker(
+          icons: taskIcons,
+          selected: _iconKey,
+          onSelect: (k) => setState(() => _iconKey = k),
+        ),
+        const SizedBox(height: 16),
+        PrimaryButton(
+          label: s.save,
+          onPressed: () {
+            final name = _name.text.trim();
+            if (name.isEmpty) return;
+            ref
+                .read(appProvider.notifier)
+                .renameTask(widget.task, name: name, iconKey: _iconKey);
+            Navigator.of(context).pop();
+          },
+        ),
+      ],
+    );
+  }
+}
 
 Future<void> showEditTaskSheet(
         BuildContext context, WidgetRef ref, Task task) =>
@@ -1041,7 +1332,7 @@ class _EditTaskSheetState extends ConsumerState<_EditTaskSheet> {
             () => setState(() => _windowMinutes = 0)),
         Row(
           children: [
-            for (final m in const [30, 60, 120, 240])
+            for (final m in const [5, 15, 30, 60, 120])
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.only(right: 8),

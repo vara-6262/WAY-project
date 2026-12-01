@@ -4,6 +4,7 @@ import '../widgets/common.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/dates.dart';
 import '../data/glyphs.dart';
+import '../data/icon_keywords.dart';
 import '../models/models.dart';
 import '../sheets/sheets.dart';
 import '../state/providers.dart';
@@ -28,7 +29,15 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
 
   final _name = TextEditingController();
 
-  String _iconKey = 'book';
+  String _iconKey = 'check';
+  // Finche' l'utente non tocca il picker, l'icona segue il nome digitato.
+  bool _iconManual = false;
+
+  void _autoIcon() {
+    if (_iconManual) return;
+    final s = suggestIcon(_name.text);
+    if (s != null) _iconKey = s;
+  }
   final List<int> _days = [];
   final List<Criterion> _criteria = [];
   bool _newestFirst = true;
@@ -246,7 +255,7 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
           label: context.s.name,
           controller: _name,
           hint: context.s.nameHint,
-          onChanged: (_) => setState(() {}),
+          onChanged: (_) => setState(_autoIcon),
         ),
         const SizedBox(height: 15),
         Text(context.s.icon, style: WayFonts.label(color: context.c.inkFaint, size: 9.5)),
@@ -254,7 +263,10 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
         IconPicker(
           icons: taskIcons,
           selected: _iconKey,
-          onSelect: (key) => setState(() => _iconKey = key),
+          onSelect: (key) => setState(() {
+            _iconKey = key;
+            _iconManual = true; // scelta manuale: stop all'auto-selezione
+          }),
         ),
       ],
     );
@@ -356,7 +368,7 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
           const SizedBox(height: 6),
           Row(
             children: [
-              for (final m in const [30, 60, 120, 240])
+              for (final m in const [5, 15, 30, 60, 120])
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.only(right: 8),

@@ -111,6 +111,53 @@ class HabitPack {
 
 /// Catalogo dei pack: sistemi di abitudini pre-confezionati e sinergici.
 const List<HabitPack> habitPacks = [
+  // --------------------------------------------------------- 0. STARTER
+  HabitPack(
+    id: 'starter',
+    name: LT('Parti leggero', 'Start light'),
+    iconKey: 'check',
+    description: LT(
+      'Micro-abitudini che fai comunque: servono solo a partire con lo slancio '
+          'dei primi "fatto". Quando sei pronto, aggiungi i pack veri.',
+      'Micro-habits you already do: they just get you moving with the momentum '
+          'of the first few "done". When you are ready, add the real packs.',
+    ),
+    seeds: [
+      TaskSeed(
+        localKey: 'water',
+        name: LT('Bevi un bicchiere d’acqua', 'Drink a glass of water'),
+        iconKey: 'water',
+        kind: TaskKind.complete,
+        role: LT('Il primo "fatto" della giornata.', 'The first "done" of the day.'),
+        days: [0, 1, 2, 3, 4, 5, 6],
+      ),
+      TaskSeed(
+        localKey: 'curtains',
+        name: LT('Apri le tende', 'Open the curtains'),
+        iconKey: 'sun',
+        kind: TaskKind.complete,
+        role: LT('Luce addosso appena sveglio.', 'Light on you as soon as you wake.'),
+        days: [0, 1, 2, 3, 4, 5, 6],
+      ),
+      TaskSeed(
+        localKey: 'breath',
+        name: LT('Tre respiri profondi', 'Three deep breaths'),
+        iconKey: 'meditation',
+        kind: TaskKind.complete,
+        role: LT('Un attimo per te, ovunque tu sia.', 'A moment for you, wherever you are.'),
+        days: [0, 1, 2, 3, 4, 5, 6],
+      ),
+      TaskSeed(
+        localKey: 'makebed',
+        name: LT('Rifai il letto', 'Make your bed'),
+        iconKey: 'clean',
+        kind: TaskKind.complete,
+        role: LT('Una piccola vittoria appena alzato.', 'A small win right after getting up.'),
+        days: [0, 1, 2, 3, 4, 5, 6],
+      ),
+    ],
+  ),
+
   // --------------------------------------------------------- 1. RITMO
   HabitPack(
     id: 'circadian',
@@ -346,7 +393,7 @@ const List<HabitPack> habitPacks = [
   HabitPack(
     id: 'training',
     name: LT('Allenamento', 'Training'),
-    iconKey: 'dumbbell',
+    iconKey: 'gym',
     description: LT(
       'Un programma di base per tenersi in forma: l’app traccia la disciplina '
           'del rituale (ci sei andato, con che costanza), non ti dà la scheda. '
@@ -360,7 +407,7 @@ const List<HabitPack> habitPacks = [
         localKey: 'train',
         anchorKey: 'train',
         name: LT('Allenamento', 'Workout'),
-        iconKey: 'dumbbell',
+        iconKey: 'gym',
         kind: TaskKind.complete,
         role: LT('Il check dell’allenamento; la scheda la decidi tu.',
             'The workout check; you decide the plan.'),
@@ -395,7 +442,7 @@ const List<HabitPack> habitPacks = [
       TaskSeed(
         localKey: 'recovery',
         name: LT('Reintegro', 'Recovery'),
-        iconKey: 'drop',
+        iconKey: 'water',
         kind: TaskKind.complete,
         role: LT('Chiudi la sessione: idratazione e reintegro.',
             'Close the session: hydration and recovery.'),
@@ -466,7 +513,7 @@ const List<HabitPack> habitPacks = [
       TaskSeed(
         localKey: 'am',
         name: LT('Sessione mattina', 'Morning session'),
-        iconKey: 'timer',
+        iconKey: 'focus',
         kind: TaskKind.measure,
         target: 2,
         reward: RewardCurve.exponential,
@@ -496,7 +543,7 @@ const List<HabitPack> habitPacks = [
       TaskSeed(
         localKey: 'pm',
         name: LT('Sessione pomeriggio', 'Afternoon session'),
-        iconKey: 'timer',
+        iconKey: 'focus',
         kind: TaskKind.measure,
         target: 2,
         reward: RewardCurve.exponential,

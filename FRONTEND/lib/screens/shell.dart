@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../fx/anchors.dart';
 import '../l10n/strings.dart';
 import '../fx/fx_controller.dart';
@@ -54,6 +55,9 @@ class ShellState extends ConsumerState<Shell> {
   Widget build(BuildContext context) {
     final c = context.c;
     final fx = ref.watch(fxProvider);
+    // Il nuovo onboarding e' a schermo intero: nascondi la nav sotto.
+    final onboardingFull = ref.watch(tutorialActiveProvider) &&
+        ref.watch(onboardingProvider).stage == OnboardingStage.welcome;
 
     // Riprogramma le notifiche a ogni cambio di stato (task/ambiente).
     ref.listen<AppData>(appProvider, (prev, next) {
@@ -93,7 +97,8 @@ class ShellState extends ConsumerState<Shell> {
           ),
         ],
       ),
-      bottomNavigationBar: _TabBar(index: _index, onTap: goTo),
+      bottomNavigationBar:
+          onboardingFull ? null : _TabBar(index: _index, onTap: goTo),
     );
   }
 }

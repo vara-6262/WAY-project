@@ -108,8 +108,10 @@ extension SabusScoring on AppData {
   }
 
   /// Punti attesi di una task in un giorno (denominatore della percentuale).
+  /// Usa [scheduledOn] (non [appliesOn]): le codipendenti contano nel
+  /// denominatore anche prima che il trigger sia fatto.
   double taskDayExpected(Task t, DateTime day) {
-    if (!appliesOn(t, day)) return 0;
+    if (!scheduledOn(t, day)) return 0;
     if (isWeekly(t) && !taskCounts(t, day)) return 0;
     return expectedAtTarget(t);
   }
@@ -324,6 +326,20 @@ extension SabusScoring on AppData {
     final tt = taskById(trig);
     if (tt == null) return true; // trigger cancellato: non bloccare la task
     return existsOn(tt, day) && taskCounts(tt, day);
+  }
+
+  /// Come [appliesOn] ma SENZA richiedere che il trigger sia gia' fatto: la
+  /// task e' comunque "in programma" quel giorno. Serve al DENOMINATORE della
+  /// percentuale: una codipendente non e' un dovere nuovo che spunta quando
+  /// checki il trigger, c'era gia' da inizio giornata, quindi deve contare
+  /// fin dall'inizio (checkare il trigger fa salire la %, non scendere).
+  bool scheduledOn(Task t, DateTime day) {
+    if (!t.activeOn(day)) return false;
+    final trig = resolveTriggerId(t);
+    if (trig == null) return true;
+    final tt = taskById(trig);
+    if (tt == null) return true;
+    return existsOn(tt, day); // il trigger e' previsto quel giorno (non serve fatto)
   }
 
   /// Stato della finestra di codipendenza ADESSO (solo per oggi, uso live UI).
