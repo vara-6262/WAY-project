@@ -88,6 +88,54 @@ class HomeScreen extends ConsumerWidget {
     }
   }
 
+  /// Vista "tutte": invece di un flat mix di stati, raggruppa le task per
+  /// stato (disponibili / in attesa / mantenimento / completate / fallite / a
+  /// riposo) con la stessa card. Mostra solo i gruppi non vuoti.
+  List<Widget> _groupedAll(BuildContext context, WidgetRef ref, AppData data,
+      List<Task> tasks, DateTime today) {
+    final avail = <Task>[],
+        waiting = <Task>[],
+        maint = <Task>[],
+        doneL = <Task>[],
+        failed = <Task>[],
+        rest = <Task>[];
+    for (final t in tasks) {
+      if (!t.activeOn(today)) {
+        rest.add(t);
+      } else if (data.percentOf(t, today) >= 100) {
+        doneL.add(t);
+      } else if (data.windowPassedToday(t)) {
+        failed.add(t);
+      } else if (t.kind == TaskKind.maintenance ||
+          t.kind == TaskKind.abstinence) {
+        maint.add(t);
+      } else if (t.isCodependent && !data.windowNow(t).open) {
+        waiting.add(t);
+      } else {
+        avail.add(t);
+      }
+    }
+    final s = context.s;
+    final out = <Widget>[];
+    void section(String label, List<Task> list) {
+      if (list.isEmpty) return;
+      if (out.isNotEmpty) out.add(const SizedBox(height: 18));
+      out.add(SectionLabel(label));
+      out.add(const SizedBox(height: 8));
+      for (final t in list) {
+        out.add(_taskCard(context, ref, data, t, today));
+      }
+    }
+
+    section(s.filterAvailable, avail);
+    section(s.groupWaiting, waiting);
+    section(s.maintenance, maint);
+    section(s.groupDone, doneL);
+    section(s.groupFailed, failed);
+    section(s.groupRest, rest);
+    return out;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
@@ -221,21 +269,20 @@ class HomeScreen extends ConsumerWidget {
                 ? context.s.emptyEnvBody
                 : context.s.emptyFilterBody,
           )
-        else
+        else if (filter == HomeFilter.disponibili)
           for (final task in tasks)
-            if (filter == HomeFilter.disponibili)
-              Dismissible(
-                key: ValueKey('hide-${task.id}'),
-                direction: DismissDirection.horizontal,
-                onDismissed: (_) =>
-                    ref.read(appProvider.notifier).hideTaskToday(task.id),
-                background: _hideBackground(context, Alignment.centerLeft),
-                secondaryBackground:
-                    _hideBackground(context, Alignment.centerRight),
-                child: _taskCard(context, ref, data, task, today),
-              )
-            else
-              _taskCard(context, ref, data, task, today),
+            Dismissible(
+              key: ValueKey('hide-${task.id}'),
+              direction: DismissDirection.horizontal,
+              onDismissed: (_) =>
+                  ref.read(appProvider.notifier).hideTaskToday(task.id),
+              background: _hideBackground(context, Alignment.centerLeft),
+              secondaryBackground:
+                  _hideBackground(context, Alignment.centerRight),
+              child: _taskCard(context, ref, data, task, today),
+            )
+        else
+          ..._groupedAll(context, ref, data, tasks, today),
         const SizedBox(height: 22),
       ],
     );
@@ -351,10 +398,14 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
     final today = Dates.today();
     final values = <double?>[];
     final labels = <String>[];
-    // Serie in PUNTI (crescono con gli upgrade/livelli), congelati nei giorni
-    // passati. La guida tratteggiata e' il "atteso" del giorno: raggiungerla =
-    // giornata piena a base; sopra = bonus streak / overshoot.
-    double? dayVal(DateTime day) => data.dayScorePoints(day);
+    // Serie in PUNTI con bonus incluso: stessa somma della barra di
+    // composizione (fatto + mantenimento + bonus), cosi' i due numeri
+    // coincidono. null = nessun dato quel giorno (gap nel grafico).
+    double? dayVal(DateTime day) {
+      if (data.dayScorePoints(day) == null) return null;
+      final b = data.dayBreakdown(day);
+      return b.active + b.maint + b.bonus;
+    }
     switch (data.range) {
       case TrendRange.week:
         for (var i = 6; i >= 0; i--) {
@@ -368,9 +419,12 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
         for (var b = 14; b >= 0; b--) {
           final d0 = Dates.addDays(today, -(b * 2));
           final d1 = Dates.addDays(today, -(b * 2 + 1));
+          // L'ultima candela (b==0) e' solo oggi: il bordo vivo coincide con
+          // la barra di composizione, non e' una media oggi+ieri.
+          final days = b == 0 ? [d0] : [d0, d1];
           var sum = 0.0;
           var nn = 0;
-          for (final d in [d0, d1]) {
+          for (final d in days) {
             final pv = dayVal(d);
             if (pv != null) {
               sum += pv;
@@ -378,7 +432,7 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
             }
           }
           values.add(nn == 0 ? null : sum / nn);
-          labels.add(b % 3 == 0 ? '${d1.day}' : '');
+          labels.add(b % 3 == 0 ? '${(b == 0 ? d0 : d1).day}' : '');
         }
       case TrendRange.year:
         // "Storico": da primo giorno con dati a oggi, aggregazione adattiva.
@@ -420,10 +474,10 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
             key: ValueKey(data.range),
             values: values,
             labels: labels,
-            // Guida = punti attesi di oggi: la serie in punti la tocca a
-            // giornata piena (base) e la supera coi bonus.
+            // Guida = punti attesi di oggi (denominatore della %): la serie,
+            // bonus incluso, la tocca quando l'anello segna 100%.
             guide: data.expectedPointsFor(today),
-            guideLabel: context.s.guideExpected,
+            guideLabel: '100%',
             height: 140,
             format: (v) => v.round().toString(),
           ),
@@ -773,6 +827,7 @@ class _ExecutionRow extends ConsumerWidget {
     final win = data.windowNow(task);
     final alreadyDone = measure ? value >= task.target : value > 0;
     final gated = task.isCodependent && !win.open && !alreadyDone;
+    final failed = data.windowPassedToday(task); // finestra chiusa, non completata
     final trigName = task.isCodependent
         ? (data.taskById(data.resolveTriggerId(task) ?? '')?.name ?? '')
         : '';
@@ -794,7 +849,8 @@ class _ExecutionRow extends ConsumerWidget {
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
         color: c.surface2,
-        border: Border.all(color: complete ? c.accentSoft : c.line),
+        border: Border.all(
+            color: failed ? c.hard : (complete ? c.accentSoft : c.line)),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Row(children: [
@@ -812,7 +868,15 @@ class _ExecutionRow extends ConsumerWidget {
                     dim: complete),
                 const SizedBox(height: 7),
                 _compressedLine(context, data, task, day),
-                if (codepStatus != null) ...[
+                if (failed) ...[
+                  const SizedBox(height: 5),
+                  Row(children: [
+                    Icon(Icons.error_outline_rounded, size: 11, color: c.hard),
+                    const SizedBox(width: 4),
+                    Text(context.s.windowFailed,
+                        style: WayFonts.mono(size: 9.5, color: c.hard)),
+                  ]),
+                ] else if (codepStatus != null) ...[
                   const SizedBox(height: 5),
                   Row(children: [
                     Icon(gated ? Icons.lock_clock : Icons.hourglass_bottom,

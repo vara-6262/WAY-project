@@ -492,4 +492,11 @@ extension AppStats on AppData {
   }
 
   int loadOf(Place place) => tasksOf(place).length;
+
+  /// Solo le task PROPRIE dell'ambiente (escluso il core, che e' globale).
+  /// Usato nell'anteprima delle card: il core non va contato come "dell'ambiente".
+  int ownLoadOf(Place place) {
+    final core = coreIds.toSet();
+    return place.taskIds.where((id) => !core.contains(id)).length;
+  }
 }

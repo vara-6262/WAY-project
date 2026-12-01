@@ -833,6 +833,33 @@ class S {
       _p('Dal core', 'From the core', 'Del núcleo', 'Du noyau');
   String get guideExpected =>
       _p('atteso', 'expected', 'previsto', 'attendu');
+  String get windowFailed =>
+      _p('Fallita', 'Missed', 'Fallida', 'Manquée');
+  // --- gruppi della vista "tutte" ---
+  String get groupWaiting =>
+      _p('In attesa', 'Waiting', 'En espera', 'En attente');
+  String get groupDone => _p('Completate oggi', 'Done today', 'Hechas hoy',
+      'Faites aujourd’hui');
+  String get groupFailed =>
+      _p('Fallite oggi', 'Missed today', 'Fallidas hoy', 'Manquées aujourd’hui');
+  String get groupRest => _p('A riposo oggi', 'Off today', 'En reposo hoy',
+      'Au repos aujourd’hui');
+  String get notifDone => _p('Fatto', 'Done', 'Hecho', 'Fait');
+  // --- avvisi per meccaniche "nascoste" (banner) ---
+  String flashLevelUp(String n) => _p('$n è salita di livello',
+      '$n leveled up', '$n subió de nivel', '$n a gagné un niveau');
+  String flashLevelDown(String n) => _p('$n è scesa di livello',
+      '$n dropped a level', '$n bajó de nivel', '$n a perdu un niveau');
+  String flashUpgradeReady(String n) => _p('$n è pronta per l’upgrade',
+      '$n is ready to upgrade', '$n lista para mejorar', '$n prête à évoluer');
+  String flashUnlocked(int k) => _p(
+      k == 1 ? 'Sbloccata 1 task collegata' : 'Sbloccate $k task collegate',
+      k == 1 ? '1 linked task unlocked' : '$k linked tasks unlocked',
+      k == 1 ? '1 tarea vinculada desbloqueada' : '$k tareas vinculadas desbloqueadas',
+      k == 1 ? '1 tâche liée débloquée' : '$k tâches liées débloquées');
+  String flashThresholdCut(int k) => _p('La costanza sconta la soglia: -$k',
+      'Consistency cut the threshold: -$k', 'La constancia baja el umbral: -$k',
+      'La régularité réduit le seuil : -$k');
   String get addTaskToEnv => _p('Aggiungi task', 'Add task', 'Añadir tarea',
       'Ajouter une tâche');
   String get noAddableTasks => _p('Nessuna task da aggiungere.',

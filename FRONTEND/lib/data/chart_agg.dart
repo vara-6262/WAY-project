@@ -25,41 +25,56 @@ ChartSeries adaptiveHistory({
 }) {
   final first = Dates.dayOf(firstDay);
   final last = Dates.dayOf(today);
-  var spanDays = last.difference(first).inDays + 1;
-  if (spanDays < 1) spanDays = 1;
 
-  const steps = [1, 2, 3, 7, 14, 30, 60, 90, 180, 365];
-  var bucket = steps.last;
-  for (final b in steps) {
-    if ((spanDays / b).ceil() <= maxCandles) {
-      bucket = b;
-      break;
-    }
-  }
-
-  final nBuckets = (spanDays / bucket).ceil();
-  final labelEvery = (nBuckets / 6).ceil().clamp(1, nBuckets);
+  // Oggi e' SEMPRE un punto a se': il bordo vivo del grafico coincide con la
+  // barra di composizione, con l'anello e con la guida "100%". Lo storico
+  // prima di oggi si aggrega da solo come prima.
+  final histEnd = Dates.addDays(last, -1);
   final values = <double?>[];
   final labels = <String>[];
 
-  for (var bk = nBuckets - 1; bk >= 0; bk--) {
-    var sum = 0.0;
-    var n = 0;
-    DateTime? rep; // giorno più recente del bucket, per l'etichetta
-    for (var k = 0; k < bucket; k++) {
-      final d = Dates.addDays(today, -(bk * bucket + k));
-      if (d.isBefore(first)) continue;
-      rep ??= d;
-      final v = value(d);
-      if (v != null) {
-        sum += v;
-        n++;
+  if (!histEnd.isBefore(first)) {
+    var spanDays = histEnd.difference(first).inDays + 1;
+    if (spanDays < 1) spanDays = 1;
+
+    const steps = [1, 2, 3, 7, 14, 30, 60, 90, 180, 365];
+    var bucket = steps.last;
+    for (final b in steps) {
+      // -1: lasciamo un posto al punto "oggi".
+      if ((spanDays / b).ceil() <= maxCandles - 1) {
+        bucket = b;
+        break;
       }
     }
-    values.add(n == 0 ? null : sum / n);
-    labels.add(
-        (bk % labelEvery == 0 && rep != null) ? _label(rep, bucket, months) : '');
+
+    final nBuckets = (spanDays / bucket).ceil();
+    final labelEvery = (nBuckets / 6).ceil().clamp(1, nBuckets);
+
+    for (var bk = nBuckets - 1; bk >= 0; bk--) {
+      var sum = 0.0;
+      var n = 0;
+      DateTime? rep; // giorno più recente del bucket, per l'etichetta
+      for (var k = 0; k < bucket; k++) {
+        final d = Dates.addDays(histEnd, -(bk * bucket + k));
+        if (d.isBefore(first)) continue;
+        rep ??= d;
+        final v = value(d);
+        if (v != null) {
+          sum += v;
+          n++;
+        }
+      }
+      values.add(n == 0 ? null : sum / n);
+      labels.add((bk % labelEvery == 0 && rep != null)
+          ? _label(rep, bucket, months)
+          : '');
+    }
   }
+
+  // Punto finale: oggi, valore esatto (nessuna media).
+  values.add(value(last));
+  labels.add(_label(last, 1, months));
+
   return ChartSeries(values, labels);
 }
 

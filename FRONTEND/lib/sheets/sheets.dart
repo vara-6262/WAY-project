@@ -753,15 +753,12 @@ class _PlaceDetailSheet extends ConsumerWidget {
     if (place == null) return const SizedBox.shrink(); // eliminato
 
     final ctrl = ref.read(appProvider.notifier);
-    final coreSet = place.useCore ? data.coreIds.toSet() : <String>{};
+    // Le task del core valgono ovunque: non le ripetiamo qui (niente switch,
+    // niente elenco "dal core"). Mostriamo solo le task proprie dell'ambiente.
+    final coreSet = data.coreIds.toSet();
     final own = [
       for (final id in place.taskIds)
         if (!coreSet.contains(id))
-          if (_byId(data, id) != null) _byId(data, id)!,
-    ];
-    final core = [
-      if (place.useCore)
-        for (final id in data.coreIds)
           if (_byId(data, id) != null) _byId(data, id)!,
     ];
     final isActive = data.activePlaceId == place.id;
@@ -793,44 +790,18 @@ class _PlaceDetailSheet extends ConsumerWidget {
             ),
           ],
         ),
-        const SizedBox(height: 14),
-        // --- toggle usa core ---
-        GestureDetector(
-          onTap: () => ctrl.updatePlace(place.copyWith(useCore: !place.useCore)),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-            decoration: BoxDecoration(
-              color: c.surface2,
-              border: Border.all(color: c.line),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(s.coreSession,
-                          style: WayFonts.ui(
-                              size: 13.5,
-                              weight: FontWeight.w600,
-                              color: c.ink)),
-                      const SizedBox(height: 2),
-                      Text(s.useCoreSub,
-                          style: WayFonts.ui(size: 11.5, color: c.inkFaint)),
-                    ],
-                  ),
-                ),
-                Switch(
-                  value: place.useCore,
-                  activeColor: c.accent,
-                  onChanged: (v) => ctrl.updatePlace(place.copyWith(useCore: v)),
-                ),
-              ],
-            ),
-          ),
-        ),
         const SizedBox(height: 16),
+        if (!isActive) ...[
+          PrimaryButton(
+            label: s.activate,
+            onPressed: () {
+              ctrl.activatePlace(place.id);
+              Navigator.of(context).pop();
+              showToast(context, s.activeEnv(place.name));
+            },
+          ),
+          const SizedBox(height: 16),
+        ],
         // --- task dell'ambiente (gestibili) ---
         Text('${s.tasksInEnv} (${own.length})',
             style: WayFonts.label(color: c.inkFaint, size: 9.5)),
@@ -849,40 +820,11 @@ class _PlaceDetailSheet extends ConsumerWidget {
               ),
             ),
         const SizedBox(height: 8),
+        // Aggiungi task ed elimina ambiente, vicini (niente core in mezzo).
         GhostButton(
           label: s.addTaskToEnv,
           onPressed: () => _showAddTaskToPlace(context, ref, place),
         ),
-        // --- task ereditate dal core (sola lettura) ---
-        if (core.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Text(s.fromCore, style: WayFonts.label(color: c.inkFaint, size: 9.5)),
-          const SizedBox(height: 8),
-          for (final t in core)
-            _PlaceTaskRow(
-              task: t,
-              dim: true,
-              trailing: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: c.surface2,
-                  borderRadius: BorderRadius.circular(7),
-                ),
-                child: Text('core',
-                    style: WayFonts.mono(size: 9.5, color: c.inkFaint)),
-              ),
-            ),
-        ],
-        const SizedBox(height: 16),
-        if (!isActive)
-          PrimaryButton(
-            label: s.activate,
-            onPressed: () {
-              ctrl.activatePlace(place.id);
-              Navigator.of(context).pop();
-              showToast(context, s.activeEnv(place.name));
-            },
-          ),
         const SizedBox(height: 8),
         GhostButton(
           label: s.deleteEnvironment,
@@ -938,7 +880,7 @@ Future<void> _showAddTaskToPlace(
     final c = context.c;
     final s = context.s;
     final data = ref.read(appProvider);
-    final coreSet = place.useCore ? data.coreIds.toSet() : <String>{};
+    final coreSet = data.coreIds.toSet(); // le task del core non si ri-aggiungono
     final addable = data.tasks
         .where((t) =>
             !t.archived &&

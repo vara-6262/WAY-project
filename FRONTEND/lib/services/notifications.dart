@@ -9,9 +9,10 @@ import '../models/models.dart';
 import '../models/sabus_scoring.dart';
 
 class Reminder {
-  const Reminder(this.when, this.text);
+  const Reminder(this.when, this.text, {this.taskId});
   final DateTime when;
   final String text;
+  final String? taskId; // se presente, la notifica porta il pulsante "Fatto"
 }
 
 /// Notifiche locali per-task ricavate dai domini (giorni + finestra oraria):
@@ -21,6 +22,7 @@ class NotificationService {
 
   static const _details = NotificationDetails(
     android: AndroidNotificationDetails(
+      
       'way_reminders',
       'Promemoria WAY',
       channelDescription: 'Disponibilità e scadenze delle task',
@@ -36,6 +38,51 @@ class NotificationService {
     ),
   );
 
+  // Dettagli per le notifiche AZIONABILI (pulsante "Fatto"): usate per la
+  // scadenza delle complete/measure e il check serale del mantenimento.
+  static const _actionDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'way_reminders',
+      'Promemoria WAY',
+      channelDescription: 'Disponibilità e scadenze delle task',
+      importance: Importance.high,
+      priority: Priority.high,
+      icon: 'ic_stat_image',
+      actions: <AndroidNotificationAction>[
+        AndroidNotificationAction('check_done', 'Fatto',
+            showsUserInterface: true, cancelNotification: true),
+      ],
+    ),
+    iOS: DarwinNotificationDetails(
+      presentAlert: true,
+      presentBadge: true,
+      presentSound: true,
+      categoryIdentifier: 'way_check',
+    ),
+  );
+
+  /// Chiamata quando l'utente tocca "Fatto" nella notifica. La imposta main()
+  /// per instradare al provider (marca la task). Il payload e' l'id della task.
+  static void Function(String taskId)? onCheck;
+
+  static void _onResponse(NotificationResponse resp) {
+    final p = resp.payload;
+    if (resp.actionId == 'check_done' && p != null && p.isNotEmpty) {
+      onCheck?.call(p);
+    }
+  }
+
+  /// Se l'app e' stata aperta toccando "Fatto" da chiusa, torna l'id task da
+  /// marcare (main lo passa a onCheck dopo aver creato il container).
+  Future<String?> pendingCheckOnLaunch() async {
+    final d = await _plugin.getNotificationAppLaunchDetails();
+    final r = d?.notificationResponse;
+    if (d?.didNotificationLaunchApp == true && r?.actionId == 'check_done') {
+      return r?.payload;
+    }
+    return null;
+  }
+
   Future<void> init() async {
     tzdata.initializeTimeZones();
     try {
@@ -47,13 +94,20 @@ class NotificationService {
     // iOS: chiedo i permessi al primo avvio (alert/badge/suono). Senza le
     // DarwinInitializationSettings il plugin su iOS non chiede nulla e non
     // mostra notifiche, in debug come in release.
-    const darwin = DarwinInitializationSettings(
+    final darwin = DarwinInitializationSettings(
       requestAlertPermission: true,
       requestBadgePermission: true,
       requestSoundPermission: true,
+      notificationCategories: [
+        DarwinNotificationCategory('way_check', actions: [
+          DarwinNotificationAction.plain('check_done', 'Fatto',
+              options: {DarwinNotificationActionOption.foreground}),
+        ]),
+      ],
     );
     await _plugin.initialize(
-      const InitializationSettings(android: android, iOS: darwin, macOS: darwin),
+      InitializationSettings(android: android, iOS: darwin, macOS: darwin),
+      onDidReceiveNotificationResponse: _onResponse,
     );
 
     // Android: canale + permesso notifiche (Android 13+).
@@ -100,8 +154,10 @@ class NotificationService {
 
     // Messaggi gia' formattati, raggruppati per istante.
     final startMsgs = <DateTime, List<String>>{}; // inizio finestra
-    final endMsgs = <DateTime, List<String>>{}; // scadenza (solo complete/measure)
-    final checkMsgs = <DateTime, List<String>>{}; // check serale mantenimento
+    // Promemoria AZIONABILI per-task (pulsante "Fatto"): scadenza complete/
+    // measure e check serale del mantenimento. Non raggruppati: ognuno ha il
+    // suo pulsante, quindi la sua singola task.
+    final actionable = <Reminder>[];
 
     for (var d = 0; d < horizon; d++) {
       final day = Dates.addDays(Dates.today(), d);
@@ -129,9 +185,12 @@ class NotificationService {
             if (w.isAfter(now)) {
               // Se ha una buona streak e non e' ancora fatta: ricordagliela.
               final st = data.derivedStreak(t);
-              (endMsgs[w] ??= <String>[]).add(st >= 3
-                  ? '${t.name}: non perdere la streak di $st giorni'
-                  : '${t.name}: scade tra 30 minuti');
+              actionable.add(Reminder(
+                  w,
+                  st >= 3
+                      ? '${t.name}: non perdere la streak di $st giorni'
+                      : '${t.name}: scade tra 30 minuti',
+                  taskId: t.id));
             }
           case TaskKind.maintenance:
             // Niente promemoria passivi. Solo un check serale per le task di
@@ -143,7 +202,8 @@ class NotificationService {
               final alreadyDone = isToday && data.percentOf(t, day) >= 100;
               final e = DateTime(day.year, day.month, day.day, 20, 0);
               if (!alreadyDone && e.isAfter(now)) {
-                (checkMsgs[e] ??= <String>[]).add('${t.name}: l\'hai fatto oggi?');
+                actionable.add(
+                    Reminder(e, '${t.name}: l\'hai fatto oggi?', taskId: t.id));
               }
             }
           case TaskKind.abstinence:
@@ -169,8 +229,7 @@ class NotificationService {
     }
 
     emit(startMsgs, (c) => 'Hai $c task da seguire oggi');
-    emit(endMsgs, (c) => '$c task in scadenza tra 30 minuti');
-    emit(checkMsgs, (c) => '$c cose da confermare stasera');
+    out.addAll(actionable);
 
     out.sort((a, b) => a.when.compareTo(b.when));
     return out;
@@ -218,13 +277,17 @@ class NotificationService {
 
   Future<void> _one(int id, Reminder r) async {
     final when = tz.TZDateTime.from(r.when, tz.local);
+    // Con taskId: notifica col pulsante "Fatto" e payload = id task.
+    final details = r.taskId != null ? _actionDetails : _details;
     try {
-      await _plugin.zonedSchedule(id, 'WAY', r.text, when, _details,
+      await _plugin.zonedSchedule(id, 'WAY', r.text, when, details,
+          payload: r.taskId,
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
           uiLocalNotificationDateInterpretation:
               UILocalNotificationDateInterpretation.absoluteTime);
     } catch (_) {
-      await _plugin.zonedSchedule(id, 'WAY', r.text, when, _details,
+      await _plugin.zonedSchedule(id, 'WAY', r.text, when, details,
+          payload: r.taskId,
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
           uiLocalNotificationDateInterpretation:
               UILocalNotificationDateInterpretation.absoluteTime);

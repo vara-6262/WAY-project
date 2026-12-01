@@ -134,70 +134,28 @@ class _PlaceWizardState extends ConsumerState<PlaceWizard> {
   Widget _stepLoad() {
     final c = context.c;
     final data = ref.watch(appProvider);
+    // Le task del core sono gia' presenti ovunque: niente switch, non le
+    // mostriamo (sarebbe ridondante). Fuori anche le task dei pack, gestite
+    // dalla sezione Pacchetti.
+    final selectable = data.tasks
+        .where((t) => t.packId == null && !data.isCore(t.id))
+        .toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        GestureDetector(
-          onTap: () => setState(() => _useCore = !_useCore),
-          child: Container(
-            padding: const EdgeInsets.all(13),
-            decoration: BoxDecoration(
-              color: c.surface2,
-              border: Border.all(color: c.line),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        context.s.coreSession,
-                        style: WayFonts.ui(
-                          size: 13.5,
-                          weight: FontWeight.w600,
-                          color: c.ink,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        _useCore
-                            ? 'Le task del nucleo sono gia\' dentro: non serve aggiungerle.'
-                            : 'Il nucleo non vale qui. Tutte le task sono disponibili da inserire.',
-                        style: WayFonts.ui(size: 11.5, color: c.inkSoft),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                _Knob(on: _useCore),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 20),
         SectionLabel(context.s.tasksInEnv),
-        if (data.tasks.isEmpty)
+        if (selectable.isEmpty)
           Text(
             context.s.noTasksCreated,
             style: WayFonts.ui(size: 12.5, color: c.inkFaint),
           )
         else
-          // Le task dei pack sono gestite dalla sezione Pacchetti e sono gia'
-          // sempre in scope: non si assegnano manualmente agli ambienti.
-          for (final task in data.tasks.where((t) => t.packId == null))
+          for (final task in selectable)
             PickRow(
               task: task,
-              selected: (_useCore && data.isCore(task.id)) ||
-                  _taskIds.contains(task.id),
-              locked: _useCore && data.isCore(task.id),
+              selected: _taskIds.contains(task.id),
               onTap: () {
-                if (_useCore && data.isCore(task.id)) {
-                  showToast(context, 'E\' nella core session: gia\' inclusa');
-                  return;
-                }
                 if (_taskIds.contains(task.id)) {
                   // Rimozione: se e' il trigger di una codipendente gia'
                   // inclusa, blocca (altrimenti la dipendente non si sblocca).
@@ -213,7 +171,7 @@ class _PlaceWizardState extends ConsumerState<PlaceWizard> {
                   final trig = task.triggerId;
                   final pullTrigger = trig != null &&
                       !_taskIds.contains(trig) &&
-                      !(_useCore && data.isCore(trig));
+                      !data.isCore(trig);
                   setState(() {
                     _taskIds.add(task.id);
                     if (pullTrigger) _taskIds.add(trig);
@@ -232,47 +190,3 @@ class _PlaceWizardState extends ConsumerState<PlaceWizard> {
   }
 }
 
-class _Knob extends StatelessWidget {
-  const _Knob({required this.on});
-
-  final bool on;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 160),
-      width: 44,
-      height: 26,
-      decoration: BoxDecoration(
-        color: on ? c.accent : c.surface3,
-        border: Border.all(color: on ? c.accent : c.line),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Stack(
-        children: [
-          AnimatedPositioned(
-            duration: const Duration(milliseconds: 160),
-            left: on ? 20 : 2,
-            top: 1,
-            child: Container(
-              width: 20,
-              height: 20,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: c.surface,
-                boxShadow: [
-                  BoxShadow(
-                    color: c.ink.withValues(alpha: 0.12),
-                    blurRadius: 4,
-                    offset: const Offset(0, 1),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}

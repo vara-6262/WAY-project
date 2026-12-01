@@ -92,7 +92,7 @@ class PlacesScreen extends ConsumerWidget {
                   child: _DraggablePlaceCard(
                     place: place,
                     isActive: place.id == data.activePlaceId,
-                    load: data.loadOf(place),
+                    load: data.ownLoadOf(place),
                   ),
                 ),
               const SizedBox(height: 24),

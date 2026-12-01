@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app.dart';
+import 'models/models.dart';
 import 'services/notifications.dart';
 import 'state/providers.dart' ;
 
@@ -37,13 +38,40 @@ Future<void> main() async {
     await notif.scheduleFor(boot.data);
   } catch (_) {}
 
+  // Container esplicito: serve al callback del pulsante "Fatto" della notifica
+  // per marcare la task tramite il provider, nello stesso isolate dell'app.
+  final container = ProviderContainer(
+    overrides: [
+      prefsProvider.overrideWithValue(prefs),
+      bootstrapProvider.overrideWithValue(boot),
+      notificationsProvider.overrideWithValue(notif),
+    ],
+  );
+
+  void markDone(String taskId) {
+    final data = container.read(appProvider);
+    Task? t;
+    for (final x in data.tasks) {
+      if (x.id == taskId) {
+        t = x;
+        break;
+      }
+    }
+    if (t == null) return;
+    final v = t.kind == TaskKind.measure ? t.target : 1.0;
+    container.read(appProvider.notifier).setValue(t, v);
+  }
+
+  NotificationService.onCheck = markDone;
+  // Se l'app e' stata aperta toccando "Fatto" da chiusa: marca ora.
+  try {
+    final pending = await notif.pendingCheckOnLaunch();
+    if (pending != null) markDone(pending);
+  } catch (_) {}
+
   runApp(
-    ProviderScope(
-      overrides: [
-        prefsProvider.overrideWithValue(prefs),
-        bootstrapProvider.overrideWithValue(boot),
-        notificationsProvider.overrideWithValue(notif),
-      ],
+    UncontrolledProviderScope(
+      container: container,
       child: const WayApp(),
     ),
   );

@@ -7,7 +7,10 @@ import '../fx/fx_controller.dart';
 import '../fx/fx_overlays.dart';
 import '../fx/reward_layer.dart';
 import '../onboarding/onboarding_flow.dart';
+import '../data/dates.dart';
 import '../models/app_data.dart';
+import '../models/models.dart';
+import '../models/sabus_scoring.dart';
 import '../state/providers.dart';
 import '../theme/way_theme.dart';
 import 'home_screen.dart';
@@ -18,6 +21,68 @@ import 'trend_screen.dart';
 /// Permette al tutorial di cambiare schermata senza passare per il
 /// contesto: le sue tappe vivono fuori dall'albero delle pagine.
 final GlobalKey<ShellState> shellKey = GlobalKey<ShellState>();
+
+/// Rileva le transizioni "nascoste" tra due stati e restituisce il banner da
+/// mostrare (o null). Lo scoring pesante gira solo sulle task appena cambiate.
+FxNotification? _detectHiddenEvent(AppData prev, AppData next, S s) {
+  Task? oldTask(String id) {
+    for (final t in prev.tasks) {
+      if (t.id == id) return t;
+    }
+    return null;
+  }
+
+  // 1) Cambio di livello (confronto cheap, tutte le task).
+  for (final t in next.tasks) {
+    final o = oldTask(t.id);
+    if (o == null) continue;
+    if (t.level > o.level) {
+      return FxNotification(
+          title: s.flashLevelUp(t.name), iconKey: t.iconKey, hype: true);
+    }
+    if (t.level < o.level) {
+      return FxNotification(title: s.flashLevelDown(t.name), iconKey: t.iconKey);
+    }
+  }
+
+  // Task il cui valore di OGGI e' cambiato (appena checkate): limita lo scoring.
+  final tk = Dates.key(Dates.today());
+  final pl = prev.log[tk] ?? const <String, double>{};
+  final nl = next.log[tk] ?? const <String, double>{};
+  final changed = <Task>[
+    for (final t in next.tasks)
+      if ((pl[t.id] ?? 0) != (nl[t.id] ?? 0)) t,
+  ];
+
+  // 2) Task diventata pronta per l'upgrade.
+  for (final t in changed) {
+    final o = oldTask(t.id);
+    if (o != null && !prev.upgradeReady(o) && next.upgradeReady(t)) {
+      return FxNotification(
+          title: s.flashUpgradeReady(t.name), iconKey: t.iconKey, hype: true);
+    }
+  }
+
+  // 3) Codipendenti appena sbloccate da un trigger.
+  var unlocked = 0;
+  for (final dep in next.tasks) {
+    if (!dep.isCodependent) continue;
+    if (next.windowNow(dep).open && !prev.windowNow(dep).open) unlocked++;
+  }
+  if (unlocked > 0) return FxNotification(title: s.flashUnlocked(unlocked));
+
+  // 4) Soglia scontata da costanza/overshoot (il "necessario" crolla di >=2).
+  for (final t in changed) {
+    final o = oldTask(t.id);
+    if (o == null) continue;
+    final d = prev.upgradeRemaining(o) - next.upgradeRemaining(t);
+    if (d >= 2) {
+      return FxNotification(
+          title: s.flashThresholdCut(d - 1), iconKey: t.iconKey);
+    }
+  }
+  return null;
+}
 
 /// Le quattro schermate in ordine di navigazione logica, scorribili con
 /// swipe orizzontale o con la barra in basso.
@@ -59,9 +124,15 @@ class ShellState extends ConsumerState<Shell> {
     final onboardingFull = ref.watch(tutorialActiveProvider) &&
         ref.watch(onboardingProvider).stage == OnboardingStage.welcome;
 
-    // Riprogramma le notifiche a ogni cambio di stato (task/ambiente).
+    // Riprogramma le notifiche a ogni cambio di stato (task/ambiente) e, se e'
+    // appena successo qualcosa di "nascosto" (sblocco codipendenti, pronto
+    // upgrade, cambio livello, soglia scontata), lo segnala con un banner.
     ref.listen<AppData>(appProvider, (prev, next) {
       ref.read(notificationsProvider).scheduleFor(next);
+      if (prev != null) {
+        final n = _detectHiddenEvent(prev, next, context.s);
+        if (n != null) ref.read(fxProvider).notify(n);
+      }
     });
 
     return Scaffold(
