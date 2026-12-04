@@ -83,6 +83,7 @@ class Task {
     this.levelHistory = const [],
     this.anchorKey,
     this.triggerAnchorKey,
+    this.rust = 0,
   });
 
   final String id;
@@ -163,6 +164,12 @@ class Task {
 
   bool get isCodependent => triggerId != null || triggerAnchorKey != null;
 
+  /// Ruggine: trascuramento accumulato [0,1]. Cresce in modo asintotico quando
+  /// la task viene mancata, si ripara in modo lineare con la costanza. Abbassa
+  /// la salute dell'ambiente (tetto della % giornaliera). Si azzera con
+  /// upgrade/riconfigurazione/down-level/riattivazione/ridisegno.
+  final double rust;
+
   /// Codipendenza da un pack: id del pack applicato a cui questa task appartiene
   /// (null = task normale creata dall'utente). Le task di un pack non sono
   /// modificabili/eliminabili singolarmente e hanno upgrade pre-scriptati.
@@ -219,6 +226,7 @@ class Task {
     List<Map<String, dynamic>>? levelHistory,
     String? anchorKey,
     String? triggerAnchorKey,
+    double? rust,
   }) {
     return Task(
       id: id,
@@ -254,6 +262,7 @@ class Task {
       packId: packId ?? this.packId,
       packSeedKey: packSeedKey ?? this.packSeedKey,
       levelHistory: levelHistory ?? this.levelHistory,
+      rust: rust ?? this.rust,
     );
   }
 
@@ -289,6 +298,7 @@ class Task {
         'levelHistory': levelHistory,
         'anchorKey': anchorKey,
         'triggerAnchorKey': triggerAnchorKey,
+        'rust': rust,
       };
 
   factory Task.fromJson(Map<String, dynamic> j) => Task(
@@ -348,6 +358,7 @@ class Task {
             .toList(),
         anchorKey: j['anchorKey'] as String?,
         triggerAnchorKey: j['triggerAnchorKey'] as String?,
+        rust: (j['rust'] as num?)?.toDouble() ?? 0,
       );
 }
 

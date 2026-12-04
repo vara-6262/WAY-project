@@ -198,9 +198,35 @@ class WayColors extends ThemeExtension<WayColors> {
     advice: Color(0xFFB9C39A),
   );
 
+  /// Tema "Neon": giallo neon su nero puro. Nuova direzione brand (design
+  /// system del grafico). Accento secondario viola, semantici standard.
+  static const neon = WayColors(
+    canvas: Color(0xFF0B0B0B),
+    surface: Color(0xFF141414),
+    surface2: Color(0xFF1A1A1A),
+    surface3: Color(0xFF262626),
+    ink: Color(0xFFF5F5F5),
+    inkSoft: Color(0xFFC8C8CC),
+    inkFaint: Color(0xFF8E8E93),
+    line: Color(0xFF262626),
+    lineSoft: Color(0xFF1C1C1C),
+    accent: Color(0xFFEFFF00),
+    accentInk: Color(0xFF0B0B0B),
+    accentTint: Color(0xFF26270A),
+    accentSoft: Color(0xFFB4BC2E),
+    easy: Color(0xFF22C55E),
+    easyTint: Color(0xFF0E2A1A),
+    media: Color(0xFFA855F7),
+    mediaTint: Color(0xFF2A123F),
+    hard: Color(0xFFEF4444),
+    hardTint: Color(0xFF331111),
+    advice: Color(0xFF3B82F6),
+  );
+
   /// Temi disponibili: (id, etichetta, palette).
   static const List<(String, String, WayColors)> presets = [
     ('lime', 'Lime', dark),
+    ('neon', 'Neon', neon),
     ('indaco', 'Indaco', indigo),
     ('brace', 'Brace', ember),
     ('campo', 'Campo Base', campo),

@@ -8,6 +8,8 @@ import '../data/icon_keywords.dart';
 import '../models/models.dart';
 import '../sheets/sheets.dart';
 import '../state/providers.dart';
+import '../fx/fx_controller.dart';
+import '../fx/reward.dart';
 import '../widgets/domain_editor.dart';
 import '../widgets/reward_curve.dart';
 import '../l10n/strings.dart';
@@ -18,7 +20,12 @@ import 'wizard_scaffold.dart';
 enum _Stage { identity, kind, duration, criteria, placement }
 
 class TaskWizard extends ConsumerStatefulWidget {
-  const TaskWizard({super.key});
+  const TaskWizard({super.key, this.base, this.mode = TaskEditMode.create});
+
+  /// Task esistente quando il wizard apre in modifica: stesso editor riusato
+  /// per creazione e modifica. null = creazione.
+  final Task? base;
+  final TaskEditMode mode;
 
   @override
   ConsumerState<TaskWizard> createState() => _TaskWizardState();
@@ -57,6 +64,9 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
   String? _triggerId;
   int _windowMinutes = 120;
 
+  // Solo in riconfigurazione: scende di livello (ripristina lo stato precedente).
+  bool _downgrade = false;
+
   // Collocazione (ultimo passo): nucleo e/o ambienti, scelti subito.
   bool _toCore = false;
   final Set<String> _placeIds = {};
@@ -74,6 +84,33 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
   String _winLabel(int m) =>
       m < 60 ? context.s.winMinutes(m) : context.s.winHours(m ~/ 60);
 
+  bool get _isEdit => widget.mode != TaskEditMode.create;
+
+  @override
+  void initState() {
+    super.initState();
+    final b = widget.base;
+    if (b == null) return;
+    // Prefill da task esistente (modifica). Le codipendenti per ancora dei pack
+    // non passano di qui (l'editor e' off per le task di pack).
+    _name.text = b.name;
+    _iconKey = b.iconKey;
+    _iconManual = true;
+    _days.addAll(b.days);
+    _criteria.addAll(b.criteria);
+    _kind = b.kind;
+    _reward = b.reward;
+    _targetCtrl.text =
+        b.target % 1 == 0 ? b.target.toStringAsFixed(0) : '${b.target}';
+    _start = b.start;
+    _end = b.end;
+    _period = b.period;
+    _tau = b.tau;
+    _codependent = b.triggerId != null;
+    _triggerId = b.triggerId;
+    _windowMinutes = b.windowMinutes;
+  }
+
   @override
   void dispose() {
     _name.dispose();
@@ -88,7 +125,8 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
         _Stage.kind,
         if (_kind != TaskKind.abstinence) _Stage.duration,
         _Stage.criteria,
-        _Stage.placement,
+        // La collocazione (nucleo/ambienti) e' solo in creazione.
+        if (!_isEdit) _Stage.placement,
       ];
 
   _Stage get _stage => _stages[_step.clamp(0, _stages.length - 1)];
@@ -103,6 +141,18 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
   void _next() {
     if (_step < _stages.length - 1) {
       setState(() => _step++);
+      return;
+    }
+    if (widget.mode == TaskEditMode.edit) {
+      _saveEdit();
+      return;
+    }
+    if (widget.mode == TaskEditMode.upgrade) {
+      _saveUpgrade();
+      return;
+    }
+    if (widget.mode == TaskEditMode.reconfig) {
+      _saveReconfig();
       return;
     }
     final isAbst = _kind == TaskKind.abstinence;
@@ -141,6 +191,104 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
     showToast(context, context.s.taskCreated(task.name));
   }
 
+  /// Salvataggio in modifica: riscrive la task (tipo, requisiti, timeframe,
+  /// target, curva) conservando la progressione. La codipendenza segue la
+  /// scelta fatta nel passo "durata" (trigger scelto o timeframe fisso).
+  void _saveEdit() {
+    final b = widget.base!;
+    final isAbst = _kind == TaskKind.abstinence;
+    final codep = _isCodep && _triggerId != null;
+    final reqs = [for (final cr in _criteria) cr.text];
+    final days =
+        isAbst ? const [0, 1, 2, 3, 4, 5, 6] : (_days.toList()..sort());
+    ref.read(appProvider.notifier).applyTaskEdit(
+          b,
+          name: _name.text.trim(),
+          iconKey: _iconKey,
+          requirements: reqs,
+          kind: _kind,
+          target: _target,
+          reward: _reward,
+          tau: _tau,
+          days: days,
+          start: _start,
+          end: _end,
+          period: _period,
+          triggerId: codep ? _triggerId : null,
+          windowMinutes: _windowMinutes,
+        );
+    Navigator.of(context).pop();
+  }
+
+  /// Salvataggio in upgrade: sale di livello riscrivendo la configurazione.
+  void _saveUpgrade() {
+    final b = widget.base!;
+    final from = b.level;
+    final isAbst = _kind == TaskKind.abstinence;
+    final codep = _isCodep && _triggerId != null;
+    final reqs = [for (final cr in _criteria) cr.text];
+    final days =
+        isAbst ? const [0, 1, 2, 3, 4, 5, 6] : (_days.toList()..sort());
+    ref.read(appProvider.notifier).applyUpgrade(
+          b,
+          name: _name.text.trim(),
+          iconKey: _iconKey,
+          requirements: reqs,
+          kind: _kind,
+          reward: _reward,
+          tau: _tau,
+          target: _kind == TaskKind.measure ? _target : null,
+          days: days,
+          start: _start,
+          end: _end,
+          period: _period,
+          triggerId: codep ? _triggerId : null,
+          windowMinutes: _windowMinutes,
+        );
+    final updated = ref.read(appProvider).tasks.firstWhere(
+          (x) => x.id == b.id,
+          orElse: () => b,
+        );
+    final size = MediaQuery.of(context).size;
+    Reward.levelUp(ref.read(fxProvider), updated, from,
+        Offset(size.width / 2, size.height / 2));
+    Navigator.of(context).pop();
+  }
+
+  /// Salvataggio in riconfigurazione: azzera i contatori e riscrive la
+  /// configurazione, oppure scende di livello (downgrade dallo storico).
+  void _saveReconfig() {
+    final b = widget.base!;
+    final notifier = ref.read(appProvider.notifier);
+    if (_downgrade) {
+      notifier.levelDown(b);
+      Navigator.of(context).pop();
+      return;
+    }
+    final isAbst = _kind == TaskKind.abstinence;
+    final codep = _isCodep && _triggerId != null;
+    final reqs = [for (final cr in _criteria) cr.text];
+    final days =
+        isAbst ? const [0, 1, 2, 3, 4, 5, 6] : (_days.toList()..sort());
+    notifier.applyReconfig(
+      b,
+      name: _name.text.trim(),
+      iconKey: _iconKey,
+      requirements: reqs,
+      kind: _kind,
+      reward: _reward,
+      tau: _tau,
+      target: _kind == TaskKind.measure ? _target : null,
+      days: days,
+      start: _start,
+      end: _end,
+      period: _period,
+      triggerId: codep ? _triggerId : null,
+      windowMinutes: _windowMinutes,
+    );
+    Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final stages = _stages;
@@ -165,8 +313,15 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
       stepCount: stages.length,
       title: titles[stage]!,
       subtitle: subtitles[stage]!,
-      nextLabel:
-          _step == stages.length - 1 ? context.s.createTask : context.s.continueLabel,
+      nextLabel: _step == stages.length - 1
+          ? switch (widget.mode) {
+              TaskEditMode.create => context.s.createTask,
+              TaskEditMode.edit => context.s.save,
+              TaskEditMode.upgrade => context.s.levelUpAction,
+              TaskEditMode.reconfig =>
+                _downgrade ? context.s.levelDownAction : context.s.confirm,
+            }
+          : context.s.continueLabel,
       onNext: _stepValid ? _next : null,
       onBack: _step > 0 ? () => setState(() => _step--) : null,
       body: switch (stage) {
@@ -295,7 +450,10 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
         .watch(appProvider)
         .tasks
         .where((t) =>
-            t.kind == TaskKind.complete || t.kind == TaskKind.measure)
+            (widget.base == null ||
+                (t.id != widget.base!.id &&
+                    t.triggerId != widget.base!.id)) &&
+            (t.kind == TaskKind.complete || t.kind == TaskKind.measure))
         .toList();
     final c = context.c;
 
@@ -527,6 +685,48 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
         ),
         const SizedBox(height: 13),
         DashedActionButton(label: context.s.addCriterion, onTap: _addCriterion),
+        // Upgrade: opzione "consolida" (blocca gli upgrade, streak a oltranza).
+        if (widget.mode == TaskEditMode.upgrade) ...[
+          const SizedBox(height: 16),
+          GhostButton(
+            label: context.s.consolidate,
+            onPressed: () {
+              ref.read(appProvider.notifier).consolidateTask(widget.base!);
+              Navigator.of(context).pop();
+            },
+          ),
+        ],
+        // Riconfigurazione: opzione downgrade (ripristina il livello precedente).
+        if (widget.mode == TaskEditMode.reconfig &&
+            (widget.base?.level ?? 0) > 0) ...[
+          const SizedBox(height: 16),
+          GestureDetector(
+            onTap: () => setState(() => _downgrade = !_downgrade),
+            child: Row(children: [
+              Icon(
+                  _downgrade
+                      ? Icons.check_box
+                      : Icons.check_box_outline_blank,
+                  size: 20,
+                  color: _downgrade ? context.c.accent : context.c.inkFaint),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(context.s.levelDown,
+                    style: WayFonts.ui(size: 13.5, color: context.c.ink)),
+              ),
+            ]),
+          ),
+          if (_downgrade)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                (widget.base?.levelHistory.isEmpty ?? true)
+                    ? context.s.levelDownNoHistory
+                    : context.s.levelDownRestoreNote,
+                style: WayFonts.mono(size: 10.5, color: context.c.inkFaint),
+              ),
+            ),
+        ],
       ],
     );
   }

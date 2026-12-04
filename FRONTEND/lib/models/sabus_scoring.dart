@@ -69,7 +69,12 @@ extension SabusScoring on AppData {
   static const int failThreshold = 3; // fallimenti per la riconfigurazione
   static const double overshootCapK = 0.3; // sconto max soglia da overshoot
   static const double consistencyCapK = 0.3; // sconto max soglia da consistenza
+  static const double promptCapK = 0.2; // sconto max soglia da tempestività (nudge)
   static const double absEndK = 3.0; // fine astinenza a ~absEndK * tau
+  // Ruggine (trascuramento): tarabili.
+  static const double rustGrowK = 0.22; // crescita asintotica per occorrenza mancata
+  static const double rustRepairK = 0.34; // riparazione lineare per occorrenza riuscita
+  static const double rustCutK = 0.5; // taglio massimo della % giorno dalla ruggine
 
   // Settimanale + mantenimento
 
@@ -149,6 +154,38 @@ extension SabusScoring on AppData {
     );
   }
 
+  /// Tempestività recente: quanto in fretta, dall'apertura della finestra del
+  /// trigger, la codipendente viene completata. In [0,1], curva SATURA (reagire
+  /// subito vale quasi il massimo; non è una gara al secondo). Conta solo dove
+  /// c'è una finestra vera, cioè le codipendenti; 0 altrove o senza dati.
+  double recentPromptness(Task t, {int window = 14}) {
+    if (!t.isCodependent) return 0.0;
+    final floor = t.streakSince ?? t.createdOn;
+    var day = Dates.addDays(Dates.dayOf(DateTime.now()), -1);
+    var n = 0;
+    var sum = 0.0;
+    for (var i = 0; i < 400 && n < window; i++) {
+      if (floor != null && day.isBefore(Dates.dayOf(floor))) break;
+      if (appliesOn(t, day) && taskCounts(t, day)) {
+        final trigId = resolveTriggerId(t);
+        final done = doneMinute(t.id, day);
+        final trigDone = trigId != null ? doneMinute(trigId, day) : null;
+        if (done != null && trigDone != null) {
+          final len =
+              t.windowMinutes > 0 ? t.windowMinutes : (24 * 60 - trigDone);
+          if (len > 0) {
+            final f = ((done - trigDone) / len).clamp(0.0, 1.0);
+            // Satura vicino al trigger (f piccolo -> ~1), cala dopo. Monotòna.
+            sum += 1 - f * f;
+            n++;
+          }
+        }
+      }
+      day = Dates.addDays(day, -1);
+    }
+    return n == 0 ? 0.0 : sum / n;
+  }
+
   /// Soglia BASE (senza sconti), per famiglia.
   /// Soglia BASE derivata dalla FREQUENZA: occorrenze a settimana x weeksToUpgrade,
   /// con un pavimento. Cosi' una task a giorni alterni non richiede un mese.
@@ -174,7 +211,11 @@ extension SabusScoring on AppData {
     final st = recentStats(t);
     final consDiscount = consistencyCapK * st.successRate; // [0, 0.3]
     final overDiscount = st.overshoot; // gia' [0, 0.3]
-    final eff = base * (1 - consDiscount) * (1 - overDiscount);
+    // Terzo sconto: tempestività (solo codipendenti con finestra). Nudge, mai
+    // penalità: accorcia la soglia quando si reagisce in fretta al trigger.
+    final promptDiscount = promptCapK * recentPromptness(t); // [0, 0.2]
+    final eff =
+        base * (1 - consDiscount) * (1 - overDiscount) * (1 - promptDiscount);
     final r = eff.round();
     return r < 1 ? 1 : r;
   }
@@ -564,7 +605,14 @@ extension SabusScoring on AppData {
     if (exp <= 0) return null;
     final base = ledger[Dates.key(day)] ?? dayPoints(day);
     final total = base * (1 + dayBonusFraction(day));
-    return (total / exp * 100).round();
+    final pct = (total / exp * 100).round();
+    // Solo giorno vivo: la ruggine dell'ambiente mette un tetto alla %.
+    // (I giorni passati sono sigillati sopra e non si ricalcolano.)
+    if (key == Dates.key(Dates.today())) {
+      final ceil = rustCeiling();
+      return pct < ceil ? pct : ceil;
+    }
+    return pct;
   }
 
   /// Punti che varrebbe una task measure a un dato valore (anteprima guadagno).
@@ -596,4 +644,54 @@ extension SabusScoring on AppData {
     s += (streak >= 20 ? 15 : 0);
     return s.clamp(0, 100).round();
   }
+
+  // ---- Ruggine (trascuramento) --------------------------------------------
+
+  /// Peso della task nella salute dell'ambiente: una dura trascurata pesa piu'
+  /// di una facile (coerente con lo scoring proporzionale).
+  double _rustWeight(Task t) => switch (t.difficulty) {
+        Difficulty.easy => 0.8,
+        Difficulty.media => 1.0,
+        Difficulty.hard => 1.3,
+      };
+
+  /// Ruggine effettiva di oggi: lo stato salvato aggiustato per il giorno vivo
+  /// (un completamento ripara subito; una finestra passata a vuoto fa crescere).
+  double derivedRust(Task t) {
+    var r = t.rust;
+    final today = Dates.today();
+    if (wasPresent(today) && appliesOn(t, today)) {
+      if (taskCounts(t, today)) {
+        r = r - rustRepairK;
+      } else if (windowPassedToday(t)) {
+        r = r + (1 - r) * rustGrowK;
+      }
+    }
+    return r.clamp(0.0, 1.0);
+  }
+
+  double taskHealth(Task t) => 1 - derivedRust(t);
+
+  /// Prossima ruggine data l'occorrenza (usata dal lifecycle): crescita
+  /// asintotica se mancata, riparazione lineare se riuscita.
+  double nextRust(double cur, bool counted) => counted
+      ? (cur - rustRepairK).clamp(0.0, 1.0)
+      : (cur + (1 - cur) * rustGrowK).clamp(0.0, 1.0);
+
+  /// Ruggine dell'ambiente attivo [0,1]: soft-OR pesato (tutte le task devono
+  /// stare in salute; una dura marcia pesa di piu'). Solo task in scope e non
+  /// archiviate.
+  double environmentRust() {
+    var healthProd = 1.0;
+    for (final t in tasksInScope()) {
+      if (t.archived) continue;
+      final e = (derivedRust(t) * _rustWeight(t)).clamp(0.0, 1.0);
+      if (e <= 0) continue;
+      healthProd *= (1 - e);
+    }
+    return (1 - healthProd).clamp(0.0, 1.0);
+  }
+
+  /// Tetto della % giornaliera imposto dalla ruggine (100 = nessun tetto).
+  int rustCeiling() => (100 * (1 - rustCutK * environmentRust())).round();
 }

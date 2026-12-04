@@ -217,9 +217,15 @@ class _CoreHub extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    if (hasTasks)
-                      Pill(context.s.nTasks(data.coreIds.length), bg: c.surface, fg: c.inkFaint)
-                    else
+                    if (hasTasks) ...[
+                      Pill(context.s.nTasks(data.coreIds.length), bg: c.surface, fg: c.inkFaint),
+                      const SizedBox(width: 8),
+                      GestureDetector(
+                        onTap: () => showCorePickerSheet(context, ref),
+                        child: Icon(Icons.edit_outlined,
+                            size: 16, color: c.inkFaint),
+                      ),
+                    ] else
                       Icon(Icons.lock_outline, size: 15, color: c.inkFaint),
                   ],
                 ),

@@ -22,6 +22,11 @@ const proxyKey = 'way.prototype.v1';
 const zeroKey = 'way.prototype.zero.v1';
 const modeKey = 'way.prototype.mode.v1';
 
+/// Contesto d'uso dell'editor unico (il task wizard): la stessa interfaccia
+/// serve creazione, modifica, upgrade e riconfigurazione; cambia solo cosa
+/// succede allo stato di progressione al salvataggio.
+enum TaskEditMode { create, edit, upgrade, reconfig }
+
 String storageKeyFor(PrototypeMode mode) =>
     mode == PrototypeMode.zero ? zeroKey : proxyKey;
 
@@ -182,18 +187,45 @@ class AppController extends Notifier<AppData> {
 
   /// Esporta lo stato corrente come JSON (backup manuale).
   String exportState() =>
-      jsonEncode({'schema': 1, 'mode': _mode.name, 'data': state.toJson()});
+      jsonEncode({'schema': 2, 'mode': _mode.name, 'data': state.toJson()});
 
   /// Importa uno stato da JSON. Ritorna false se il backup non e' valido.
   bool importState(String raw) {
     try {
       final j = jsonDecode(raw) as Map<String, dynamic>;
-      final data = AppData.fromJson(j['data'] as Map<String, dynamic>);
+      final data = _migrateImported(
+          AppData.fromJson(j['data'] as Map<String, dynamic>));
       _write(data);
       return true;
     } catch (_) {
       return false;
     }
+  }
+
+  /// Ripara i backup vecchi: le task di un pack salvate prima che la
+  /// codipendenza per ancora venisse serializzata tornano come timeframe fisso.
+  /// Le ricostruiamo dal blueprint (packId + packSeedKey), unica fonte
+  /// affidabile del loro tipo. Aggiunge soltanto, non rimuove mai.
+  AppData _migrateImported(AppData d) {
+    var changed = false;
+    final tasks = d.tasks.map((t) {
+      if (t.packId == null || t.packSeedKey == null) return t;
+      final seed = packSeed(t.packId!, t.packSeedKey);
+      if (seed == null) return t;
+      final needsAnchor =
+          seed.triggerAnchorKey != null && t.triggerAnchorKey == null;
+      final needsKey = seed.anchorKey != null && t.anchorKey == null;
+      if (!needsAnchor && !needsKey) return t;
+      changed = true;
+      return t.copyWith(
+        triggerAnchorKey: needsAnchor ? seed.triggerAnchorKey : null,
+        anchorKey: needsKey ? seed.anchorKey : null,
+        // Una codipendente non ha orario fisso: lo normalizziamo.
+        start: seed.triggerAnchorKey != null ? 0 : null,
+        end: seed.triggerAnchorKey != null ? 23 : null,
+      );
+    }).toList();
+    return changed ? d.copyWith(tasks: tasks) : d;
   }
 
   // ---- Rollover / snapshot ----
@@ -225,6 +257,7 @@ class AppController extends Notifier<AppData> {
     // Ciclo di vita: conta successi/fallimenti sui giorni chiusi (< ieri).
     final succ = {for (final t in d.tasks) t.id: t.succ};
     final fail = {for (final t in d.tasks) t.id: t.fail};
+    final rust = {for (final t in d.tasks) t.id: t.rust};
     var last = d.lastLifecycleDay;
     final yesterday = Dates.addDays(Dates.today(), -1);
     // Punto di partenza: giorno dopo l'ultimo processato; alla prima volta il
@@ -249,39 +282,54 @@ class AppController extends Notifier<AppData> {
         continue;
       }
       for (final t in d.tasks) {
-        if (t.kind == TaskKind.abstinence || t.archived) continue;
+        if (t.archived) continue;
         if (!d.existsOn(t, day)) continue; // non esisteva ancora
-        if (t.period == DomainPeriod.weekly) {
+        bool? counted; // null = oggi non e' un'occorrenza valutata
+        if (t.kind == TaskKind.abstinence) {
+          // L'astinenza non usa succ/fail (ha la sua curva), ma arrugginisce se
+          // si ricade: pulito = ok, ricaduta = mancata.
+          counted = d.taskCounts(t, day);
+        } else if (t.period == DomainPeriod.weekly) {
           // Settimanale: valutata una volta, alla chiusura settimana (domenica).
-          if (day.weekday != DateTime.sunday) continue;
-          final monday = Dates.mondayOf(day);
-          if (!d.weekHasScheduled(t, monday)) continue;
-          if (d.weekCounted(t, monday)) {
-            succ[t.id] = (succ[t.id] ?? 0) + 1;
-            fail[t.id] = 0;
-          } else {
-            fail[t.id] = (fail[t.id] ?? 0) + 1;
-            succ[t.id] = 0;
+          if (day.weekday == DateTime.sunday) {
+            final monday = Dates.mondayOf(day);
+            if (d.weekHasScheduled(t, monday)) {
+              counted = d.weekCounted(t, monday);
+              if (counted) {
+                succ[t.id] = (succ[t.id] ?? 0) + 1;
+                fail[t.id] = 0;
+              } else {
+                fail[t.id] = (fail[t.id] ?? 0) + 1;
+                succ[t.id] = 0;
+              }
+            }
           }
         } else {
-          if (!d.appliesOn(t, day)) continue;
-          if (d.taskCounts(t, day)) {
-            succ[t.id] = (succ[t.id] ?? 0) + 1;
-            fail[t.id] = 0;
-          } else {
-            fail[t.id] = (fail[t.id] ?? 0) + 1;
-            succ[t.id] = 0;
+          if (d.appliesOn(t, day)) {
+            counted = d.taskCounts(t, day);
+            if (counted) {
+              succ[t.id] = (succ[t.id] ?? 0) + 1;
+              fail[t.id] = 0;
+            } else {
+              fail[t.id] = (fail[t.id] ?? 0) + 1;
+              succ[t.id] = 0;
+            }
           }
+        }
+        // Ruggine: accumulo su ogni occorrenza valutata (tutte le famiglie).
+        if (counted != null) {
+          rust[t.id] = d.nextRust(rust[t.id] ?? t.rust, counted);
         }
       }
       last = k;
       cursor = Dates.addDays(cursor, 1);
     }
-    final tasks = d.tasks
-        .map((t) => (t.kind == TaskKind.abstinence || t.archived)
-            ? t
-            : t.copyWith(succ: succ[t.id], fail: fail[t.id]))
-        .toList();
+    final tasks = d.tasks.map((t) {
+      if (t.archived) return t;
+      final nr = rust[t.id] ?? t.rust;
+      if (t.kind == TaskKind.abstinence) return t.copyWith(rust: nr);
+      return t.copyWith(succ: succ[t.id], fail: fail[t.id], rust: nr);
+    }).toList();
     return d.copyWith(
         ledger: ledger,
         ledgerPct: ledgerPct,
@@ -299,16 +347,30 @@ class AppController extends Notifier<AppData> {
 
   void applyUpgrade(
     Task t, {
+    String? name,
+    String? iconKey,
     required List<String> requirements,
     required List<int> days,
     required int start,
     required int end,
     required DomainPeriod period,
+    TaskKind? kind,
     double? target,
+    RewardCurve? reward,
+    int? tau,
     bool toNumber = false,
+    String? triggerId,
+    int? windowMinutes,
   }) {
     final nextLevel = t.level + 1;
+    final newKind = kind ??
+        (toNumber && t.kind == TaskKind.complete ? TaskKind.measure : t.kind);
+    final anchor = t.triggerAnchorKey != null;
+    final isAbst = newKind == TaskKind.abstinence;
+    final codep = (anchor || triggerId != null) && !isAbst;
     var up = t.copyWith(
+      name: name ?? t.name,
+      iconKey: iconKey ?? t.iconKey,
       level: nextLevel,
       peakLevel: nextLevel > t.peakLevel ? nextLevel : t.peakLevel,
       succ: 0,
@@ -318,15 +380,27 @@ class AppController extends Notifier<AppData> {
       // Impila lo stato PRE-upgrade: il level down lo ripristina.
       levelHistory: [...t.levelHistory, _levelSnapshot(t)],
       criteria: _mkCriteria(requirements),
-      days: days,
-      start: start,
-      end: end,
-      period: period,
+      kind: newKind,
+      rust: 0, // nuovo livello: riparte pulita
+      reward: reward ?? t.reward,
+      tau: tau ?? t.tau,
+      days: isAbst ? const [0, 1, 2, 3, 4, 5, 6] : days,
+      start: (codep || isAbst) ? 0 : start,
+      end: (codep || isAbst) ? 23 : end,
+      period: (codep || isAbst) ? DomainPeriod.daily : period,
+      triggerId: triggerId,
+      clearTrigger: !codep,
+      windowMinutes: windowMinutes ?? t.windowMinutes,
     );
-    if (toNumber && t.kind == TaskKind.complete) {
-      up = up.copyWith(kind: TaskKind.measure, target: target ?? 1);
-    } else if (t.kind == TaskKind.measure && target != null) {
-      up = up.copyWith(target: target);
+    if (newKind == TaskKind.measure) {
+      up = up.copyWith(
+          target: target ?? (t.kind == TaskKind.measure ? t.target : 1));
+    }
+    if (codep) {
+      final trig = state.taskById(triggerId ?? state.resolveTriggerId(t) ?? '');
+      final allowed = trig?.days ?? up.days;
+      final clamped = up.days.where(allowed.contains).toList();
+      up = up.copyWith(days: clamped.isEmpty ? allowed : clamped);
     }
     updateTask(up);
   }
@@ -337,29 +411,44 @@ class AppController extends Notifier<AppData> {
   /// (non azzera nulla). Resta comunque declassabile in caso di fallimenti.
   void consolidateTask(Task t) => updateTask(t.copyWith(locked: true));
 
-  /// Modifica consentita nella finestra di 12h: nome + requisiti (criteri).
+  /// Modifica nella finestra di 12h. L'editor unico (wizard) puo' riscrivere
+  /// quasi tutto: nome, icona, tipo, requisiti, target, curva, finestra. La
+  /// codipendenza segue il triggerId passato dall'editor (null = timeframe
+  /// fisso); l'ancora dei pack non si tocca mai (resta codipendente).
   void applyTaskEdit(
     Task t, {
     required String name,
+    String? iconKey,
     required List<String> requirements,
     required List<int> days,
     required int start,
     required int end,
     required DomainPeriod period,
+    TaskKind? kind,
+    double? target,
+    RewardCurve? reward,
+    int? tau,
     String? triggerId,
     int? windowMinutes,
   }) {
-    // Task codipendente: l'orario fisso non si applica (decide la finestra del
-    // trigger); giorni = sottoinsieme di quelli del trigger, periodo giornaliero.
-    final codep = triggerId != null;
+    final anchor = t.triggerAnchorKey != null;
+    final codep = anchor || triggerId != null;
     updateTask(t.copyWith(
       name: name,
+      iconKey: iconKey ?? t.iconKey,
       criteria: _mkCriteria(requirements),
+      rust: 0, // ridisegno nella finestra 12h: la task riparte pulita
+
+      kind: kind ?? t.kind,
+      target: target ?? t.target,
+      reward: reward ?? t.reward,
+      tau: tau ?? t.tau,
       days: days,
       start: codep ? 0 : start,
       end: codep ? 23 : end,
       period: codep ? DomainPeriod.daily : period,
-      triggerId: codep ? triggerId : null,
+      triggerId: triggerId,
+      clearTrigger: !codep,
       windowMinutes: windowMinutes ?? t.windowMinutes,
     ));
   }
@@ -403,6 +492,7 @@ class AppController extends Notifier<AppData> {
         succ: 0,
         fail: 0,
         streakSince: Dates.today(),
+        rust: 0,
       ));
       return;
     }
@@ -414,34 +504,62 @@ class AppController extends Notifier<AppData> {
       streakSince: Dates.today(),
       editableUntil: DateTime.now().add(const Duration(hours: 12)),
       levelHistory: hist,
+      rust: 0,
     );
     updateTask(r);
   }
 
   void applyReconfig(
     Task t, {
+    String? name,
+    String? iconKey,
     required List<String> requirements,
     required List<int> days,
     required int start,
     required int end,
     required DomainPeriod period,
+    TaskKind? kind,
     double? target,
+    RewardCurve? reward,
+    int? tau,
     bool downgrade = false,
+    String? triggerId,
+    int? windowMinutes,
   }) {
+    final newKind = kind ?? t.kind;
+    final anchor = t.triggerAnchorKey != null;
+    final isAbst = newKind == TaskKind.abstinence;
+    final codep = (anchor || triggerId != null) && !isAbst;
     var r = t.copyWith(
+      name: name ?? t.name,
+      iconKey: iconKey ?? t.iconKey,
       succ: 0,
       fail: 0,
       streakSince: Dates.today(),
       criteria: _mkCriteria(requirements),
-      days: days,
-      start: start,
-      end: end,
-      period: period,
+      kind: newKind,
+      rust: 0, // riconfigurata per renderla sostenibile: riparte pulita
+      reward: reward ?? t.reward,
+      tau: tau ?? t.tau,
+      days: isAbst ? const [0, 1, 2, 3, 4, 5, 6] : days,
+      start: (codep || isAbst) ? 0 : start,
+      end: (codep || isAbst) ? 23 : end,
+      period: (codep || isAbst) ? DomainPeriod.daily : period,
+      triggerId: triggerId,
+      clearTrigger: !codep,
+      windowMinutes: windowMinutes ?? t.windowMinutes,
     );
-    if (t.kind == TaskKind.measure && target != null) {
-      r = r.copyWith(target: target);
+    if (newKind == TaskKind.measure) {
+      r = r.copyWith(
+          target: target ?? (t.kind == TaskKind.measure ? t.target : 1));
     }
     if (downgrade) r = r.copyWith(level: t.level > 0 ? t.level - 1 : 0);
+    if (codep) {
+      final trig = state.taskById(triggerId ?? state.resolveTriggerId(t) ?? '');
+      final allowed = trig?.days ?? r.days;
+      final clamped = r.days.where(allowed.contains).toList();
+      r = r.copyWith(days: clamped.isEmpty ? allowed : clamped);
+    }
     updateTask(r);
   }
 
@@ -469,6 +587,7 @@ class AppController extends Notifier<AppData> {
         succ: 0,
         fail: 0,
         streakSince: Dates.today(),
+        rust: 0,
       ));
 
   /// Nasconde una task dalla Home per il giorno corrente (swipe).

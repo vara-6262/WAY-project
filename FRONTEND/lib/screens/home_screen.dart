@@ -9,7 +9,7 @@ import '../l10n/strings.dart';
 import '../models/sabus_scoring.dart';
 import 'account_screen.dart';
 import 'review_screen.dart';
-import 'task_evolution_screen.dart';
+import 'task_wizard.dart';
 import '../data/chart_agg.dart';
 import 'pack_upgrade_screen.dart';
 import '../fx/anchors.dart';
@@ -109,7 +109,10 @@ class HomeScreen extends ConsumerWidget {
       } else if (t.kind == TaskKind.maintenance ||
           t.kind == TaskKind.abstinence) {
         maint.add(t);
-      } else if (t.isCodependent && !data.windowNow(t).open) {
+      } else if (!data.inWindowNow(t)) {
+        // Non disponibile ADESSO: fuori dalla fascia oraria (es. Pranzo 12-14)
+        // o codipendente col trigger non ancora fatto. Stesso criterio del tab
+        // "Disponibili", cosi' i due gruppi restano coerenti.
         waiting.add(t);
       } else {
         avail.add(t);
@@ -296,6 +299,7 @@ class _TodayCard extends StatelessWidget {
     required this.total,
     required this.place,
     required this.onOpenPlaces,
+    required this.ceiling,
   });
 
   final int score;
@@ -303,6 +307,9 @@ class _TodayCard extends StatelessWidget {
   final int total;
   final Place? place;
   final VoidCallback onOpenPlaces;
+
+  /// Tetto della % imposto dalla ruggine (100 = ambiente sano).
+  final int ceiling;
 
   @override
   Widget build(BuildContext context) {
@@ -334,6 +341,18 @@ class _TodayCard extends StatelessWidget {
                   context.s.doneOfTotal(done, total),
                   style: WayFonts.display(size: 16, color: c.ink),
                 ),
+                if (ceiling < 100) ...[
+                  const SizedBox(height: 4),
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.healing_outlined, size: 12, color: c.hard),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Ambiente da curare · tetto $ceiling%',
+                      style: WayFonts.mono(
+                          size: 10, weight: FontWeight.w600, color: c.hard),
+                    ),
+                  ]),
+                ],
                 const SizedBox(height: 9),
                 GestureDetector(
                   onTap: onOpenPlaces,
@@ -461,7 +480,13 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
         const SizedBox(height: 10),
         Segmented<TrendRange>(
           values: TrendRange.values,
-          labels: TrendRange.values.map((r) => r.label).toList(),
+          labels: TrendRange.values
+              .map((r) => switch (r) {
+                    TrendRange.week => context.s.rangeWeek,
+                    TrendRange.month => context.s.rangeMonth,
+                    TrendRange.year => context.s.rangeYear,
+                  })
+              .toList(),
           selected: data.range,
           onChanged: (r) => ref.read(appProvider.notifier).setRange(r),
         ),
@@ -559,6 +584,7 @@ class _FlipTopCardState extends State<_FlipTopCard>
                     total: widget.total,
                     place: widget.place,
                     onOpenPlaces: widget.onOpenPlaces,
+                    ceiling: widget.data.rustCeiling(),
                   );
             return Transform(
               alignment: Alignment.center,
@@ -958,7 +984,7 @@ Widget? evolveControl(
       color: c.hard,
       onTap: () => Navigator.of(context).push(MaterialPageRoute(
           builder: (_) =>
-              TaskEvolutionScreen(taskId: task.id, mode: 'reconfig'))),
+              TaskWizard(base: task, mode: TaskEditMode.reconfig))),
     );
   }
   if (data.upgradeReady(task)) {
@@ -970,7 +996,7 @@ Widget? evolveControl(
       onTap: () => Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => scripted
               ? PackUpgradeScreen(taskId: task.id)
-              : TaskEvolutionScreen(taskId: task.id, mode: 'upgrade'))),
+              : TaskWizard(base: task, mode: TaskEditMode.upgrade))),
     );
   }
   return null;
@@ -1354,6 +1380,11 @@ Widget? _upgradeLine(BuildContext context, AppData data, Task task) {
     if (gift > 0) ...[
       const SizedBox(width: 5),
       Text('+$gift', style: WayFonts.mono(size: 10, color: c.easy)),
+      // Saetta: parte dello sconto arriva dalla tempestività (reattività al trigger).
+      if (data.recentPromptness(task) > 0.02) ...[
+        const SizedBox(width: 3),
+        Icon(Icons.bolt, size: 11, color: c.easy),
+      ],
     ],
   ]);
 }

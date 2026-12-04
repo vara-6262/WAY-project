@@ -10,6 +10,7 @@ import '../data/glyphs.dart';
 import '../models/app_data.dart';
 import '../models/models.dart';
 import '../screens/wizard_scaffold.dart';
+import '../screens/task_wizard.dart';
 import '../state/providers.dart';
 import '../theme/way_colors.dart';
 import '../theme/way_theme.dart';
@@ -29,9 +30,18 @@ Future<T?> showAppSheet<T>(
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withValues(alpha: 0.42),
     builder: (ctx) {
+      final media = MediaQuery.of(ctx);
+      // Tetto d'altezza: il foglio non arriva mai alla status bar (la maniglia
+      // resta sempre afferrabile). Oltre il tetto scorre internamente.
+      final maxH = media.size.height -
+          media.padding.top -
+          media.viewInsets.bottom -
+          16;
       return Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-        child: Container(
+        padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxH > 160 ? maxH : 160),
+          child: Container(
           decoration: BoxDecoration(
             color: c.surface,
             border: Border(top: BorderSide(color: c.line)),
@@ -60,6 +70,7 @@ Future<T?> showAppSheet<T>(
               ],
             ),
           ),
+        ),
         ),
       );
     },
@@ -463,6 +474,25 @@ Future<void> showTaskDetailSheet(
             style: WayFonts.ui(size: 12.5, color: c.inkSoft),
           ),
         ],
+        // Ruggine: se la task è trascurata, lo diciamo e come si ripara.
+        Builder(builder: (_) {
+          final rust = ref.read(appProvider).derivedRust(task);
+          if (rust <= 0.05) return const SizedBox.shrink();
+          final health = (100 * (1 - rust)).round();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 16),
+              Text('SALUTE', style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+              const SizedBox(height: 6),
+              Text(
+                'Sta arrugginendo ($health% salute). Falla con costanza, '
+                'ridimensionala o archiviala per ripulirla.',
+                style: WayFonts.ui(size: 12.5, color: c.hard),
+              ),
+            ],
+          );
+        }),
         if (task.kind == TaskKind.measure) ...[
           const SizedBox(height: 16),
           Text('TARGET', style: WayFonts.label(color: c.inkFaint, size: 9.5)),
@@ -531,7 +561,7 @@ Future<void> showTaskDetailSheet(
           },
         ),
         const SizedBox(height: 8),
-        if (task.editable) ...[
+        if (task.editable && !task.isPackTask) ...[
           GhostButton(
             label: context.s.editTask,
             onPressed: () {
@@ -551,21 +581,8 @@ Future<void> showTaskDetailSheet(
           ),
           const SizedBox(height: 8),
         ],
-        // Cambio tipo solo dentro la finestra di edit (o via upgrade/downgrade).
-        if (task.editable && task.kind == TaskKind.complete) ...[
-          GhostButton(
-            label: context.s.convertToMaintenance,
-            onPressed: () {
-              if (task.criteria.isEmpty) {
-                showToast(context, context.s.needsCriteria);
-                return;
-              }
-              Navigator.of(ctx).pop();
-              _confirmConvertMaintenance(context, ref, task);
-            },
-          ),
-          const SizedBox(height: 8),
-        ],
+        // Il cambio tipo (check -> mantenimento/numero) ora si fa dall'editor
+        // unico (Modifica), non piu' con un pulsante dedicato.
         if (task.archived) ...[
           GhostButton(
             label: context.s.reactivateTask,
@@ -597,8 +614,10 @@ Future<void> showCorePickerSheet(BuildContext context, WidgetRef ref) async {
       return Consumer(
         builder: (ctx2, ref2, _) {
           final data = ref2.watch(appProvider);
-          final available =
-              data.tasks.where((t) => !data.isCore(t.id)).toList();
+          // Gestore del nucleo: tocca per aggiungere o togliere. Resta aperto
+          // per gestire piu' task; i pack non sono spostabili a mano.
+          final all =
+              data.tasks.where((t) => !t.isPackTask && !t.archived).toList();
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -608,21 +627,18 @@ Future<void> showCorePickerSheet(BuildContext context, WidgetRef ref) async {
                 subtitle: context.s.coreNote,
               ),
               const SizedBox(height: 14),
-              if (available.isEmpty)
+              if (all.isEmpty)
                 Text(
                   context.s.allInCore,
                   style: WayFonts.ui(size: 12.5, color: ctx2.c.inkFaint),
                 )
               else
-                for (final t in available)
+                for (final t in all)
                   PickRow(
                     task: t,
-                    selected: false,
-                    onTap: () {
-                      ref2.read(appProvider.notifier).addToCore(t.id);
-                      Navigator.of(ctx2).pop();
-                      showToast(context, '${t.name} e\' nel nucleo');
-                    },
+                    selected: data.isCore(t.id),
+                    onTap: () =>
+                        ref2.read(appProvider.notifier).toggleCore(t.id),
                   ),
             ],
           );
@@ -1049,9 +1065,16 @@ class _RenameSheetState extends ConsumerState<_RenameSheet> {
   }
 }
 
-Future<void> showEditTaskSheet(
-        BuildContext context, WidgetRef ref, Task task) =>
-    showAppSheet<void>(context, builder: (ctx) => _EditTaskSheet(task: task));
+/// Apre l'editor unico (il task wizard) in modalita' modifica: stessa
+/// interfaccia della creazione, cosi' da poter riscrivere tipo, requisiti e
+/// timeframe in un posto solo.
+void showEditTaskSheet(BuildContext context, WidgetRef ref, Task task) {
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => TaskWizard(base: task, mode: TaskEditMode.edit),
+    ),
+  );
+}
 
 class _EditTaskSheet extends ConsumerStatefulWidget {
   const _EditTaskSheet({required this.task});
@@ -1070,9 +1093,10 @@ class _EditTaskSheetState extends ConsumerState<_EditTaskSheet> {
   // Codipendenza: se la task e' agganciata a un trigger (id fisso), l'edit
   // deve gestirla come tale, non con orari fissi.
   late String? _triggerId;
+  late String? _triggerAnchorKey;
   late int _windowMinutes;
 
-  bool get _isCodep => _triggerId != null;
+  bool get _isCodep => _triggerId != null || _triggerAnchorKey != null;
 
   String _winLabel(int m) =>
       m < 60 ? context.s.winMinutes(m) : context.s.winHours(m ~/ 60);
@@ -1087,6 +1111,7 @@ class _EditTaskSheetState extends ConsumerState<_EditTaskSheet> {
     _start = widget.task.start;
     _end = widget.task.end;
     _triggerId = widget.task.triggerId;
+    _triggerAnchorKey = widget.task.triggerAnchorKey;
     _windowMinutes = widget.task.windowMinutes;
   }
 
@@ -1161,7 +1186,9 @@ class _EditTaskSheetState extends ConsumerState<_EditTaskSheet> {
           onPressed: () {
             final name = _name.text.trim();
             if (name.isEmpty || _days.isEmpty) return;
-            if (_isCodep && _triggerId == null) return;
+            // Serve un trigger solo per la codipendenza per id fisso; quella per
+            // ancora (pack) ha un trigger dinamico e non va bloccata.
+            if (widget.task.triggerId != null && _triggerId == null) return;
             ref.read(appProvider.notifier).applyTaskEdit(
                   widget.task,
                   name: name,
@@ -1197,18 +1224,24 @@ class _EditTaskSheetState extends ConsumerState<_EditTaskSheet> {
   /// quelli del trigger). Specchio del passo del wizard di creazione.
   Widget _codepEditor(dynamic c) {
     final data = ref.watch(appProvider);
-    // Candidati: complete/misura, esclusa se stessa e chi dipende da questa.
-    final triggers = data.tasks
-        .where((t) =>
-            t.id != widget.task.id &&
-            t.triggerId != widget.task.id &&
-            (t.kind == TaskKind.complete || t.kind == TaskKind.measure))
-        .toList();
-    final trig = triggers.isEmpty
-        ? null
-        : triggers.firstWhere((t) => t.id == _triggerId,
-            orElse: () => triggers.first);
-    if (trig != null && _triggerId != trig.id) _triggerId = trig.id;
+    final isAnchor = _triggerAnchorKey != null;
+    // Candidati (solo codipendenza per id fisso): complete/misura, esclusa se
+    // stessa e chi dipende da questa. Per ancora il trigger e' dinamico.
+    final triggers = isAnchor
+        ? <Task>[]
+        : data.tasks
+            .where((t) =>
+                t.id != widget.task.id &&
+                t.triggerId != widget.task.id &&
+                (t.kind == TaskKind.complete || t.kind == TaskKind.measure))
+            .toList();
+    final Task? trig = isAnchor
+        ? data.taskById(data.resolveTriggerId(widget.task) ?? '')
+        : (triggers.isEmpty
+            ? null
+            : triggers.firstWhere((t) => t.id == _triggerId,
+                orElse: () => triggers.first));
+    if (!isAnchor && trig != null && _triggerId != trig.id) _triggerId = trig.id;
 
     Widget tile(String title, String caption, bool selected, VoidCallback? onTap) =>
         GestureDetector(
@@ -1244,29 +1277,33 @@ class _EditTaskSheetState extends ConsumerState<_EditTaskSheet> {
           ),
         );
 
-    if (triggers.isEmpty) return ExplainBox(context.s.codepNoTriggers);
+    if (!isAnchor && triggers.isEmpty) {
+      return ExplainBox(context.s.codepNoTriggers);
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(context.s.codepTrigger,
-            style: WayFonts.label(color: c.inkFaint, size: 9.5)),
-        const SizedBox(height: 8),
-        for (final t in triggers)
-          tile(
-            t.name,
-            t.kind == TaskKind.measure
-                ? context.s.kindMeasure
-                : context.s.kindComplete,
-            _triggerId == t.id,
-            () => setState(() {
-              _triggerId = t.id;
-              // Giorni ristretti a quelli del nuovo trigger.
-              _days.removeWhere((d) => !t.days.contains(d));
-              if (_days.isEmpty) _days.addAll(t.days);
-            }),
-          ),
-        const SizedBox(height: 10),
+        if (!isAnchor) ...[
+          Text(context.s.codepTrigger,
+              style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+          const SizedBox(height: 8),
+          for (final t in triggers)
+            tile(
+              t.name,
+              t.kind == TaskKind.measure
+                  ? context.s.kindMeasure
+                  : context.s.kindComplete,
+              _triggerId == t.id,
+              () => setState(() {
+                _triggerId = t.id;
+                // Giorni ristretti a quelli del nuovo trigger.
+                _days.removeWhere((d) => !t.days.contains(d));
+                if (_days.isEmpty) _days.addAll(t.days);
+              }),
+            ),
+          const SizedBox(height: 10),
+        ],
         Text(context.s.codepWindow,
             style: WayFonts.label(color: c.inkFaint, size: 9.5)),
         const SizedBox(height: 8),

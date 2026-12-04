@@ -1,0 +1,738 @@
+﻿<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<Aps>
+	<Group>
+		<Page Width="414" Height="380" PaperTray="0">
+			<Canvas>
+				<Canvas>
+					<Clip>
+						<Path FillMode="Winding">
+							<PathFigure IsClosed="True">
+								<PolyLine LineColor="#FF000000">
+									<Point X="0" Y="380" />
+									<Point X="0" Y="-0.25" />
+								</PolyLine>
+								<PolyLine LineColor="#FF000000">
+									<Point X="0" Y="-0.25" />
+									<Point X="414" Y="-0.25" />
+								</PolyLine>
+								<PolyLine LineColor="#FF000000">
+									<Point X="414" Y="-0.25" />
+									<Point X="414" Y="380" />
+								</PolyLine>
+								<PolyLine LineColor="#FF000000">
+									<Point X="414" Y="380" />
+									<Point X="0" Y="380" />
+								</PolyLine>
+							</PathFigure>
+						</Path>
+					</Clip>
+					<Path FillMode="Alternate" RenderTransform="1 0 0 -1 0 380">
+						<Brush>
+							<SolidBrush Color="#FFFFFFFF" />
+						</Brush>
+						<PathFigure IsClosed="True">
+							<PolyLine LineColor="#FF000000">
+								<Point X="130.875" Y="15.150024" />
+								<Point X="130.875" Y="15.150024" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="130.875" Y="15.150024" />
+								<Point X="51" Y="14.924988" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="51" Y="14.924988" />
+								<Point X="51" Y="14.924988" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="51" Y="14.924988" />
+								<Point X="48.899998" Y="15.375" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="48.899998" Y="15.375" />
+								<Point X="48.899998" Y="15.375" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="48.899998" Y="15.375" />
+								<Point X="48.225002" Y="16.875" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="48.225002" Y="16.875" />
+								<Point X="48.225002" Y="16.875" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="48.225002" Y="16.875" />
+								<Point X="139.5" Y="108.75" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="139.5" Y="108.75" />
+								<Point X="139.5" Y="108.75" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="139.5" Y="108.75" />
+								<Point X="142.95001" Y="111.375" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="142.95001" Y="111.375" />
+								<Point X="142.95001" Y="111.375" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="142.95001" Y="111.375" />
+								<Point X="180" Y="148.42499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="180" Y="148.42499" />
+								<Point X="180" Y="148.42499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="180" Y="148.42499" />
+								<Point X="183.9" Y="151.125" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="183.9" Y="151.125" />
+								<Point X="183.9" Y="151.125" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="183.9" Y="151.125" />
+								<Point X="189.07501" Y="153.67499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="189.07501" Y="153.67499" />
+								<Point X="189.07501" Y="153.67499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="189.07501" Y="153.67499" />
+								<Point X="197.32501" Y="155.54999" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="197.32501" Y="155.54999" />
+								<Point X="197.32501" Y="155.54999" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="197.32501" Y="155.54999" />
+								<Point X="301.72498" Y="155.77501" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="301.72498" Y="155.77501" />
+								<Point X="301.72498" Y="155.77501" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="301.72498" Y="155.77501" />
+								<Point X="305.625" Y="157.20001" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="305.625" Y="157.20001" />
+								<Point X="305.625" Y="157.20001" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="305.625" Y="157.20001" />
+								<Point X="309.90002" Y="160.125" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="309.90002" Y="160.125" />
+								<Point X="309.90002" Y="160.125" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="309.90002" Y="160.125" />
+								<Point X="348.825" Y="198.9" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="348.825" Y="198.9" />
+								<Point X="348.825" Y="198.9" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="348.825" Y="198.9" />
+								<Point X="356.09998" Y="202.875" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="356.09998" Y="202.875" />
+								<Point X="356.09998" Y="202.875" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="356.09998" Y="202.875" />
+								<Point X="358.2" Y="202.65" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="358.2" Y="202.65" />
+								<Point X="358.2" Y="202.65" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="358.2" Y="202.65" />
+								<Point X="360.59998" Y="201.07501" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="360.59998" Y="201.07501" />
+								<Point X="360.59998" Y="201.07501" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="360.59998" Y="201.07501" />
+								<Point X="362.7" Y="195.45001" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="362.7" Y="195.45001" />
+								<Point X="362.7" Y="195.45001" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="362.7" Y="195.45001" />
+								<Point X="362.77502" Y="179.92499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="362.77502" Y="179.92499" />
+								<Point X="362.77502" Y="179.92499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="362.77502" Y="179.92499" />
+								<Point X="363.59998" Y="176.02501" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="363.59998" Y="176.02501" />
+								<Point X="363.59998" Y="176.02501" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="363.59998" Y="176.02501" />
+								<Point X="363.59998" Y="143.25" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="363.59998" Y="143.25" />
+								<Point X="363.59998" Y="143.25" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="363.59998" Y="143.25" />
+								<Point X="362.625" Y="135.90001" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="362.625" Y="135.90001" />
+								<Point X="362.625" Y="135.90001" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="362.625" Y="135.90001" />
+								<Point X="359.625" Y="126.90001" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="359.625" Y="126.90001" />
+								<Point X="359.625" Y="126.90001" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="359.625" Y="126.90001" />
+								<Point X="353.7" Y="116.92499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="353.7" Y="116.92499" />
+								<Point X="353.7" Y="116.92499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="353.7" Y="116.92499" />
+								<Point X="351.3" Y="113.474976" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="351.3" Y="113.474976" />
+								<Point X="351.3" Y="113.474976" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="351.3" Y="113.474976" />
+								<Point X="340.5" Y="102.75" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="340.5" Y="102.75" />
+								<Point X="340.5" Y="102.75" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="340.5" Y="102.75" />
+								<Point X="336.375" Y="99.67499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="336.375" Y="99.67499" />
+								<Point X="336.375" Y="99.67499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="336.375" Y="99.67499" />
+								<Point X="326.7" Y="94.42499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="326.7" Y="94.42499" />
+								<Point X="326.7" Y="94.42499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="326.7" Y="94.42499" />
+								<Point X="316.34998" Y="90.900024" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="316.34998" Y="90.900024" />
+								<Point X="316.34998" Y="90.900024" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="316.34998" Y="90.900024" />
+								<Point X="307.34998" Y="90" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="307.34998" Y="90" />
+								<Point X="307.34998" Y="90" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="307.34998" Y="90" />
+								<Point X="221.84999" Y="90" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="221.84999" Y="90" />
+								<Point X="221.84999" Y="90" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="221.84999" Y="90" />
+								<Point X="217.125" Y="88.724976" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="217.125" Y="88.724976" />
+								<Point X="217.125" Y="88.724976" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="217.125" Y="88.724976" />
+								<Point X="211.5" Y="84.974976" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="211.5" Y="84.974976" />
+								<Point X="211.5" Y="84.974976" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="211.5" Y="84.974976" />
+								<Point X="154.125" Y="26.849976" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="154.125" Y="26.849976" />
+								<Point X="154.125" Y="26.849976" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="154.125" Y="26.849976" />
+								<Point X="142.275" Y="18.599976" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="142.275" Y="18.599976" />
+								<Point X="142.275" Y="18.599976" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="142.275" Y="18.599976" />
+								<Point X="130.875" Y="15.150024" />
+							</PolyLine>
+						</PathFigure>
+						<PathFigure IsClosed="True">
+							<PolyLine LineColor="#FF000000">
+								<Point X="20.400002" Y="44.849976" />
+								<Point X="20.400002" Y="44.849976" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="20.400002" Y="44.849976" />
+								<Point X="18.675" Y="44.775024" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="18.675" Y="44.775024" />
+								<Point X="18.675" Y="44.775024" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="18.675" Y="44.775024" />
+								<Point X="16.349998" Y="47.025024" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="16.349998" Y="47.025024" />
+								<Point X="16.349998" Y="47.025024" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="16.349998" Y="47.025024" />
+								<Point X="15" Y="53.924988" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="15" Y="53.924988" />
+								<Point X="15" Y="53.924988" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="15" Y="53.924988" />
+								<Point X="15" Y="123.45001" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="15" Y="123.45001" />
+								<Point X="15" Y="123.45001" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="15" Y="123.45001" />
+								<Point X="16.95" Y="135.90001" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="16.95" Y="135.90001" />
+								<Point X="16.95" Y="135.90001" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="16.95" Y="135.90001" />
+								<Point X="20.7" Y="144.52501" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="20.7" Y="144.52501" />
+								<Point X="20.7" Y="144.52501" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="20.7" Y="144.52501" />
+								<Point X="27.300001" Y="153.59999" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="27.300001" Y="153.59999" />
+								<Point X="27.300001" Y="153.59999" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="27.300001" Y="153.59999" />
+								<Point X="125.25" Y="249.75" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="125.25" Y="249.75" />
+								<Point X="125.25" Y="249.75" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="125.25" Y="249.75" />
+								<Point X="137.32501" Y="258.15" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="137.32501" Y="258.15" />
+								<Point X="137.32501" Y="258.15" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="137.32501" Y="258.15" />
+								<Point X="145.95001" Y="261.525" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="145.95001" Y="261.525" />
+								<Point X="145.95001" Y="261.525" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="145.95001" Y="261.525" />
+								<Point X="151.125" Y="262.5" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="151.125" Y="262.5" />
+								<Point X="151.125" Y="262.5" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="151.125" Y="262.5" />
+								<Point X="244.72499" Y="262.575" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="244.72499" Y="262.575" />
+								<Point X="244.72499" Y="262.575" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="244.72499" Y="262.575" />
+								<Point X="249" Y="264.075" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="249" Y="264.075" />
+								<Point X="249" Y="264.075" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="249" Y="264.075" />
+								<Point X="281.40002" Y="295.575" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="281.40002" Y="295.575" />
+								<Point X="281.40002" Y="295.575" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="281.40002" Y="295.575" />
+								<Point X="283.5" Y="298.575" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="283.5" Y="298.575" />
+								<Point X="283.5" Y="298.575" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="283.5" Y="298.575" />
+								<Point X="282.3" Y="300.15" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="282.3" Y="300.15" />
+								<Point X="282.3" Y="300.15" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="282.3" Y="300.15" />
+								<Point X="240" Y="330.6" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="240" Y="330.6" />
+								<Point X="240" Y="330.6" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="240" Y="330.6" />
+								<Point X="236.625" Y="334.8" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="236.625" Y="334.8" />
+								<Point X="236.625" Y="334.8" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="236.625" Y="334.8" />
+								<Point X="236.77501" Y="336.525" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="236.77501" Y="336.525" />
+								<Point X="236.77501" Y="336.525" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="236.77501" Y="336.525" />
+								<Point X="237.82501" Y="337.5" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="237.82501" Y="337.5" />
+								<Point X="237.82501" Y="337.5" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="237.82501" Y="337.5" />
+								<Point X="314.625" Y="353.925" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="314.625" Y="353.925" />
+								<Point X="314.625" Y="353.925" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="314.625" Y="353.925" />
+								<Point X="373.34998" Y="365.175" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="373.34998" Y="365.175" />
+								<Point X="373.34998" Y="365.175" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="373.34998" Y="365.175" />
+								<Point X="387.97498" Y="365.175" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="387.97498" Y="365.175" />
+								<Point X="387.97498" Y="365.175" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="387.97498" Y="365.175" />
+								<Point X="394.05002" Y="362.7" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="394.05002" Y="362.7" />
+								<Point X="394.05002" Y="362.7" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="394.05002" Y="362.7" />
+								<Point X="396.15002" Y="359.4" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="396.15002" Y="359.4" />
+								<Point X="396.15002" Y="359.4" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="396.15002" Y="359.4" />
+								<Point X="397.19998" Y="355.95" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="397.19998" Y="355.95" />
+								<Point X="397.19998" Y="355.95" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="397.19998" Y="355.95" />
+								<Point X="397.27502" Y="331.8" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="397.27502" Y="331.8" />
+								<Point X="397.27502" Y="331.8" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="397.27502" Y="331.8" />
+								<Point X="398.09998" Y="327.525" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="398.09998" Y="327.525" />
+								<Point X="398.09998" Y="327.525" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="398.09998" Y="327.525" />
+								<Point X="398.17502" Y="263.625" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="398.17502" Y="263.625" />
+								<Point X="398.17502" Y="263.625" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="398.17502" Y="263.625" />
+								<Point X="399" Y="258.45" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="399" Y="258.45" />
+								<Point X="399" Y="258.45" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="399" Y="258.45" />
+								<Point X="399" Y="216.15" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="399" Y="216.15" />
+								<Point X="399" Y="216.15" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="399" Y="216.15" />
+								<Point X="398.77502" Y="214.04999" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="398.77502" Y="214.04999" />
+								<Point X="398.77502" Y="214.04999" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="398.77502" Y="214.04999" />
+								<Point X="397.5" Y="212.4" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="397.5" Y="212.4" />
+								<Point X="397.5" Y="212.4" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="397.5" Y="212.4" />
+								<Point X="396.22498" Y="211.79999" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="396.22498" Y="211.79999" />
+								<Point X="396.22498" Y="211.79999" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="396.22498" Y="211.79999" />
+								<Point X="394.5" Y="212.17499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="394.5" Y="212.17499" />
+								<Point X="394.5" Y="212.17499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="394.5" Y="212.17499" />
+								<Point X="387.67502" Y="216.6" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="387.67502" Y="216.6" />
+								<Point X="387.67502" Y="216.6" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="387.67502" Y="216.6" />
+								<Point X="349.2" Y="249.75" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="349.2" Y="249.75" />
+								<Point X="349.2" Y="249.75" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="349.2" Y="249.75" />
+								<Point X="347.02502" Y="250.725" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="347.02502" Y="250.725" />
+								<Point X="347.02502" Y="250.725" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="347.02502" Y="250.725" />
+								<Point X="337.95" Y="243.375" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="337.95" Y="243.375" />
+								<Point X="337.95" Y="243.375" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="337.95" Y="243.375" />
+								<Point X="301.72498" Y="208.04999" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="301.72498" Y="208.04999" />
+								<Point X="301.72498" Y="208.04999" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="301.72498" Y="208.04999" />
+								<Point X="296.925" Y="204.67499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="296.925" Y="204.67499" />
+								<Point X="296.925" Y="204.67499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="296.925" Y="204.67499" />
+								<Point X="286.2" Y="199.79999" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="286.2" Y="199.79999" />
+								<Point X="286.2" Y="199.79999" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="286.2" Y="199.79999" />
+								<Point X="281.02502" Y="198.67499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="281.02502" Y="198.67499" />
+								<Point X="281.02502" Y="198.67499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="281.02502" Y="198.67499" />
+								<Point X="200.77501" Y="198.67499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="200.77501" Y="198.67499" />
+								<Point X="200.77501" Y="198.67499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="200.77501" Y="198.67499" />
+								<Point X="196.875" Y="197.85" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="196.875" Y="197.85" />
+								<Point X="196.875" Y="197.85" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="196.875" Y="197.85" />
+								<Point X="179.625" Y="197.775" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="179.625" Y="197.775" />
+								<Point X="179.625" Y="197.775" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="179.625" Y="197.775" />
+								<Point X="175.275" Y="196.42499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="175.275" Y="196.42499" />
+								<Point X="175.275" Y="196.42499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="175.275" Y="196.42499" />
+								<Point X="166.65" Y="191.17499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="166.65" Y="191.17499" />
+								<Point X="166.65" Y="191.17499" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="166.65" Y="191.17499" />
+								<Point X="64.425" Y="88.875" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="64.425" Y="88.875" />
+								<Point X="64.425" Y="88.875" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="64.425" Y="88.875" />
+								<Point X="60.074997" Y="83.70001" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="60.074997" Y="83.70001" />
+								<Point X="60.074997" Y="83.70001" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="60.074997" Y="83.70001" />
+								<Point X="22.95" Y="46.650024" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="22.95" Y="46.650024" />
+								<Point X="22.95" Y="46.650024" />
+							</PolyLine>
+							<PolyLine LineColor="#FF000000">
+								<Point X="22.95" Y="46.650024" />
+								<Point X="20.400002" Y="44.849976" />
+							</PolyLine>
+						</PathFigure>
+					</Path>
+				</Canvas>
+			</Canvas>
+		</Page>
+	</Group>
+</Aps>
