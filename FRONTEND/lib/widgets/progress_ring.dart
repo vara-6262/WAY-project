@@ -128,22 +128,40 @@ class _RingPainter extends CustomPainter {
       canvas.drawArc(rect, start, (extra / 100) * 2 * math.pi, false, overPaint);
     }
 
-    // Spunta del "potenziale" (punteggio classico senza ruggine).
+    // "Potenziale": l'anello continua, sbiadito, dal punteggio reale fino al
+    // classico (senza ruggine). Il pieno = quello che stai prendendo, il
+    // fantasma = quello che la ruggine ti sta trattenendo. Niente numeri.
     final m = mark;
-    if (m != null) {
-      final a = start + (m.clamp(0, 100) / 100) * 2 * math.pi;
+    if (m != null && m > percent) {
+      final p0 = percent.clamp(0, 100) / 100;
+      final p1 = m.clamp(0, 100) / 100;
+      final from = start + p0 * 2 * math.pi;
+      final sweep = (p1 - p0) * 2 * math.pi;
+      if (sweep > 0) {
+        canvas.drawArc(
+          rect,
+          from,
+          sweep,
+          false,
+          Paint()
+            ..color = base.withValues(alpha: 0.26)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = stroke
+            ..strokeCap = StrokeCap.butt,
+        );
+      }
+      // Tacca netta in cima al potenziale: il "traguardo" del giorno.
+      final a = start + p1 * 2 * math.pi;
       final ctr = rect.center;
       final outer = rect.width / 2 + stroke / 2;
       final inner = rect.width / 2 - stroke / 2;
-      final tick = Paint()
-        ..color = markColor ?? overflow
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.4
-        ..strokeCap = StrokeCap.round;
       canvas.drawLine(
         Offset(ctr.dx + inner * math.cos(a), ctr.dy + inner * math.sin(a)),
         Offset(ctr.dx + outer * math.cos(a), ctr.dy + outer * math.sin(a)),
-        tick,
+        Paint()
+          ..color = (markColor ?? base).withValues(alpha: 0.9)
+          ..strokeWidth = 2.2
+          ..strokeCap = StrokeCap.round,
       );
     }
   }

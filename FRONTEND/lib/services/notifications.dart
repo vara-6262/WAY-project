@@ -22,7 +22,6 @@ class NotificationService {
 
   static const _details = NotificationDetails(
     android: AndroidNotificationDetails(
-      
       'way_reminders',
       'Promemoria WAY',
       channelDescription: 'Disponibilità e scadenze delle task',
@@ -200,8 +199,13 @@ class NotificationService {
                 day.difference(Dates.dayOf(created)).inDays >= 7;
             if (oldEnough && data.recentStats(t).successRate < 0.6) {
               final alreadyDone = isToday && data.percentOf(t, day) >= 100;
+              // Fix: una task di mantenimento gia' INFRANTA oggi (fallita) non
+              // deve ricevere il check serale "l'hai fatto oggi?". Per il
+              // mantenimento valueOf != 0 = infranta; l'esito di oggi e' sempre
+              // deciso (intatta o infranta), quindi non si ricorda piu' nulla.
+              final brokenToday = isToday && data.valueOf(t, day) != 0;
               final e = DateTime(day.year, day.month, day.day, 20, 0);
-              if (!alreadyDone && e.isAfter(now)) {
+              if (!alreadyDone && !brokenToday && e.isAfter(now)) {
                 actionable.add(
                     Reminder(e, '${t.name}: l\'hai fatto oggi?', taskId: t.id));
               }

@@ -15,10 +15,16 @@ class SmoothLineChart extends StatefulWidget {
     this.guideLabel,
     this.format,
     this.color,
+    this.marks,
   });
 
   final List<double?> values;
   final List<String> labels;
+
+  /// "Potenziale" per-punto (stessa lunghezza di values). Dove marks[i] e'
+  /// sopra values[i] si disegna un punto fantasma con un filo che lo collega
+  /// al valore reale: il divario inespresso (es. ruggine) si vede, senza numeri.
+  final List<double?>? marks;
   final double height;
   final double? guide; // linea tratteggiata di riferimento (es. 100 o il target)
   final String? guideLabel; // etichetta sulla guida (es. "100%")
@@ -44,7 +50,9 @@ class _SmoothLineChartState extends State<SmoothLineChart> {
     final line = widget.color ?? c.accent;
     final fmt = widget.format ?? ((v) => v.toStringAsFixed(v == v.roundToDouble() ? 0 : 1));
     final nums = widget.values.whereType<double>().toList();
-    final maxData = nums.isEmpty ? 1.0 : nums.reduce((a, b) => a > b ? a : b);
+    final markNums = (widget.marks ?? const <double?>[]).whereType<double>().toList();
+    final maxPool = [...nums, ...markNums];
+    final maxData = maxPool.isEmpty ? 1.0 : maxPool.reduce((a, b) => a > b ? a : b);
     final minData = nums.isEmpty ? 0.0 : nums.reduce((a, b) => a < b ? a : b);
     // Asse Y normalizzato sul minimo/massimo locale (mantiene la volatilita'),
     // includendo sempre la guida cosi' resta visibile. La guida e' etichettata
@@ -80,6 +88,7 @@ class _SmoothLineChartState extends State<SmoothLineChart> {
                   size: Size(w, widget.height),
                   painter: _LinePainter(
                     values: widget.values,
+                    marks: widget.marks,
                     yMin: yMin,
                     yMax: yMax,
                     guide: widget.guide,
@@ -119,6 +128,7 @@ class _SmoothLineChartState extends State<SmoothLineChart> {
 class _LinePainter extends CustomPainter {
   _LinePainter({
     required this.values,
+    required this.marks,
     required this.yMin,
     required this.yMax,
     required this.guide,
@@ -134,6 +144,7 @@ class _LinePainter extends CustomPainter {
   });
 
   final List<double?> values;
+  final List<double?>? marks;
   final double yMin;
   final double yMax;
   final double? guide;
@@ -218,6 +229,38 @@ class _LinePainter extends CustomPainter {
       if (p != null) canvas.drawCircle(p, 2.2, Paint()..color = line);
     }
 
+    // Ghost del "potenziale": per ogni punto con marks sopra il valore reale,
+    // un filo tratteggiato sale dal punto reale a un cerchietto cavo = il
+    // divario inespresso (ruggine). Si vede, senza numeri.
+    final mk = marks;
+    if (mk != null) {
+      final ghost = line.withValues(alpha: 0.5);
+      final dash = Paint()
+        ..color = ghost
+        ..strokeWidth = 1.4;
+      for (var i = 0; i < n && i < mk.length; i++) {
+        final v = values[i];
+        final m = mk[i];
+        if (v == null || m == null || m <= v) continue;
+        final x = xAt(i);
+        final yReal = yAt(v);
+        final yPot = yAt(m);
+        var yy = yPot;
+        while (yy < yReal - 2) {
+          canvas.drawLine(Offset(x, yy), Offset(x, (yy + 3).clamp(yPot, yReal)), dash);
+          yy += 6;
+        }
+        canvas.drawCircle(Offset(x, yPot), 3, Paint()..color = surface);
+        canvas.drawCircle(
+            Offset(x, yPot),
+            3,
+            Paint()
+              ..color = ghost
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.6);
+      }
+    }
+
     final i = sel;
     if (i != null && i >= 0 && i < n && values[i] != null) {
       final px = xAt(i);
@@ -266,6 +309,7 @@ class _LinePainter extends CustomPainter {
   @override
   bool shouldRepaint(_LinePainter old) =>
       old.values != values ||
+      old.marks != marks ||
       old.sel != sel ||
       old.yMin != yMin ||
       old.yMax != yMax;

@@ -300,7 +300,6 @@ class _TodayCard extends StatelessWidget {
     required this.place,
     required this.onOpenPlaces,
     required this.potential,
-    required this.rustCaption,
   });
 
   final int score;
@@ -309,13 +308,9 @@ class _TodayCard extends StatelessWidget {
   final Place? place;
   final VoidCallback onOpenPlaces;
 
-  /// Punteggio "classico" (potenziale senza ruggine): la spunta sull'anello e la
-  /// didascalia lo mostrano come potenziale inespresso.
+  /// Punteggio "classico" (potenziale senza ruggine): l'anello lo mostra come
+  /// arco fantasma oltre il punteggio reale. Niente numeri.
   final int potential;
-
-  /// Riga "da curare: Task (~N), ..." quando ci sono task arrugginite; null se
-  /// l'ambiente e' sano.
-  final String? rustCaption;
 
   @override
   Widget build(BuildContext context) {
@@ -350,20 +345,6 @@ class _TodayCard extends StatelessWidget {
                   context.s.doneOfTotal(done, total),
                   style: WayFonts.display(size: 16, color: c.ink),
                 ),
-                if (rustCaption != null) ...[
-                  const SizedBox(height: 4),
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Icon(Icons.healing_outlined, size: 12, color: c.hard),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        'Da curare: $rustCaption · potenziale $potential%',
-                        style: WayFonts.mono(
-                            size: 10, weight: FontWeight.w600, color: c.hard),
-                      ),
-                    ),
-                  ]),
-                ],
                 const SizedBox(height: 9),
                 GestureDetector(
                   onTap: onOpenPlaces,
@@ -428,9 +409,10 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
     final today = Dates.today();
     final values = <double?>[];
     final labels = <String>[];
-    // Serie in PUNTI con bonus incluso: stessa somma della barra di
-    // composizione (fatto + mantenimento + bonus), cosi' i due numeri
-    // coincidono. null = nessun dato quel giorno (gap nel grafico).
+    // Serie in PUNTI con bonus incluso (fatto + mantenimento + bonus). null =
+    // nessun dato quel giorno (gap nel grafico). NB: il punto di OGGI viene poi
+    // ridotto dal fattore di resistenza (ruggine) piu' sotto, quindi puo' stare
+    // sotto la barra di composizione: il fantasma segna il potenziale pieno.
     double? dayVal(DateTime day) {
       if (data.dayScorePoints(day) == null) return null;
       final b = data.dayBreakdown(day);
@@ -475,6 +457,22 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
         values.addAll(hist.values);
         labels.addAll(hist.labels);
     }
+    // Ghost del "potenziale": la ruggine (resistenza) riduce solo la % di OGGI,
+    // quindi l'ultimo punto (settimana/mese: e' oggi) viene mostrato al valore
+    // EFFETTIVO ridotto e un cerchietto fantasma ne segna il potenziale pieno
+    // (classico). Il divario inespresso si vede, senza numeri. Sull'anno la
+    // granularita' e' troppo grossa, si lascia stare.
+    List<double?>? marks;
+    if (data.range != TrendRange.year && values.isNotEmpty && values.last != null) {
+      final real = data.dayPercentSabus(today);
+      final classic = data.dayPercentClassic(today);
+      if (real != null && classic != null && classic > 0 && real < classic) {
+        final full = values.last!;
+        marks = List<double?>.filled(values.length, null);
+        marks[values.length - 1] = full; // potenziale pieno
+        values[values.length - 1] = full * (real / classic); // effettivo
+      }
+    }
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
       decoration: BoxDecoration(
@@ -509,6 +507,7 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
           child: SmoothLineChart(
             key: ValueKey(data.range),
             values: values,
+            marks: marks,
             labels: labels,
             // Guida = punti attesi di oggi (denominatore della %): la serie,
             // bonus incluso, la tocca quando l'anello segna 100%.
@@ -598,7 +597,6 @@ class _FlipTopCardState extends State<_FlipTopCard>
                     potential:
                         widget.data.dayPercentClassic(Dates.today()) ??
                             widget.score,
-                    rustCaption: _rustCaption(widget.data),
                   );
             return Transform(
               alignment: Alignment.center,
@@ -1365,19 +1363,6 @@ Widget _compressedLine(
     else
       const Spacer(),
   ]);
-}
-
-/// Riga ESTESA (lungo termine): barra di upgrade. Null se non pertinente.
-/// Riga "da curare": nomi delle task arrugginite in scope + completamenti che
-/// restano per ripulirle. null se l'ambiente e' sano.
-String? _rustCaption(AppData data) {
-  final rusty = data.rustyInScope();
-  if (rusty.isEmpty) return null;
-  final parts = rusty
-      .take(2)
-      .map((t) => '${t.name} (~${data.rustRepairsLeft(t)})')
-      .join(', ');
-  return rusty.length > 2 ? '$parts +${rusty.length - 2}' : parts;
 }
 
 Widget? _upgradeLine(BuildContext context, AppData data, Task task) {
