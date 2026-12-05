@@ -8,10 +8,20 @@ import '../theme/way_theme.dart';
 /// primo, cosi' il superamento si vede invece di essere tagliato.
 /// L'arco e il numero si animano fino al nuovo valore.
 class ProgressRing extends StatelessWidget {
-  const ProgressRing({super.key, required this.percent, this.size = 104});
+  const ProgressRing(
+      {super.key,
+      required this.percent,
+      this.size = 104,
+      this.mark,
+      this.markColor});
 
   final int percent;
   final double size;
+
+  /// "Potenziale": punteggio classico (senza ruggine). Se > percent, disegna una
+  /// spunta sull'anello per mostrare quanto si potrebbe ottenere.
+  final int? mark;
+  final Color? markColor;
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +44,10 @@ class ProgressRing extends StatelessWidget {
                 track: c.surface3,
                 base: c.accent,
                 overflow: c.easy,
+                mark: (mark != null && mark! > percent)
+                    ? mark!.toDouble()
+                    : null,
+                markColor: markColor ?? c.inkSoft,
               ),
             ),
             Column(
@@ -69,12 +83,16 @@ class _RingPainter extends CustomPainter {
     required this.track,
     required this.base,
     required this.overflow,
+    this.mark,
+    this.markColor,
   });
 
   final double percent;
   final Color track;
   final Color base;
   final Color overflow;
+  final double? mark;
+  final Color? markColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -109,9 +127,31 @@ class _RingPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round;
       canvas.drawArc(rect, start, (extra / 100) * 2 * math.pi, false, overPaint);
     }
+
+    // Spunta del "potenziale" (punteggio classico senza ruggine).
+    final m = mark;
+    if (m != null) {
+      final a = start + (m.clamp(0, 100) / 100) * 2 * math.pi;
+      final ctr = rect.center;
+      final outer = rect.width / 2 + stroke / 2;
+      final inner = rect.width / 2 - stroke / 2;
+      final tick = Paint()
+        ..color = markColor ?? overflow
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(
+        Offset(ctr.dx + inner * math.cos(a), ctr.dy + inner * math.sin(a)),
+        Offset(ctr.dx + outer * math.cos(a), ctr.dy + outer * math.sin(a)),
+        tick,
+      );
+    }
   }
 
   @override
   bool shouldRepaint(_RingPainter old) =>
-      old.percent != percent || old.base != base || old.track != track;
+      old.percent != percent ||
+      old.base != base ||
+      old.track != track ||
+      old.mark != mark;
 }

@@ -594,25 +594,42 @@ extension SabusScoring on AppData {
     return ledger[key] ?? dayPoints(day);
   }
 
-  int? dayPercentSabus(DateTime day) {
+  /// % "classica" del giorno (bonus inclusi, SENZA ruggine): il potenziale.
+  int? dayPercentClassic(DateTime day) => _dayClassicPct(day)?.round();
+
+  double? _dayClassicPct(DateTime day) {
     // Giorno sigillato: percentuale congelata, niente ricalcolo retroattivo.
     final key = Dates.key(day);
     final sealed = ledgerPct[key];
-    if (sealed != null) return sealed;
+    if (sealed != null) return sealed.toDouble();
     // Giorno passato senza presenza: nessun dato (buco nel grafico), non 0%.
     if (key != Dates.key(Dates.today()) && !wasPresent(day)) return null;
     final exp = expectedPointsFor(day);
     if (exp <= 0) return null;
-    final base = ledger[Dates.key(day)] ?? dayPoints(day);
+    final base = ledger[key] ?? dayPoints(day);
     final total = base * (1 + dayBonusFraction(day));
-    final pct = (total / exp * 100).round();
-    // Solo giorno vivo: la ruggine dell'ambiente mette un tetto alla %.
-    // (I giorni passati sono sigillati sopra e non si ricalcolano.)
-    if (key == Dates.key(Dates.today())) {
-      final ceil = rustCeiling();
-      return pct < ceil ? pct : ceil;
-    }
-    return pct;
+    return total / exp * 100;
+  }
+
+  /// % REALE del giorno: come la classica, ma nel giorno vivo la ruggine fa
+  /// RESISTENZA (non un tetto netto): piu' ti avvicini al tetto, meno valgono i
+  /// punti. Ogni progresso conta ancora, solo meno; ci si avvicina al tetto in
+  /// modo asintotico.
+  int? dayPercentSabus(DateTime day) {
+    final c = _dayClassicPct(day);
+    if (c == null) return null;
+    if (Dates.key(day) == Dates.key(Dates.today())) return rustReal(c).round();
+    return c.round();
+  }
+
+  /// Resistenza della ruggine applicata alla % classica. R=0 -> nessun effetto
+  /// (reale = classico). La perdita cresce con quanto sali (min(1, classic/100))
+  /// e con la ruggine: a 100 il punto vale (1 - rustCutK*R).
+  double rustReal(double classic) {
+    final r = environmentRust();
+    if (r <= 0 || classic <= 0) return classic;
+    final climb = (classic / 100).clamp(0.0, 1.0);
+    return classic * (1 - rustCutK * r * climb);
   }
 
   /// Punti che varrebbe una task measure a un dato valore (anteprima guadagno).
@@ -692,6 +709,20 @@ extension SabusScoring on AppData {
     return (1 - healthProd).clamp(0.0, 1.0);
   }
 
-  /// Tetto della % giornaliera imposto dalla ruggine (100 = nessun tetto).
-  int rustCeiling() => (100 * (1 - rustCutK * environmentRust())).round();
+  /// Completamenti costanti che restano per ripulire la ruggine di una task
+  /// (riparazione lineare). 0 = sana.
+  int rustRepairsLeft(Task t) {
+    final r = derivedRust(t);
+    if (r <= 0) return 0;
+    return (r / rustRepairK).ceil();
+  }
+
+  /// Task in scope arrugginite, dalla piu' marcia. [min] = soglia per comparire.
+  List<Task> rustyInScope({double min = 0.05}) {
+    final out = tasksInScope()
+        .where((t) => !t.archived && derivedRust(t) > min)
+        .toList();
+    out.sort((a, b) => derivedRust(b).compareTo(derivedRust(a)));
+    return out;
+  }
 }

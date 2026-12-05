@@ -9,7 +9,7 @@ import '../l10n/strings.dart';
 import '../models/sabus_scoring.dart';
 import 'account_screen.dart';
 import 'review_screen.dart';
-import 'task_wizard.dart';
+import 'task_editor_screen.dart';
 import '../data/chart_agg.dart';
 import 'pack_upgrade_screen.dart';
 import '../fx/anchors.dart';
@@ -299,7 +299,8 @@ class _TodayCard extends StatelessWidget {
     required this.total,
     required this.place,
     required this.onOpenPlaces,
-    required this.ceiling,
+    required this.potential,
+    required this.rustCaption,
   });
 
   final int score;
@@ -308,8 +309,13 @@ class _TodayCard extends StatelessWidget {
   final Place? place;
   final VoidCallback onOpenPlaces;
 
-  /// Tetto della % imposto dalla ruggine (100 = ambiente sano).
-  final int ceiling;
+  /// Punteggio "classico" (potenziale senza ruggine): la spunta sull'anello e la
+  /// didascalia lo mostrano come potenziale inespresso.
+  final int potential;
+
+  /// Riga "da curare: Task (~N), ..." quando ci sono task arrugginite; null se
+  /// l'ambiente e' sano.
+  final String? rustCaption;
 
   @override
   Widget build(BuildContext context) {
@@ -324,7 +330,10 @@ class _TodayCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          ProgressRing(key: ringKey, percent: score),
+          ProgressRing(
+              key: ringKey,
+              percent: score,
+              mark: potential > score ? potential : null),
           const SizedBox(width: 18),
           Expanded(
             child: Column(
@@ -341,15 +350,17 @@ class _TodayCard extends StatelessWidget {
                   context.s.doneOfTotal(done, total),
                   style: WayFonts.display(size: 16, color: c.ink),
                 ),
-                if (ceiling < 100) ...[
+                if (rustCaption != null) ...[
                   const SizedBox(height: 4),
-                  Row(mainAxisSize: MainAxisSize.min, children: [
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Icon(Icons.healing_outlined, size: 12, color: c.hard),
                     const SizedBox(width: 4),
-                    Text(
-                      'Ambiente da curare · tetto $ceiling%',
-                      style: WayFonts.mono(
-                          size: 10, weight: FontWeight.w600, color: c.hard),
+                    Expanded(
+                      child: Text(
+                        'Da curare: $rustCaption · potenziale $potential%',
+                        style: WayFonts.mono(
+                            size: 10, weight: FontWeight.w600, color: c.hard),
+                      ),
                     ),
                   ]),
                 ],
@@ -584,7 +595,10 @@ class _FlipTopCardState extends State<_FlipTopCard>
                     total: widget.total,
                     place: widget.place,
                     onOpenPlaces: widget.onOpenPlaces,
-                    ceiling: widget.data.rustCeiling(),
+                    potential:
+                        widget.data.dayPercentClassic(Dates.today()) ??
+                            widget.score,
+                    rustCaption: _rustCaption(widget.data),
                   );
             return Transform(
               alignment: Alignment.center,
@@ -984,7 +998,7 @@ Widget? evolveControl(
       color: c.hard,
       onTap: () => Navigator.of(context).push(MaterialPageRoute(
           builder: (_) =>
-              TaskWizard(base: task, mode: TaskEditMode.reconfig))),
+              TaskEditorScreen(taskId: task.id, mode: TaskEditMode.reconfig))),
     );
   }
   if (data.upgradeReady(task)) {
@@ -996,7 +1010,7 @@ Widget? evolveControl(
       onTap: () => Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => scripted
               ? PackUpgradeScreen(taskId: task.id)
-              : TaskWizard(base: task, mode: TaskEditMode.upgrade))),
+              : TaskEditorScreen(taskId: task.id, mode: TaskEditMode.upgrade))),
     );
   }
   return null;
@@ -1354,6 +1368,18 @@ Widget _compressedLine(
 }
 
 /// Riga ESTESA (lungo termine): barra di upgrade. Null se non pertinente.
+/// Riga "da curare": nomi delle task arrugginite in scope + completamenti che
+/// restano per ripulirle. null se l'ambiente e' sano.
+String? _rustCaption(AppData data) {
+  final rusty = data.rustyInScope();
+  if (rusty.isEmpty) return null;
+  final parts = rusty
+      .take(2)
+      .map((t) => '${t.name} (~${data.rustRepairsLeft(t)})')
+      .join(', ');
+  return rusty.length > 2 ? '$parts +${rusty.length - 2}' : parts;
+}
+
 Widget? _upgradeLine(BuildContext context, AppData data, Task task) {
   final c = context.c;
   final upgradeable =

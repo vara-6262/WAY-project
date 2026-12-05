@@ -10,7 +10,7 @@ import '../data/glyphs.dart';
 import '../models/app_data.dart';
 import '../models/models.dart';
 import '../screens/wizard_scaffold.dart';
-import '../screens/task_wizard.dart';
+import '../screens/task_editor_screen.dart';
 import '../state/providers.dart';
 import '../theme/way_colors.dart';
 import '../theme/way_theme.dart';
@@ -476,9 +476,11 @@ Future<void> showTaskDetailSheet(
         ],
         // Ruggine: se la task è trascurata, lo diciamo e come si ripara.
         Builder(builder: (_) {
-          final rust = ref.read(appProvider).derivedRust(task);
+          final d = ref.read(appProvider);
+          final rust = d.derivedRust(task);
           if (rust <= 0.05) return const SizedBox.shrink();
           final health = (100 * (1 - rust)).round();
+          final left = d.rustRepairsLeft(task);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -486,8 +488,8 @@ Future<void> showTaskDetailSheet(
               Text('SALUTE', style: WayFonts.label(color: c.inkFaint, size: 9.5)),
               const SizedBox(height: 6),
               Text(
-                'Sta arrugginendo ($health% salute). Falla con costanza, '
-                'ridimensionala o archiviala per ripulirla.',
+                'Sta arrugginendo · $health% salute · ~$left completamenti '
+                'costanti per ripulirla. Oppure ridimensionala o archiviala.',
                 style: WayFonts.ui(size: 12.5, color: c.hard),
               ),
             ],
@@ -1065,13 +1067,14 @@ class _RenameSheetState extends ConsumerState<_RenameSheet> {
   }
 }
 
-/// Apre l'editor unico (il task wizard) in modalita' modifica: stessa
-/// interfaccia della creazione, cosi' da poter riscrivere tipo, requisiti e
-/// timeframe in un posto solo.
+/// Apre l'editor unico e compatto in modalita' modifica: una sola schermata
+/// (requisiti + timeframe, tipo/target sotto "Altre opzioni"), cosi' da poter
+/// riscrivere tipo, requisiti e timeframe in un posto solo. Nome e icona si
+/// cambiano dal "Rinomina", indipendente dall'editor.
 void showEditTaskSheet(BuildContext context, WidgetRef ref, Task task) {
   Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => TaskWizard(base: task, mode: TaskEditMode.edit),
+      builder: (_) => TaskEditorScreen(taskId: task.id, mode: TaskEditMode.edit),
     ),
   );
 }
