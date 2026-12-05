@@ -229,26 +229,50 @@ class _LinePainter extends CustomPainter {
       if (p != null) canvas.drawCircle(p, 2.2, Paint()..color = line);
     }
 
-    // Ghost del "potenziale": per ogni punto con marks sopra il valore reale,
-    // un filo tratteggiato sale dal punto reale a un cerchietto cavo = il
-    // divario inespresso (ruggine). Si vede, senza numeri.
+    // Ghost del "potenziale": linea sbiadita (tutti i giorni) del trend senza
+    // ruggine. Coincide col reale dove non c'e' divario, si stacca con un filo
+    // + cerchietto cavo dove il potenziale supera il reale. Niente numeri.
     final mk = marks;
     if (mk != null) {
-      final ghost = line.withValues(alpha: 0.5);
-      final dash = Paint()
+      final ghost = line.withValues(alpha: 0.45);
+      final gpts = <Offset?>[];
+      for (var gi = 0; gi < n; gi++) {
+        final m = gi < mk.length ? mk[gi] : null;
+        gpts.add(m == null ? null : Offset(xAt(gi), yAt(m)));
+      }
+      final gseg = <List<Offset>>[];
+      var gc = <Offset>[];
+      for (final p in gpts) {
+        if (p == null) {
+          if (gc.isNotEmpty) { gseg.add(gc); gc = <Offset>[]; }
+        } else {
+          gc.add(p);
+        }
+      }
+      if (gc.isNotEmpty) gseg.add(gc);
+      final gpaint = Paint()
         ..color = ghost
-        ..strokeWidth = 1.4;
-      for (var i = 0; i < n && i < mk.length; i++) {
-        final v = values[i];
-        final m = mk[i];
-        if (v == null || m == null || m <= v) continue;
-        final x = xAt(i);
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      for (final s in gseg) {
+        final p = Path();
+        _smooth(p, s);
+        canvas.drawPath(p, gpaint);
+      }
+      for (var gi = 0; gi < n && gi < mk.length; gi++) {
+        final v = values[gi];
+        final m = mk[gi];
+        if (v == null || m == null || m <= v + 0.01) continue;
+        final x = xAt(gi);
         final yReal = yAt(v);
         final yPot = yAt(m);
         var yy = yPot;
         while (yy < yReal - 2) {
-          canvas.drawLine(Offset(x, yy), Offset(x, (yy + 3).clamp(yPot, yReal)), dash);
-          yy += 6;
+          canvas.drawLine(Offset(x, yy), Offset(x, (yy + 3).clamp(yPot, yReal)),
+              Paint()..color = ghost..strokeWidth = 1.2);
+          yy += 5;
         }
         canvas.drawCircle(Offset(x, yPot), 3, Paint()..color = surface);
         canvas.drawCircle(

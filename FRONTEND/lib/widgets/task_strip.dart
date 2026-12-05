@@ -4,6 +4,7 @@ import '../data/glyphs.dart';
 import '../models/models.dart';
 import '../theme/way_theme.dart';
 import 'common.dart';
+import 'rust_dot.dart';
 
 /// Mini-card a striscia: icona, nome, livello, costanza verso il livello
 /// successivo e badge di difficolta'. E' la stessa in lista e sotto il dito
@@ -16,16 +17,11 @@ class TaskStrip extends StatelessWidget {
     this.onTap,
     this.elevated = false,
     this.faded = false,
-    this.rust = 0,
   });
 
   final Task task;
   final bool inCore;
   final VoidCallback? onTap;
-
-  /// Ruggine dell'abitudine [0,1]: satura il contorno della card e accende una
-  /// spia accanto al nome. 0 = sana (nessun segno).
-  final double rust;
 
   /// Vero mentre la striscia e' sollevata dal drag.
   final bool elevated;
@@ -39,18 +35,10 @@ class TaskStrip extends StatelessWidget {
     final colors = difficultyColors(context, task.difficulty);
     final progress = task.levelProgress;
 
-    // Contorno che si satura con la ruggine: da linea neutra a colore "da
-    // curare" (c.hard). Durante il drag resta il bordo accento.
-    final r = rust.clamp(0.0, 1.0);
-    final borderCol = elevated
-        ? c.accentSoft
-        : Color.lerp(c.line, c.hard, r * 0.85)!;
-    final borderW = elevated ? 1.0 : 1.0 + r * 1.1;
-
     final content = Container(
       decoration: BoxDecoration(
         color: c.surface,
-        border: Border.all(color: borderCol, width: borderW),
+        border: Border.all(color: elevated ? c.accentSoft : c.line),
         borderRadius: BorderRadius.circular(16),
         boxShadow: elevated
             ? [
@@ -103,26 +91,8 @@ class TaskStrip extends StatelessWidget {
                                     ),
                                   ),
                                 ),
-                                if (r > 0.05) ...[
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    width: 8,
-                                    height: 8,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: c.hard
-                                          .withValues(alpha: 0.35 + 0.65 * r),
-                                      boxShadow: r > 0.4
-                                          ? [
-                                              BoxShadow(
-                                                  color: c.hard.withValues(
-                                                      alpha: 0.55),
-                                                  blurRadius: 5)
-                                            ]
-                                          : null,
-                                    ),
-                                  ),
-                                ],
+                                const SizedBox(width: 7),
+                                RustDot(task: task),
                                 if (inCore) ...[
                                   const SizedBox(width: 6),
                                   Icon(Icons.auto_awesome, size: 13, color: c.accent),

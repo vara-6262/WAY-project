@@ -23,6 +23,7 @@ import '../theme/way_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/progress_ring.dart';
 import '../widgets/line_chart.dart';
+import '../widgets/rust_dot.dart';
 
 /// Home: dove si esegue. Le task non si creano qui, si registrano.
 class HomeScreen extends ConsumerWidget {
@@ -402,6 +403,10 @@ class _ChartGlance extends ConsumerStatefulWidget {
 }
 
 class _ChartGlanceState extends ConsumerState<_ChartGlance> {
+  /// Mostra la linea fantasma del "potenziale" (senza ruggine) su tutti i
+  /// giorni, cosi' vedi quale sarebbe potuto essere il trend.
+  bool _showPotential = false;
+
   @override
   Widget build(BuildContext context) {
     final data = widget.data;
@@ -457,22 +462,21 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
         values.addAll(hist.values);
         labels.addAll(hist.labels);
     }
-    // Ghost del "potenziale": la ruggine (resistenza) riduce solo la % di OGGI,
-    // quindi l'ultimo punto (settimana/mese: e' oggi) viene mostrato al valore
-    // EFFETTIVO ridotto e un cerchietto fantasma ne segna il potenziale pieno
-    // (classico). Il divario inespresso si vede, senza numeri. Sull'anno la
-    // granularita' e' troppo grossa, si lascia stare.
-    List<double?>? marks;
+    // La ruggine (resistenza) riduce solo la % di OGGI: il punto di oggi
+    // (settimana/mese) viene mostrato al valore EFFETTIVO ridotto. La serie
+    // "piena" (potenziale, senza ruggine) resta in fullSeries per il fantasma.
+    final fullSeries = List<double?>.of(values);
     if (data.range != TrendRange.year && values.isNotEmpty && values.last != null) {
       final real = data.dayPercentSabus(today);
       final classic = data.dayPercentClassic(today);
       if (real != null && classic != null && classic > 0 && real < classic) {
-        final full = values.last!;
-        marks = List<double?>.filled(values.length, null);
-        marks[values.length - 1] = full; // potenziale pieno
-        values[values.length - 1] = full * (real / classic); // effettivo
+        values[values.length - 1] = values.last! * (real / classic);
       }
     }
+    // Toggle "Potenziale": linea fantasma del "come sarebbe potuto essere" su
+    // tutti i giorni. Coincide col reale dove non c'e' ruggine, si stacca dove
+    // c'e'. Niente numeri.
+    final marks = _showPotential ? fullSeries : null;
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
       decoration: BoxDecoration(
@@ -499,7 +503,29 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
           selected: data.range,
           onChanged: (r) => ref.read(appProvider.notifier).setRange(r),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
+        Align(
+          alignment: Alignment.centerRight,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _showPotential = !_showPotential),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(
+                  _showPotential
+                      ? Icons.visibility
+                      : Icons.visibility_outlined,
+                  size: 13,
+                  color: _showPotential ? c.accent : c.inkFaint),
+              const SizedBox(width: 5),
+              Text('Potenziale',
+                  style: WayFonts.mono(
+                      size: 9.5,
+                      weight: FontWeight.w700,
+                      color: _showPotential ? c.accent : c.inkFaint)),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 8),
         AnimatedSwitcher(
           duration: MediaQuery.of(context).disableAnimations
               ? Duration.zero
@@ -1284,6 +1310,8 @@ Widget _nameRow(BuildContext context, Task task, {String? trailing, bool dim = f
               color: dim ? c.inkSoft : c.ink,
               height: 1.2)),
     ),
+    const SizedBox(width: 7),
+    RustDot(task: task),
     const SizedBox(width: 7),
     Text('LV${task.level}', style: WayFonts.mono(size: 10, color: c.inkFaint)),
     if (trailing != null) ...[
