@@ -14,7 +14,7 @@ import '../widgets/line_chart.dart';
 
 /// Trend: il monitoraggio lungo. Percentuale Sabus nel tempo, streak reali,
 /// e analisi separata di ogni task "number" con filtri (task + periodo).
-enum _AnalysisMode { number, abstinence, bonus }
+enum _AnalysisMode { number, abstinence, bonus, health }
 
 class TrendScreen extends ConsumerStatefulWidget {
   const TrendScreen({super.key});
@@ -172,7 +172,12 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
               const SizedBox(height: 8),
               Segmented<_AnalysisMode>(
                 values: _AnalysisMode.values,
-                labels: [context.s.modeNumber, context.s.modeAbstinence, context.s.modeBonus],
+                labels: [
+                  context.s.modeNumber,
+                  context.s.modeAbstinence,
+                  context.s.modeBonus,
+                  'Salute'
+                ],
                 selected: _mode,
                 onChanged: (m) => setState(() => _mode = m),
               ),
@@ -222,8 +227,10 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
                   const SizedBox(height: 10),
                   if (selAbs != null) _absPanel(context, data, selAbs),
                 ],
-              ] else ...[
+              ] else if (_mode == _AnalysisMode.bonus) ...[
                 _bonusPanel(context, data),
+              ] else ...[
+                _healthPanel(context, data),
               ],
             ],
           ),
@@ -290,6 +297,57 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
       Text(context.s.bonusTimeNote,
           style: WayFonts.mono(size: 9, color: c.inkFaint)),
     ]);
+  }
+
+  Widget _healthPanel(BuildContext context, AppData data) {
+    final c = context.c;
+    final today = Dates.today();
+    final (values, labels) = _healthSeries(data, data.range, today);
+    final present = values.whereType<double>().toList();
+    final avg =
+        present.isEmpty ? 0.0 : present.reduce((a, b) => a + b) / present.length;
+    final low = present.isEmpty ? 100.0 : present.reduce((a, b) => a < b ? a : b);
+    return _panel(context, [
+      SmoothLineChart(
+        values: values,
+        labels: labels,
+        color: c.easy,
+        guide: 100,
+        guideLabel: '100%',
+        format: (v) => '${v.round()}%',
+      ),
+      const SizedBox(height: 10),
+      _footRow(context, context.s.avg, '${avg.round()}%', 'minimo',
+          '${low.round()}%'),
+      const SizedBox(height: 4),
+      Text("Salute dell'ambiente nel tempo: 100% = nessuna ruggine.",
+          style: WayFonts.mono(size: 9, color: c.inkFaint)),
+    ]);
+  }
+
+  /// Serie salute ambiente: 100 - ruggine%, ricostruita per ogni giorno.
+  (List<double?>, List<String>) _healthSeries(
+      AppData data, TrendRange range, DateTime today) {
+    // Salute = massimo % raggiungibile quel giorno (stessa definizione di
+    // reachPct: coincide con la tacca sull'anello e la barra salute).
+    double h(DateTime d) => data.reachPctOn(d);
+
+    switch (range) {
+      case TrendRange.week:
+        final days = _daysBack(7, today);
+        return ([for (final d in days) h(d)],
+            [for (final d in days) context.s.daysShort[Dates.weekdayIndex(d)]]);
+      case TrendRange.month:
+        return _twoDaySeries(today, 30, (d) => h(d), monthLabels: false);
+      case TrendRange.year:
+        final hist = adaptiveHistory(
+          firstDay: data.firstLoggedDay,
+          today: today,
+          value: (d) => h(d),
+          months: context.s.months,
+        );
+        return (hist.values, hist.labels);
+    }
   }
 
   // ---------- helpers serie ----------

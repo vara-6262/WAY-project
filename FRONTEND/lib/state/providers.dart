@@ -316,13 +316,16 @@ class AppController extends Notifier<AppData> {
             }
           }
         }
-        // Ruggine: accumulo su ogni occorrenza valutata (tutte le famiglie).
-        if (counted != null) {
-          rust[t.id] = d.nextRust(rust[t.id] ?? t.rust, counted);
-        }
       }
       last = k;
       cursor = Dates.addDays(cursor, 1);
+    }
+    // Ruggine: ricalcolata foldando lo storico (niente cold-start, niente
+    // drift). Indipendente da lastLifecycleDay, quindi backfilla subito anche i
+    // backup vecchi. La riparazione richiede consistenza (vedi foldRust).
+    for (final t in d.tasks) {
+      if (t.archived) continue;
+      rust[t.id] = d.foldRust(t);
     }
     final tasks = d.tasks.map((t) {
       if (t.archived) return t;

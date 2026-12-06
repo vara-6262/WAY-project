@@ -12,14 +12,19 @@ class ProgressRing extends StatelessWidget {
       {super.key,
       required this.percent,
       this.size = 104,
+      this.ghost,
       this.mark,
       this.markColor});
 
   final int percent;
   final double size;
 
-  /// "Potenziale": punteggio classico (senza ruggine). Se > percent, disegna una
-  /// spunta sull'anello per mostrare quanto si potrebbe ottenere.
+  /// "Potenziale": punteggio classico senza ruggine. Se > percent, l'anello
+  /// continua sbiadito fin qui (quanto la ruggine ti sta trattenendo ORA).
+  final int? ghost;
+
+  /// Tetto = massimo raggiungibile = salute dell'ambiente. Una tacca netta vi
+  /// segna il soffitto del giorno (non chiude il fantasma, e' un riferimento).
   final int? mark;
   final Color? markColor;
 
@@ -44,9 +49,10 @@ class ProgressRing extends StatelessWidget {
                 track: c.surface3,
                 base: c.accent,
                 overflow: c.easy,
-                mark: (mark != null && mark! > percent)
-                    ? mark!.toDouble()
+                ghost: (ghost != null && ghost! > percent)
+                    ? ghost!.toDouble()
                     : null,
+                mark: mark?.toDouble(),
                 markColor: markColor ?? c.inkSoft,
               ),
             ),
@@ -83,6 +89,7 @@ class _RingPainter extends CustomPainter {
     required this.track,
     required this.base,
     required this.overflow,
+    this.ghost,
     this.mark,
     this.markColor,
   });
@@ -91,6 +98,7 @@ class _RingPainter extends CustomPainter {
   final Color track;
   final Color base;
   final Color overflow;
+  final double? ghost;
   final double? mark;
   final Color? markColor;
 
@@ -129,12 +137,11 @@ class _RingPainter extends CustomPainter {
     }
 
     // "Potenziale": l'anello continua, sbiadito, dal punteggio reale fino al
-    // classico (senza ruggine). Il pieno = quello che stai prendendo, il
-    // fantasma = quello che la ruggine ti sta trattenendo. Niente numeri.
-    final m = mark;
-    if (m != null && m > percent) {
+    // classico (senza ruggine) = quanto la ruggine ti sta trattenendo ORA.
+    final g = ghost;
+    if (g != null && g > percent) {
       final p0 = percent.clamp(0, 100) / 100;
-      final p1 = m.clamp(0, 100) / 100;
+      final p1 = g.clamp(0, 100) / 100;
       final from = start + p0 * 2 * math.pi;
       final sweep = (p1 - p0) * 2 * math.pi;
       if (sweep > 0) {
@@ -150,17 +157,22 @@ class _RingPainter extends CustomPainter {
             ..strokeCap = StrokeCap.butt,
         );
       }
-      // Tacca netta in cima al potenziale: il "traguardo" del giorno.
-      final a = start + p1 * 2 * math.pi;
+    }
+
+    // Tacca del TETTO (massimo raggiungibile = salute ambiente): un riferimento,
+    // non un tappo. Il fantasma puo' anche superarla (bonus).
+    final m = mark;
+    if (m != null) {
+      final a = start + (m.clamp(0, 100) / 100) * 2 * math.pi;
       final ctr = rect.center;
-      final outer = rect.width / 2 + stroke / 2;
-      final inner = rect.width / 2 - stroke / 2;
+      final outer = rect.width / 2 + stroke / 2 + 1.5;
+      final inner = rect.width / 2 - stroke / 2 - 1.5;
       canvas.drawLine(
         Offset(ctr.dx + inner * math.cos(a), ctr.dy + inner * math.sin(a)),
         Offset(ctr.dx + outer * math.cos(a), ctr.dy + outer * math.sin(a)),
         Paint()
-          ..color = (markColor ?? base).withValues(alpha: 0.9)
-          ..strokeWidth = 2.2
+          ..color = markColor ?? base
+          ..strokeWidth = 2.6
           ..strokeCap = StrokeCap.round,
       );
     }
@@ -171,5 +183,6 @@ class _RingPainter extends CustomPainter {
       old.percent != percent ||
       old.base != base ||
       old.track != track ||
+      old.ghost != ghost ||
       old.mark != mark;
 }

@@ -72,8 +72,10 @@ extension SabusScoring on AppData {
   static const double promptCapK = 0.2; // sconto max soglia da tempestività (nudge)
   static const double absEndK = 3.0; // fine astinenza a ~absEndK * tau
   // Ruggine (trascuramento): tarabili.
-  static const double rustGrowK = 0.22; // crescita asintotica per occorrenza mancata
-  static const double rustRepairK = 0.34; // riparazione lineare per occorrenza riuscita
+  static const double rustGrowK = 0.3; // crescita asintotica per occorrenza mancata
+  static const double rustRepairK = 0.3; // riparazione lineare per occorrenza riuscita
+  static const int rustRepairRun = 2; // completamenti CONSECUTIVI prima che la riparazione parta
+  static const int rustWindowDays = 60; // finestra di fold dello storico
   static const double rustCutK = 0.5; // taglio massimo della % giorno dalla ruggine
 
   // Settimanale + mantenimento
@@ -672,28 +674,71 @@ extension SabusScoring on AppData {
         Difficulty.hard => 1.3,
       };
 
-  /// Ruggine effettiva di oggi: lo stato salvato aggiustato per il giorno vivo
-  /// (un completamento ripara subito; una finestra passata a vuoto fa crescere).
+  /// Esito di una occorrenza valutata per la ruggine (stessa logica del
+  /// lifecycle): null = giorno non valutato (assente / non esiste / non e'
+  /// un'occorrenza), true = riuscita, false = mancata.
+  bool? _rustOutcome(Task t, DateTime day) {
+    if (t.archived) return null;
+    if (!wasPresent(day)) return null; // giorno assente = freeze, neutro
+    if (!existsOn(t, day)) return null;
+    if (t.kind == TaskKind.abstinence) return taskCounts(t, day);
+    if (t.period == DomainPeriod.weekly) {
+      if (day.weekday != DateTime.sunday) return null;
+      final monday = Dates.mondayOf(day);
+      if (!weekHasScheduled(t, monday)) return null;
+      return weekCounted(t, monday);
+    }
+    if (!appliesOn(t, day)) return null;
+    return taskCounts(t, day);
+  }
+
+  /// Ruggine ricalcolata foldando lo storico recente (fino a IERI), invece di
+  /// un accumulatore salvato: niente cold-start, riflette il pattern reale.
+  /// Crescita asintotica sui mancati; la riparazione parte SOLO con consistenza
+  /// (>= [rustRepairRun] riuscite di fila), cosi' completamenti sparsi non
+  /// ripuliscono una task inconsistente da settimane.
+  double foldRust(Task t) =>
+      foldRustUpTo(t, Dates.addDays(Dates.today(), -1));
+
+  /// Come [foldRust] ma folda fino a [last] INCLUSO: serve a ricostruire la
+  /// ruggine com'era a fine di un giorno passato (grafico retroattivo).
+  double foldRustUpTo(Task t, DateTime last) {
+    var day = Dates.addDays(last, -rustWindowDays);
+    var r = 0.0;
+    var run = 0;
+    for (var i = 0; i <= rustWindowDays && !day.isAfter(last); i++) {
+      final o = _rustOutcome(t, day);
+      if (o != null) {
+        if (o) {
+          run++;
+          if (run >= rustRepairRun) r = (r - rustRepairK).clamp(0.0, 1.0);
+        } else {
+          run = 0;
+          r = (r + (1 - r) * rustGrowK).clamp(0.0, 1.0);
+        }
+      }
+      day = Dates.addDays(day, 1);
+    }
+    return r;
+  }
+
+  /// Ruggine effettiva di oggi: la base salvata (foldata fino a ieri dal
+  /// lifecycle) piu' l'aggiustamento del giorno vivo. Una finestra passata a
+  /// vuoto oggi la fa gia' salire; un completamento isolato oggi NON la ripara
+  /// (serve consistenza: ci pensa il fold alla chiusura del giorno).
   double derivedRust(Task t) {
     var r = t.rust;
     final today = Dates.today();
-    if (wasPresent(today) && appliesOn(t, today)) {
-      if (taskCounts(t, today)) {
-        r = r - rustRepairK;
-      } else if (windowPassedToday(t)) {
-        r = r + (1 - r) * rustGrowK;
-      }
+    if (wasPresent(today) &&
+        appliesOn(t, today) &&
+        !taskCounts(t, today) &&
+        windowPassedToday(t)) {
+      r = r + (1 - r) * rustGrowK;
     }
     return r.clamp(0.0, 1.0);
   }
 
   double taskHealth(Task t) => 1 - derivedRust(t);
-
-  /// Prossima ruggine data l'occorrenza (usata dal lifecycle): crescita
-  /// asintotica se mancata, riparazione lineare se riuscita.
-  double nextRust(double cur, bool counted) => counted
-      ? (cur - rustRepairK).clamp(0.0, 1.0)
-      : (cur + (1 - cur) * rustGrowK).clamp(0.0, 1.0);
 
   /// Ruggine dell'ambiente attivo [0,1]: soft-OR pesato (tutte le task devono
   /// stare in salute; una dura marcia pesa di piu'). Solo task in scope e non
@@ -709,12 +754,57 @@ extension SabusScoring on AppData {
     return (1 - healthProd).clamp(0.0, 1.0);
   }
 
+  /// Ruggine dell'ambiente COM'ERA a fine giorno [d] (ricostruzione storica per
+  /// il grafico retroattivo). Lo scope e' quello ATTUALE: la membership storica
+  /// (core/luoghi) non e' registrata, quindi e' un'approssimazione fedele per il
+  /// trend ma non una ricostruzione storica al 100%.
+  double environmentRustAsOf(DateTime d) {
+    var healthProd = 1.0;
+    for (final t in tasksInScope()) {
+      if (t.archived) continue;
+      if (!existsOn(t, d)) continue; // non esisteva ancora quel giorno
+      final e = (foldRustUpTo(t, d) * _rustWeight(t)).clamp(0.0, 1.0);
+      if (e <= 0) continue;
+      healthProd *= (1 - e);
+    }
+    return (1 - healthProd).clamp(0.0, 1.0);
+  }
+
+  /// Salute dell'ambiente = massimo % raggiungibile oggi con la ruggine
+  /// attuale. A completamento pieno (classic 100) il punteggio effettivo arriva
+  /// esattamente qui, quindi la tacca sull'anello e la barra salute mostrano
+  /// questo stesso numero. 100 = ambiente sano; scende con la ruggine.
+  double reachPct() => reachPctOn(Dates.today());
+
+  double reachPctOn(DateTime d) {
+    final r = Dates.key(d) == Dates.key(Dates.today())
+        ? environmentRust()
+        : environmentRustAsOf(d);
+    return ((1 - rustCutK * r) * 100).clamp(0.0, 100.0);
+  }
+
+  /// Fattore di resistenza dei punti di un giorno: effettivo = potenziale *
+  /// fattore (1 = nessun taglio). Per OGGI usa la ruggine viva (coerente con
+  /// l'anello); per i giorni passati la ricostruisce da [environmentRustAsOf].
+  double rustFactorOn(DateTime d) {
+    final classic = _dayClassicPct(d);
+    if (classic == null || classic <= 0) return 1.0;
+    final r = Dates.key(d) == Dates.key(Dates.today())
+        ? environmentRust()
+        : environmentRustAsOf(d);
+    if (r <= 0) return 1.0;
+    final climb = (classic / 100).clamp(0.0, 1.0);
+    return 1 - rustCutK * r * climb;
+  }
+
   /// Completamenti costanti che restano per ripulire la ruggine di una task
   /// (riparazione lineare). 0 = sana.
   int rustRepairsLeft(Task t) {
     final r = derivedRust(t);
     if (r <= 0) return 0;
-    return (r / rustRepairK).ceil();
+    // La riparazione parte solo dopo [rustRepairRun] riuscite di fila: conta
+    // anche i completamenti di "innesco" che non riparano ancora.
+    return (rustRepairRun - 1) + (r / rustRepairK).ceil();
   }
 
   /// Task in scope arrugginite, dalla piu' marcia. [min] = soglia per comparire.

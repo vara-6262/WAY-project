@@ -301,6 +301,7 @@ class _TodayCard extends StatelessWidget {
     required this.place,
     required this.onOpenPlaces,
     required this.potential,
+    required this.reach,
   });
 
   final int score;
@@ -313,6 +314,10 @@ class _TodayCard extends StatelessWidget {
   /// arco fantasma oltre il punteggio reale. Niente numeri.
   final int potential;
 
+  /// Tetto = massimo raggiungibile = salute ambiente: tacca sull'anello e barra
+  /// in fondo alla card.
+  final int reach;
+
   @override
   Widget build(BuildContext context) {
     final c = context.c;
@@ -324,12 +329,17 @@ class _TodayCard extends StatelessWidget {
         border: Border.all(color: c.lineSoft),
         borderRadius: BorderRadius.circular(28),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
         children: [
           ProgressRing(
               key: ringKey,
               percent: score,
-              mark: potential > score ? potential : null),
+              ghost: potential > score ? potential : null,
+              mark: reach),
           const SizedBox(width: 18),
           Expanded(
             child: Column(
@@ -386,8 +396,48 @@ class _TodayCard extends StatelessWidget {
             ),
           ),
         ],
+          ),
+          const SizedBox(height: 14),
+          _HealthBar(reach: reach),
+        ],
       ),
     );
+  }
+}
+
+/// Barra della salute dell'ambiente sotto la card: = massimo raggiungibile.
+/// Verde (sano) -> ambra man mano che la ruggine abbassa il tetto.
+class _HealthBar extends StatelessWidget {
+  const _HealthBar({required this.reach});
+
+  final int reach;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final col = RustDot.colorFor(context, (1 - reach / 100).clamp(0.0, 1.0));
+    return Row(children: [
+      Icon(Icons.eco_outlined, size: 13, color: col),
+      const SizedBox(width: 6),
+      Text('AMBIENTE',
+          style: WayFonts.label(size: 9, color: c.inkFaint)),
+      const SizedBox(width: 10),
+      Expanded(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: LinearProgressIndicator(
+            value: (reach / 100).clamp(0.0, 1.0),
+            minHeight: 6,
+            backgroundColor: c.surface3,
+            valueColor: AlwaysStoppedAnimation(col),
+          ),
+        ),
+      ),
+      const SizedBox(width: 10),
+      Text('$reach%',
+          style:
+              WayFonts.mono(size: 11, weight: FontWeight.w700, color: col)),
+    ]);
   }
 }
 
@@ -412,71 +462,75 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
     final data = widget.data;
     final c = context.c;
     final today = Dates.today();
-    final values = <double?>[];
+    final values = <double?>[]; // EFFETTIVO: punti col taglio ruggine del giorno
+    final full = <double?>[]; //   POTENZIALE: punti pieni (senza ruggine)
     final labels = <String>[];
-    // Serie in PUNTI con bonus incluso (fatto + mantenimento + bonus). null =
-    // nessun dato quel giorno (gap nel grafico). NB: il punto di OGGI viene poi
-    // ridotto dal fattore di resistenza (ruggine) piu' sotto, quindi puo' stare
-    // sotto la barra di composizione: il fantasma segna il potenziale pieno.
+    // Punti del giorno in PUNTI con bonus incluso (fatto + mantenimento + bonus).
+    // null = nessun dato quel giorno (gap). dayEff applica il fattore di
+    // resistenza RICOSTRUITO per quel giorno: il solido mostra l'effettivo, il
+    // fantasma (full) il potenziale. La ricostruzione e' retroattiva su tutti i
+    // giorni (vedi rustFactorOn), scope approssimato all'attuale.
     double? dayVal(DateTime day) {
       if (data.dayScorePoints(day) == null) return null;
       final b = data.dayBreakdown(day);
       return b.active + b.maint + b.bonus;
     }
+    double? dayEff(DateTime day) {
+      final v = dayVal(day);
+      return v == null ? null : v * data.rustFactorOn(day);
+    }
     switch (data.range) {
       case TrendRange.week:
         for (var i = 6; i >= 0; i--) {
           final day = Dates.addDays(today, -i);
-          values.add(dayVal(day));
+          values.add(dayEff(day));
+          full.add(dayVal(day));
           labels.add(context.s.daysShort[Dates.weekdayIndex(day)]);
         }
       case TrendRange.month:
-        // Candele da 2 giorni: 30 giorni -> 15 punti. Meno rumore del
-        // giornaliero, piu' leggibile della media mensile.
+        // Candele da 2 giorni: 30 giorni -> 15 punti. Il taglio ruggine e'
+        // applicato per singolo giorno prima di mediare la candela.
         for (var b = 14; b >= 0; b--) {
           final d0 = Dates.addDays(today, -(b * 2));
           final d1 = Dates.addDays(today, -(b * 2 + 1));
-          // L'ultima candela (b==0) e' solo oggi: il bordo vivo coincide con
-          // la barra di composizione, non e' una media oggi+ieri.
           final days = b == 0 ? [d0] : [d0, d1];
-          var sum = 0.0;
+          var effSum = 0.0;
+          var fullSum = 0.0;
           var nn = 0;
           for (final d in days) {
             final pv = dayVal(d);
             if (pv != null) {
-              sum += pv;
+              fullSum += pv;
+              effSum += pv * data.rustFactorOn(d);
               nn++;
             }
           }
-          values.add(nn == 0 ? null : sum / nn);
+          values.add(nn == 0 ? null : effSum / nn);
+          full.add(nn == 0 ? null : fullSum / nn);
           labels.add(b % 3 == 0 ? '${(b == 0 ? d0 : d1).day}' : '');
         }
       case TrendRange.year:
-        // "Storico": da primo giorno con dati a oggi, aggregazione adattiva.
-        final hist = adaptiveHistory(
+        // "Storico": aggregazione adattiva, effettivo e potenziale in parallelo.
+        final histEff = adaptiveHistory(
+          firstDay: data.firstLoggedDay,
+          today: today,
+          value: dayEff,
+          months: context.s.months,
+        );
+        final histFull = adaptiveHistory(
           firstDay: data.firstLoggedDay,
           today: today,
           value: dayVal,
           months: context.s.months,
         );
-        values.addAll(hist.values);
-        labels.addAll(hist.labels);
-    }
-    // La ruggine (resistenza) riduce solo la % di OGGI: il punto di oggi
-    // (settimana/mese) viene mostrato al valore EFFETTIVO ridotto. La serie
-    // "piena" (potenziale, senza ruggine) resta in fullSeries per il fantasma.
-    final fullSeries = List<double?>.of(values);
-    if (data.range != TrendRange.year && values.isNotEmpty && values.last != null) {
-      final real = data.dayPercentSabus(today);
-      final classic = data.dayPercentClassic(today);
-      if (real != null && classic != null && classic > 0 && real < classic) {
-        values[values.length - 1] = values.last! * (real / classic);
-      }
+        values.addAll(histEff.values);
+        full.addAll(histFull.values);
+        labels.addAll(histEff.labels);
     }
     // Toggle "Potenziale": linea fantasma del "come sarebbe potuto essere" su
-    // tutti i giorni. Coincide col reale dove non c'e' ruggine, si stacca dove
-    // c'e'. Niente numeri.
-    final marks = _showPotential ? fullSeries : null;
+    // tutti i giorni (ricostruita). Coincide col solido dove non c'era ruggine,
+    // si stacca sopra dove c'era. Niente numeri.
+    final marks = _showPotential ? full : null;
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
       decoration: BoxDecoration(
@@ -623,6 +677,7 @@ class _FlipTopCardState extends State<_FlipTopCard>
                     potential:
                         widget.data.dayPercentClassic(Dates.today()) ??
                             widget.score,
+                    reach: widget.data.reachPct().round(),
                   );
             return Transform(
               alignment: Alignment.center,
