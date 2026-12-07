@@ -100,7 +100,6 @@ class AppData {
     required this.places,
     required this.activePlaceId,
     required this.log,
-    required this.dismissedLevelUps,
     required this.range,
     required this.onboarding,
     this.ledger = const {},
@@ -126,7 +125,6 @@ class AppData {
 
   /// dataKey -> (taskId -> quantita' registrata quel giorno).
   final Map<String, Map<String, double>> log;
-  final List<String> dismissedLevelUps;
   final TrendRange range;
   final OnboardingState onboarding;
 
@@ -173,7 +171,6 @@ class AppData {
     String? activePlaceId,
     bool clearActivePlace = false,
     Map<String, Map<String, double>>? log,
-    List<String>? dismissedLevelUps,
     TrendRange? range,
     OnboardingState? onboarding,
     Map<String, double>? ledger,
@@ -194,7 +191,6 @@ class AppData {
       activePlaceId:
           clearActivePlace ? null : (activePlaceId ?? this.activePlaceId),
       log: log ?? this.log,
-      dismissedLevelUps: dismissedLevelUps ?? this.dismissedLevelUps,
       range: range ?? this.range,
       onboarding: onboarding ?? this.onboarding,
       ledger: ledger ?? this.ledger,
@@ -218,7 +214,6 @@ class AppData {
         'log': log.map(
           (day, values) => MapEntry(day, values.map((k, v) => MapEntry(k, v))),
         ),
-        'dismissedLevelUps': dismissedLevelUps,
         'range': range.name,
         'onboarding': onboarding.toJson(),
         'ledger': ledger,
@@ -255,9 +250,6 @@ class AppData {
               .map((k, v) => MapEntry(k, (v as num).toDouble())),
         ),
       ),
-      dismissedLevelUps: (j['dismissedLevelUps'] as List<dynamic>? ?? const [])
-          .map((e) => e as String)
-          .toList(),
       range: TrendRange.values.firstWhere(
         (r) => r.name == j['range'],
         orElse: () => TrendRange.week,
@@ -440,46 +432,6 @@ extension AppStats on AppData {
     if (task.kind == TaskKind.complete) return v > 0 ? 100 : 0;
     if (task.target <= 0) return 0;
     return (v / task.target * 100).round();
-  }
-
-  /// Percentuale della giornata: media delle task attive quel giorno.
-  /// Null quando la giornata non prevede nessuna task: e' una giornata
-  /// libera, non una giornata a zero.
-  int? dayScore(DateTime day) {
-    final list = tasksFor(day);
-    if (list.isEmpty) return null;
-    var sum = 0;
-    for (final t in list) {
-      sum += percentOf(t, day);
-    }
-    return (sum / list.length).round();
-  }
-
-  /// Giorni consecutivi chiusi al 100%. I giorni senza task previste non
-  /// spezzano la serie: non erano giornate da vincere.
-  int dayStreak() {
-    final today = Dates.today();
-    var n = 0;
-    for (var i = 0; i < 400; i++) {
-      final s = dayScore(Dates.addDays(today, -i));
-      if (s == null) continue;
-      if (s >= 100) {
-        n++;
-      } else {
-        break;
-      }
-    }
-    return n;
-  }
-
-  /// Prima task costante abbastanza da meritare una proposta di livello.
-  Task? levelUpCandidate() {
-    for (final t in tasks) {
-      if (t.streak >= 20 && t.level < 5 && !dismissedLevelUps.contains(t.id)) {
-        return t;
-      }
-    }
-    return null;
   }
 
   List<Task> tasksOf(Place place) {

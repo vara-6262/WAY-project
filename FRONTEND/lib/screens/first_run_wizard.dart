@@ -87,7 +87,6 @@ class _FirstRunTaskWizardState extends ConsumerState<FirstRunTaskWizard> {
       reward: _reward,
       target: _target,
       level: 0,
-      streak: 0,
     );
     final ctrl = ref.read(appProvider.notifier);
     ctrl.addTask(task);

@@ -3,6 +3,7 @@ import 'package:way/data/dates.dart';
 import 'package:way/data/seed.dart';
 import 'package:way/models/app_data.dart';
 import 'package:way/models/models.dart';
+import 'package:way/models/sabus_scoring.dart';
 import 'package:way/screens/first_run_wizard.dart';
 
 void main() {
@@ -24,10 +25,10 @@ void main() {
     expect(back.onboarding.stage, OnboardingStage.done);
   });
 
-  test('l archivio vuoto parte con il tutorial alla prima tappa', () {
+  test('l archivio vuoto parte dall onboarding di benvenuto', () {
     final empty = buildEmptyData();
     expect(empty.tasks, isEmpty);
-    expect(empty.onboarding.stage, OnboardingStage.taskIntro);
+    expect(empty.onboarding.stage, OnboardingStage.welcome);
     expect(empty.onboarding.active, isTrue);
   });
 
@@ -49,14 +50,31 @@ void main() {
 
   test('i giorni senza task non spezzano la serie', () {
     final empty = buildEmptyData();
-    expect(empty.dayScore(Dates.today()), isNull);
-    expect(empty.dayStreak(), 0);
+    expect(empty.dayPercentSabus(Dates.today()), isNull);
+    expect(empty.dayWinStreak(), 0);
   });
 
   test('l icona viene indovinata dal nome', () {
-    expect(guessIcon('Allenamento'), 'dumbbell');
-    expect(guessIcon('Studio di storia'), 'book');
+    expect(guessIcon('Allenamento'), 'gym');
+    expect(guessIcon('Studio di storia'), 'study');
     expect(guessIcon('Sveglia 8:00'), 'alarm');
-    expect(guessIcon('qualcosa di strano'), 'target');
+    expect(guessIcon('qualcosa di strano'), 'check');
+  });
+
+  test('la barra verso l upgrade usa la stessa soglia della Home', () {
+    final seed = buildProxyData();
+    for (final t in seed.tasks) {
+      final p = seed.upgradeProgress(t);
+      expect(p, inInclusiveRange(0.0, 1.0));
+      if (seed.upgradeReady(t)) expect(p, 1.0);
+    }
+  });
+
+  test('una nuova task parte con la barra vuota', () {
+    final seed = buildProxyData();
+    final t = seed.tasks.first.copyWith(
+        createdOn: Dates.today(), streakSince: Dates.today());
+    final d = seed.copyWith(tasks: [t, ...seed.tasks.skip(1)]);
+    expect(d.upgradeProgress(t), lessThan(1.0));
   });
 }

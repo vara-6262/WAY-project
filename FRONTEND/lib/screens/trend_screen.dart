@@ -52,20 +52,18 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
     final maxStreak = streaks.isEmpty ? 1 : (streaks.first.streak == 0 ? 1 : streaks.first.streak);
 
     // ---- forti / da curare ----
-    final scored = [
-      for (final t in data.tasksInScope())
-        if (!t.archived) (task: t, s: data.taskStrength(t))
+    // Stessa regola della Home: "da curare" = ruggine (rustyInScope), cosi'
+    // Trend e Home non si contraddicono. Il numero mostrato e' la salute %.
+    int health(Task t) => (data.taskHealth(t) * 100).round();
+    final weak = [
+      for (final t in data.rustyInScope()) (task: t, s: health(t))
     ];
-    // Una task appena ripartita (upgrade/reconfig/mantieni recente) non e'
-    // "da curare": e' normale che lo streak sia basso. Periodo di grazia 5g.
-    bool justReset(Task t) {
-      final ss = t.streakSince;
-      if (ss == null) return false;
-      return Dates.today().difference(Dates.dayOf(ss)).inDays < 5;
-    }
-    final strong = [...scored]..sort((a, b) => b.s.compareTo(a.s));
-    final weak = [...scored.where((e) => !justReset(e.task))]
-      ..sort((a, b) => a.s.compareTo(b.s));
+    final weakIds = weak.map((e) => e.task.id).toSet();
+    final strong = [
+      for (final t in data.tasksInScope())
+        if (!t.archived && !weakIds.contains(t.id)) (task: t, s: health(t))
+    ]..sort((a, b) =>
+        data.derivedStreak(b.task).compareTo(data.derivedStreak(a.task)));
 
     // ---- analisi number ----
     final numberTasks = data.tasksInScope()

@@ -254,8 +254,8 @@ class AppController extends Notifier<AppData> {
           ? (b * (1 + d.dayBonusFraction(day)) / exp * 100).round()
           : 0;
     }
-    // Ciclo di vita: conta successi/fallimenti sui giorni chiusi (< ieri).
-    final succ = {for (final t in d.tasks) t.id: t.succ};
+    // Ciclo di vita: conta i fallimenti consecutivi sui giorni chiusi (< ieri).
+    // I successi non si salvano: l'upgrade usa derivedStreak (dal log).
     final fail = {for (final t in d.tasks) t.id: t.fail};
     final rust = {for (final t in d.tasks) t.id: t.rust};
     var last = d.lastLifecycleDay;
@@ -295,25 +295,13 @@ class AppController extends Notifier<AppData> {
             final monday = Dates.mondayOf(day);
             if (d.weekHasScheduled(t, monday)) {
               counted = d.weekCounted(t, monday);
-              if (counted) {
-                succ[t.id] = (succ[t.id] ?? 0) + 1;
-                fail[t.id] = 0;
-              } else {
-                fail[t.id] = (fail[t.id] ?? 0) + 1;
-                succ[t.id] = 0;
-              }
+              fail[t.id] = counted ? 0 : (fail[t.id] ?? 0) + 1;
             }
           }
         } else {
           if (d.appliesOn(t, day)) {
             counted = d.taskCounts(t, day);
-            if (counted) {
-              succ[t.id] = (succ[t.id] ?? 0) + 1;
-              fail[t.id] = 0;
-            } else {
-              fail[t.id] = (fail[t.id] ?? 0) + 1;
-              succ[t.id] = 0;
-            }
+            fail[t.id] = counted ? 0 : (fail[t.id] ?? 0) + 1;
           }
         }
       }
@@ -331,7 +319,7 @@ class AppController extends Notifier<AppData> {
       if (t.archived) return t;
       final nr = rust[t.id] ?? t.rust;
       if (t.kind == TaskKind.abstinence) return t.copyWith(rust: nr);
-      return t.copyWith(succ: succ[t.id], fail: fail[t.id], rust: nr);
+      return t.copyWith(fail: fail[t.id], rust: nr);
     }).toList();
     return d.copyWith(
         ledger: ledger,
@@ -376,7 +364,6 @@ class AppController extends Notifier<AppData> {
       iconKey: iconKey ?? t.iconKey,
       level: nextLevel,
       peakLevel: nextLevel > t.peakLevel ? nextLevel : t.peakLevel,
-      succ: 0,
       fail: 0,
       streakSince: Dates.today(),
       editableUntil: DateTime.now().add(const Duration(hours: 12)),
@@ -490,7 +477,6 @@ class AppController extends Notifier<AppData> {
     if (hist.isEmpty) {
       updateTask(t.copyWith(
         level: t.level - 1,
-        succ: 0,
         fail: 0,
         streakSince: Dates.today(),
         rust: 0,
@@ -501,7 +487,6 @@ class AppController extends Notifier<AppData> {
     final snap = hist.removeLast();
     final r = _restoreSnapshot(t, snap).copyWith(
       level: t.level - 1,
-      succ: 0,
       fail: 0,
       streakSince: Dates.today(),
       editableUntil: DateTime.now().add(const Duration(hours: 12)),
@@ -536,7 +521,6 @@ class AppController extends Notifier<AppData> {
     var r = t.copyWith(
       name: name ?? t.name,
       iconKey: iconKey ?? t.iconKey,
-      succ: 0,
       fail: 0,
       streakSince: Dates.today(),
       criteria: _mkCriteria(requirements),
@@ -575,7 +559,6 @@ class AppController extends Notifier<AppData> {
     if (t.kind != TaskKind.complete || t.criteria.isEmpty) return;
     updateTask(t.copyWith(
       kind: TaskKind.maintenance,
-      succ: 0,
       fail: 0,
       streakSince: Dates.today(),
     ));
@@ -587,7 +570,6 @@ class AppController extends Notifier<AppData> {
   /// pulito sulla ruggine: il fold riparte da oggi).
   void unarchiveTask(Task t) => updateTask(t.copyWith(
         archived: false,
-        succ: 0,
         fail: 0,
         streakSince: Dates.today(),
         rust: 0,
@@ -805,7 +787,6 @@ class AppController extends Notifier<AppData> {
         packId: pack.id,
         packSeedKey: s.localKey,
         level: 0,
-        streak: 0,
         createdOn: today,
         streakSince: today,
         editableUntil: editUntil,
@@ -859,7 +840,6 @@ class AppController extends Notifier<AppData> {
     var up = t.copyWith(
       level: nextLevel,
       peakLevel: nextLevel > t.peakLevel ? nextLevel : t.peakLevel,
-      succ: 0,
       fail: 0,
       streakSince: Dates.today(),
       editableUntil: DateTime.now().add(const Duration(hours: 12)),
@@ -948,19 +928,6 @@ class AppController extends Notifier<AppData> {
   }
 
   // --- Livelli e vista ------------------------------------------------------
-
-  void acceptLevelUp(Task task) {
-    final next = task.level + 1;
-    updateTask(task.copyWith(
-      level: next,
-      peakLevel: next > task.peakLevel ? next : task.peakLevel,
-      streak: 0,
-    ));
-  }
-
-  void dismissLevelUp(Task task) => _write(
-        state.copyWith(dismissedLevelUps: [...state.dismissedLevelUps, task.id]),
-      );
 
   /// Conferma la presenza di oggi senza spuntare task (per chi ha solo
   /// mantenimenti): segna il giorno come presente cosi' lo scoring lo valuta.

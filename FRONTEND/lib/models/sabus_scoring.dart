@@ -61,8 +61,6 @@ extension SabusScoring on AppData {
     return reviewed.contains(k);
   }
 
-  static const double numK = 0.5;
-
   // Soglie del ciclo di vita
   static const int weeksToUpgrade = 2; // ~2 settimane del ritmo della task
   static const int upgradeFloor = 3; // minimo occorrenze per un upgrade
@@ -228,6 +226,38 @@ extension SabusScoring on AppData {
     return r < 0 ? 0 : r;
   }
 
+  /// Avanzamento [0,1] verso il prossimo upgrade: stessa soglia della Home
+  /// ([upgradeThreshold]). Astinenza: verso la conclusione (absEndK * tau).
+  /// Consolidata o archiviata: piena.
+  double upgradeProgress(Task t) {
+    if (t.locked || t.archived) return 1.0;
+    final s = derivedStreak(t);
+    final goal = t.kind == TaskKind.abstinence
+        ? (absEndK * t.tau).round()
+        : upgradeThreshold(t);
+    if (goal <= 0) return 1.0;
+    return (s / goal).clamp(0.0, 1.0);
+  }
+
+  /// Giorni consecutivi chiusi al 100% (stessa % dell'anello: dayPercentSabus).
+  /// I giorni senza dati (liberi o assenti) non spezzano la serie. Oggi conta
+  /// solo se gia' vinto: un oggi in corso non spezza.
+  int dayWinStreak() {
+    final today = Dates.today();
+    var n = 0;
+    for (var i = 0; i < 400; i++) {
+      final d = Dates.addDays(today, -i);
+      final p = dayPercentSabus(d);
+      if (p == null) continue;
+      if (p >= 100) {
+        n++;
+      } else if (i != 0) {
+        break;
+      }
+    }
+    return n;
+  }
+
   /// Fallimenti che mancano alla riconfigurazione.
   int reconfigRemaining(Task t) {
     final r = failThreshold - t.fail;
@@ -325,23 +355,6 @@ extension SabusScoring on AppData {
         case HomeFilter.tutte:
           return true;
       }
-    }).toList(growable: false);
-  }
-
-  List<Task> visibleToday() {
-    final today = Dates.today();
-    final now = DateTime.now();
-    final nowM = now.hour * 60 + now.minute;
-    final hiddenSet =
-        hiddenDay == Dates.key(today) ? hidden.toSet() : const <String>{};
-    return tasksFor(today).where((t) {
-      if (hiddenSet.contains(t.id)) return false;
-      if (isWeekly(t) && weekCounted(t, Dates.mondayOf(today), upTo: today)) {
-        return false;
-      }
-      // Fascia oraria: mostra solo dentro [start, end).
-      if (nowM < t.start * 60 || nowM >= t.end * 60) return false;
-      return true;
     }).toList(growable: false);
   }
 
@@ -676,17 +689,6 @@ extension SabusScoring on AppData {
   List<double?> valueSeries(Task t, List<DateTime> days) => [
         for (final d in days) t.activeOn(d) ? valueOf(t, d) : null,
       ];
-
-  /// Forza 0–100 di una task (per "in salute / da curare").
-  int taskStrength(Task t) {
-    final streak = derivedStreak(t);
-    var s = 0.0;
-    s += (streak > 14 ? 14 : streak) / 14 * 45;
-    s += (t.level > 6 ? 6 : t.level) / 6 * 25;
-    s += streak > 0 ? 15 : 0;
-    s += (streak >= 20 ? 15 : 0);
-    return s.clamp(0, 100).round();
-  }
 
   // ---- Ruggine (trascuramento) --------------------------------------------
 

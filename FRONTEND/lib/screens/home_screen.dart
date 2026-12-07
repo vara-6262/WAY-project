@@ -83,27 +83,24 @@ class HomeScreen extends ConsumerWidget {
         percent: afterDay,
         done: list.where((t) => after.percentOf(t, today) >= 100).length,
         total: list.length,
-        streak: after.dayStreak(),
+        streak: after.dayWinStreak(),
         placeName: place?.name ?? 'Core Session',
       );
     }
   }
 
   /// Vista "tutte": invece di un flat mix di stati, raggruppa le task per
-  /// stato (disponibili / in attesa / mantenimento / completate / fallite / a
-  /// riposo) con la stessa card. Mostra solo i gruppi non vuoti.
+  /// stato (disponibili / in attesa / mantenimento / completate / fallite) con la stessa card. Mostra solo i gruppi non vuoti.
   List<Widget> _groupedAll(BuildContext context, WidgetRef ref, AppData data,
       List<Task> tasks, DateTime today) {
     final avail = <Task>[],
         waiting = <Task>[],
         maint = <Task>[],
         doneL = <Task>[],
-        failed = <Task>[],
-        rest = <Task>[];
+        failed = <Task>[];
     for (final t in tasks) {
-      if (!t.activeOn(today)) {
-        rest.add(t);
-      } else if (data.percentOf(t, today) >= 100) {
+      // tasksForFilter parte da tasksFor(today): sono tutte previste oggi.
+      if (data.percentOf(t, today) >= 100) {
         doneL.add(t);
       } else if (data.windowPassedToday(t)) {
         failed.add(t);
@@ -136,7 +133,6 @@ class HomeScreen extends ConsumerWidget {
     section(s.maintenance, maint);
     section(s.groupDone, doneL);
     section(s.groupFailed, failed);
-    section(s.groupRest, rest);
     return out;
   }
 

@@ -12,7 +12,6 @@ AppData buildEmptyData() => const AppData(
       places: [],
       activePlaceId: null,
       log: {},
-      dismissedLevelUps: [],
       range: TrendRange.week,
       onboarding: OnboardingState.start,
     );
@@ -42,7 +41,6 @@ AppData buildProxyData() {
     reward: RewardCurve.exponential,
     target: 5,
     level: 3,
-    streak: 11,
   );
 
   final allenamento = Task(
@@ -60,7 +58,6 @@ AppData buildProxyData() {
     reward: RewardCurve.linear,
     target: 2,
     level: 2,
-    streak: 21,
   );
 
   final svegliaTask = Task(
@@ -77,7 +74,6 @@ AppData buildProxyData() {
     reward: RewardCurve.linear,
     target: 1,
     level: 2,
-    streak: 6,
   );
 
   final lettura = Task(
@@ -91,7 +87,6 @@ AppData buildProxyData() {
     reward: RewardCurve.linear,
     target: 30,
     level: 1,
-    streak: 4,
   );
 
   final socialita = Task(
@@ -105,7 +100,6 @@ AppData buildProxyData() {
     reward: RewardCurve.linear,
     target: 3,
     level: 2,
-    streak: 8,
   );
 
   // --- Task dimostrative per collaudare il ciclo di vita e i nuovi tipi ---
@@ -120,7 +114,6 @@ AppData buildProxyData() {
     reward: RewardCurve.linear,
     target: 3,
     level: 0,
-    streak: 0,
   );
 
   final demoRivedi = Task(
@@ -134,7 +127,6 @@ AppData buildProxyData() {
     reward: RewardCurve.linear,
     target: 1,
     level: 2,
-    streak: 0,
   );
 
   final demoAstinenza = Task(
@@ -149,7 +141,6 @@ AppData buildProxyData() {
     target: 1,
     tau: 7,
     level: 0,
-    streak: 0,
   );
 
   final demoWeekly = Task(
@@ -164,7 +155,6 @@ AppData buildProxyData() {
     target: 1,
     period: DomainPeriod.weekly,
     level: 1,
-    streak: 0,
   );
 
   final demoMant = Task(
@@ -178,7 +168,6 @@ AppData buildProxyData() {
     reward: RewardCurve.linear,
     target: 1,
     level: 0,
-    streak: 0,
   );
 
   final tasks = [
@@ -288,7 +277,6 @@ AppData buildProxyData() {
     places: places,
     activePlaceId: places.first.id,
     log: log,
-    dismissedLevelUps: const [],
     range: TrendRange.week,
     onboarding: OnboardingState.finished,
   );
