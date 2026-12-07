@@ -1,4 +1,3 @@
-import 'dart:math' show pi;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -222,16 +221,18 @@ class HomeScreen extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 18),
-        _FlipTopCard(
+        _TodayCard(
           score: score,
           done: done,
           total: scheduled.length,
           place: place,
           onOpenPlaces: onOpenPlaces,
-          data: data,
         ),
         const SizedBox(height: 12),
-        const _ScoreBar(),
+        const _BonusBar(),
+        const SizedBox(height: 12),
+        // Il grafico e' il rinforzo principale: sempre visibile, niente flip.
+        _ChartGlance(data: data),
         const SizedBox(height: 22),
         if (data.reviewAvailable) ...[
           _ReviewBanner(
@@ -307,8 +308,6 @@ class _TodayCard extends StatelessWidget {
     required this.total,
     required this.place,
     required this.onOpenPlaces,
-    required this.potential,
-    required this.reach,
   });
 
   final int score;
@@ -316,14 +315,6 @@ class _TodayCard extends StatelessWidget {
   final int total;
   final Place? place;
   final VoidCallback onOpenPlaces;
-
-  /// Punteggio "classico" (potenziale senza ruggine): l'anello lo mostra come
-  /// arco fantasma oltre il punteggio reale. Niente numeri.
-  final int potential;
-
-  /// Tetto = massimo raggiungibile = salute ambiente: tacca sull'anello e barra
-  /// in fondo alla card.
-  final int reach;
 
   @override
   Widget build(BuildContext context) {
@@ -342,11 +333,7 @@ class _TodayCard extends StatelessWidget {
         children: [
           Row(
         children: [
-          ProgressRing(
-              key: ringKey,
-              percent: score,
-              ghost: potential > score ? potential : null,
-              mark: reach),
+          ProgressRing(key: ringKey, percent: score),
           const SizedBox(width: 18),
           Expanded(
             child: Column(
@@ -496,76 +483,61 @@ class _ChartGlance extends ConsumerStatefulWidget {
 }
 
 class _ChartGlanceState extends ConsumerState<_ChartGlance> {
-  /// Mostra la linea fantasma del "potenziale" (senza ruggine) su tutti i
-  /// giorni, cosi' vedi quale sarebbe potuto essere il trend.
-  bool _showPotential = false;
+  /// Mostra la linea di base (% senza bonus): la distanza dalla linea piena
+  /// e' la quota del bonus costanza.
+  bool _showBase = false;
 
   @override
   Widget build(BuildContext context) {
     final data = widget.data;
     final c = context.c;
     final today = Dates.today();
-    final values = <double?>[]; // EFFETTIVO: punti col taglio ruggine del giorno
-    final full = <double?>[]; //   POTENZIALE: punti pieni (senza ruggine)
+    final values = <double?>[]; // % del giorno (bonus effettivo incluso)
+    final base = <double?>[]; //   % senza bonus
     final labels = <String>[];
-    // POTENZIALE (ghost) = base SENZA bonus; EFFETTIVO (solido) = base tagliata
-    // dalla ruggine + bonus scalato dalla salute. A ruggine 0 il bonus fa
-    // SUPERARE al solido la linea di potenziale; con la ruggine il solido ci
-    // scende sotto. Tutto ricostruito per giorno (scope approssimato all'attuale).
-    double? dayVal(DateTime day) => data.dayPotentialPoints(day);
-    double? dayEff(DateTime day) => data.dayEffectivePoints(day);
+    double? dayVal(DateTime day) => data.dayPercentSabus(day)?.toDouble();
+    double? dayBase(DateTime day) => data.dayBasePct(day);
+    double? avg(Iterable<double?> xs) {
+      final v = xs.whereType<double>().toList();
+      return v.isEmpty ? null : v.reduce((a, b) => a + b) / v.length;
+    }
+
     switch (data.range) {
       case TrendRange.week:
         for (var i = 6; i >= 0; i--) {
           final day = Dates.addDays(today, -i);
-          values.add(dayEff(day));
-          full.add(dayVal(day));
+          values.add(dayVal(day));
+          base.add(dayBase(day));
           labels.add(context.s.daysShort[Dates.weekdayIndex(day)]);
         }
       case TrendRange.month:
-        // Candele da 2 giorni: 30 giorni -> 15 punti. Il taglio ruggine e'
-        // applicato per singolo giorno prima di mediare la candela.
+        // Candele da 2 giorni: 30 giorni -> 15 punti.
         for (var b = 14; b >= 0; b--) {
           final d0 = Dates.addDays(today, -(b * 2));
           final d1 = Dates.addDays(today, -(b * 2 + 1));
           final days = b == 0 ? [d0] : [d0, d1];
-          var effSum = 0.0;
-          var fullSum = 0.0;
-          var nn = 0;
-          for (final d in days) {
-            final pv = dayVal(d);
-            if (pv != null) {
-              fullSum += pv;
-              effSum += pv * data.rustFactorOn(d);
-              nn++;
-            }
-          }
-          values.add(nn == 0 ? null : effSum / nn);
-          full.add(nn == 0 ? null : fullSum / nn);
+          values.add(avg(days.map(dayVal)));
+          base.add(avg(days.map(dayBase)));
           labels.add(b % 3 == 0 ? '${(b == 0 ? d0 : d1).day}' : '');
         }
       case TrendRange.year:
-        // "Storico": aggregazione adattiva, effettivo e potenziale in parallelo.
-        final histEff = adaptiveHistory(
-          firstDay: data.firstLoggedDay,
-          today: today,
-          value: dayEff,
-          months: context.s.months,
-        );
-        final histFull = adaptiveHistory(
+        final hist = adaptiveHistory(
           firstDay: data.firstLoggedDay,
           today: today,
           value: dayVal,
           months: context.s.months,
         );
-        values.addAll(histEff.values);
-        full.addAll(histFull.values);
-        labels.addAll(histEff.labels);
+        final histBase = adaptiveHistory(
+          firstDay: data.firstLoggedDay,
+          today: today,
+          value: dayBase,
+          months: context.s.months,
+        );
+        values.addAll(hist.values);
+        base.addAll(histBase.values);
+        labels.addAll(hist.labels);
     }
-    // Toggle "Potenziale": linea fantasma del "come sarebbe potuto essere" su
-    // tutti i giorni (ricostruita). Coincide col solido dove non c'era ruggine,
-    // si stacca sopra dove c'era. Niente numeri.
-    final marks = _showPotential ? full : null;
+    final marks = _showBase ? base : null;
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
       decoration: BoxDecoration(
@@ -574,11 +546,8 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
         borderRadius: BorderRadius.circular(28),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Padding(
-          padding: const EdgeInsets.only(right: 30), // spazio per l'icona flip
-          child: Text(context.s.trend,
-              style: WayFonts.label(color: c.inkFaint, size: 9.5)),
-        ),
+        Text(context.s.trend,
+            style: WayFonts.label(color: c.inkFaint, size: 9.5)),
         const SizedBox(height: 10),
         Segmented<TrendRange>(
           values: TrendRange.values,
@@ -597,20 +566,18 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
           alignment: Alignment.centerRight,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _showPotential = !_showPotential),
+            onTap: () => setState(() => _showBase = !_showBase),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(
-                  _showPotential
-                      ? Icons.visibility
-                      : Icons.visibility_outlined,
+                  _showBase ? Icons.visibility : Icons.visibility_outlined,
                   size: 13,
-                  color: _showPotential ? c.accent : c.inkFaint),
+                  color: _showBase ? c.accent : c.inkFaint),
               const SizedBox(width: 5),
-              Text('Potenziale',
+              Text(context.s.chartWithoutBonus,
                   style: WayFonts.mono(
                       size: 9.5,
                       weight: FontWeight.w700,
-                      color: _showPotential ? c.accent : c.inkFaint)),
+                      color: _showBase ? c.accent : c.inkFaint)),
             ]),
           ),
         ),
@@ -624,122 +591,11 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
             values: values,
             marks: marks,
             labels: labels,
-            // Guida = punti attesi di oggi (denominatore della %): la serie,
-            // bonus incluso, la tocca quando l'anello segna 100%.
-            guide: data.expectedPointsFor(today),
+            // Stessa unita' dell'anello: la % del giorno, guida a 100%.
+            guide: 100,
             guideLabel: '100%',
             height: 140,
-            format: (v) => v.round().toString(),
-          ),
-        ),
-      ]),
-    );
-  }
-}
-/// Card in alto che alterna "oggi" (anello + ambiente) e "andamento" (grafico)
-/// al tap. Mostra una sola info alla volta, elimina la duplicazione col Trend.
-class _FlipTopCard extends StatefulWidget {
-  const _FlipTopCard({
-    required this.score,
-    required this.done,
-    required this.total,
-    required this.place,
-    required this.onOpenPlaces,
-    required this.data,
-  });
-
-  final int score;
-  final int done;
-  final int total;
-  final Place? place;
-  final VoidCallback onOpenPlaces;
-  final AppData data;
-
-  @override
-  State<_FlipTopCard> createState() => _FlipTopCardState();
-}
-
-class _FlipTopCardState extends State<_FlipTopCard>
-    with SingleTickerProviderStateMixin {
-  bool _chart = false;
-  late final AnimationController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 460));
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  void _flip() {
-    setState(() => _chart = !_chart);
-    if (MediaQuery.of(context).disableAnimations) {
-      _ctrl.value = _chart ? 1 : 0;
-      return;
-    }
-    _chart ? _ctrl.forward() : _ctrl.reverse();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    return GestureDetector(
-      onTap: _flip,
-      child: Stack(children: [
-        AnimatedBuilder(
-          animation: _ctrl,
-          builder: (ctx, _) {
-            final t = _ctrl.value; // 0 = oggi, 1 = grafico
-            final showBack = t > 0.5;
-            final Widget face = showBack
-                ? Transform(
-                    alignment: Alignment.center,
-                    transform: Matrix4.rotationY(pi),
-                    child: _ChartGlance(data: widget.data),
-                  )
-                : _TodayCard(
-                    score: widget.score,
-                    done: widget.done,
-                    total: widget.total,
-                    place: widget.place,
-                    onOpenPlaces: widget.onOpenPlaces,
-                    potential:
-                        widget.data.dayPercentClassic(Dates.today()) ??
-                            widget.score,
-                    reach: widget.data.reachPct().round(),
-                  );
-            return Transform(
-              alignment: Alignment.center,
-              transform: Matrix4.identity()
-                ..setEntry(3, 2, 0.0012)
-                ..rotateY(t * pi),
-              child: face,
-            );
-          },
-        ),
-        Positioned(
-          top: 14,
-          right: 16,
-          child: IgnorePointer(
-            child: Container(
-              padding: const EdgeInsets.all(5),
-              decoration: BoxDecoration(
-                color: c.surface3,
-                border: Border.all(color: c.line),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                _chart ? Icons.today_outlined : Icons.insights_outlined,
-                size: 14,
-                color: c.accent,
-              ),
-            ),
+            format: (v) => '${v.round()}%',
           ),
         ),
       ]),
@@ -1211,170 +1067,92 @@ Widget _lockedWrap(bool locked, Widget child) => locked
     : child;
 
 
-/// Barra di composizione del punteggio di oggi: fatto / mantenimento / bonus.
-/// Tap per espandere le tre liste dettagliate.
-class _ScoreBar extends ConsumerWidget {
-  const _ScoreBar();
+/// Bonus costanza di oggi, ben visibile: e' il rinforzo della costanza.
+/// Mostra il bonus attivo e, se la ruggine ne mette in pausa una parte,
+/// quanto e quale task curare per sbloccarlo.
+class _BonusBar extends ConsumerWidget {
+  const _BonusBar();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
     final data = ref.watch(appProvider);
     final today = Dates.today();
-    final b = data.dayBreakdown(today);
-    final barTotal = b.active + b.maint; // cio' che va nella barra (da task)
-    final total = barTotal + b.bonus;
-    if (total <= 0) return const SizedBox.shrink();
-
-    final segs = <(String, double, Color)>[
-      (context.s.scoreDone, b.active, c.accent),
-      (context.s.maintenance, b.maint, c.media),
-    ].where((s) => s.$2 > 0).toList();
-    final hasBonus = b.bonus > 0.001;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: c.surface2,
-        border: Border.all(color: c.lineSoft),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Text(context.s.scoreComposition,
-              style: WayFonts.label(color: c.inkFaint, size: 9)),
-          const Spacer(),
-          if (hasBonus) ...[
-            _FlashPill(
-              color: c.easy,
-              tint: c.easyTint,
-              onTap: () => _showFlashInfo(
-                context,
-                color: c.easy,
-                value: b.bonus,
-                title: context.s.bonusConstancyTitle,
-                body: context.s.bonusConstancyBody,
+    final full = data.dayBonusFraction(today);
+    final active = (data.dayBonusEffective(today) * 100).round();
+    final paused = (data.dayBonusPaused(today) * 100).round();
+    final rusty = data.rustyInScope();
+    final String note;
+    final Color noteColor;
+    if (full <= 0.001) {
+      note = context.s.bonusNone;
+      noteColor = c.inkFaint;
+    } else if (paused >= 1 && rusty.isNotEmpty) {
+      note = context.s.bonusPausedFor(paused, rusty.first.name);
+      noteColor = c.hard;
+    } else {
+      note = context.s.bonusFull;
+      noteColor = c.easy;
+    }
+    return Semantics(
+      container: true,
+      label: '${context.s.bonusLabel} +$active%. $note',
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: paused >= 1 && rusty.isNotEmpty
+            ? () => showTaskDetailSheet(context, ref, rusty.first)
+            : null,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          decoration: BoxDecoration(
+            color: c.surface2,
+            border: Border.all(
+                color: paused >= 1 ? c.hard.withValues(alpha: 0.5) : c.lineSoft),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(children: [
+            Container(
+              width: 38,
+              height: 38,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  color: active > 0 ? c.easyTint : c.surface3,
+                  shape: BoxShape.circle),
+              child: Icon(Icons.bolt,
+                  size: 20, color: active > 0 ? c.easy : c.inkFaint),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(context.s.bonusLabel,
+                      style: WayFonts.label(color: c.inkFaint, size: 9)),
+                  const SizedBox(height: 4),
+                  Text(note,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: WayFonts.ui(size: 12, color: noteColor)),
+                ],
               ),
             ),
-            const SizedBox(width: 8),
-          ],
-          Text('${total.toStringAsFixed(1)} ${context.s.pts}',
-              style: WayFonts.mono(size: 11, color: c.inkSoft)),
-        ]),
-        if (segs.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 8,
-            child: LayoutBuilder(builder: (ctx, cons) {
-              final w = cons.maxWidth;
-              final aW = barTotal > 0 ? w * (b.active / barTotal) : 0.0;
-              final mW = barTotal > 0 ? w * (b.maint / barTotal) : 0.0;
-              return ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: Stack(children: [
-                  Positioned.fill(child: ColoredBox(color: c.surface3)),
-                  if (aW > 0)
-                    Positioned(
-                      left: 0, top: 0, bottom: 0,
-                      width: aW,
-                      child: ColoredBox(color: c.accent),
-                    ),
-                  if (mW > 0)
-                    Positioned(
-                      left: aW, top: 0, bottom: 0,
-                      width: mW,
-                      child: ColoredBox(color: c.media),
-                    ),
-                ]),
-              );
-            }),
-          ),
-          const SizedBox(height: 8),
-          Wrap(spacing: 12, runSpacing: 4, children: [
-            for (final s in segs)
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                Container(
-                    width: 8,
-                    height: 8,
-                    decoration:
-                        BoxDecoration(color: s.$3, shape: BoxShape.circle)),
-                const SizedBox(width: 4),
-                Text('${s.$1} ${s.$2.toStringAsFixed(1)}',
-                    style: WayFonts.mono(size: 9.5, color: c.inkFaint)),
-              ]),
+            const SizedBox(width: 10),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text('+$active%',
+                  style: WayFonts.display(
+                      size: 22, color: active > 0 ? c.easy : c.inkFaint)),
+              if (paused >= 1)
+                Text('+$paused%',
+                    style: WayFonts.mono(size: 11, color: c.hard).copyWith(
+                        decoration: TextDecoration.lineThrough)),
+            ]),
           ]),
-        ],
-      ]),
-    );
-  }
-}
-
-/// Fulmine cliccabile usato per segnalare il bonus del giorno.
-class _FlashPill extends StatelessWidget {
-  const _FlashPill(
-      {required this.color, required this.tint, required this.onTap});
-  final Color color;
-  final Color tint;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final pill = GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
-        child: Icon(Icons.bolt, size: 13, color: color),
-      ),
-    );
-    if (MediaQuery.of(context).disableAnimations) return pill;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.6, end: 1),
-      duration: const Duration(milliseconds: 320),
-      curve: Curves.easeOutBack,
-      builder: (ctx, t, child) => Transform.scale(scale: t, child: child),
-      child: pill,
-    );
-  }
-}
-
-void _showFlashInfo(BuildContext context,
-    {required String title,
-    required String body,
-    required Color color,
-    required double value}) {
-  final c = context.c;
-  showDialog<void>(
-    context: context,
-    builder: (dctx) => AlertDialog(
-      backgroundColor: c.surface2,
-      title: Row(children: [
-        Icon(Icons.bolt, size: 18, color: color),
-        const SizedBox(width: 8),
-        Text(title, style: WayFonts.display(size: 16, color: c.ink)),
-      ]),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(body, style: WayFonts.ui(size: 13, color: c.inkSoft)),
-          const SizedBox(height: 12),
-          Text(context.s.pointsToday(value.toStringAsFixed(1)),
-              style: WayFonts.mono(
-                  size: 13, weight: FontWeight.w700, color: color)),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dctx).pop(),
-          child: Text(context.s.ok, style: WayFonts.ui(size: 13, color: c.accent)),
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
-
-
 
 /// Icona quadrata arrotondata, stile unico per tutte le card.
 Widget _cardIcon(BuildContext context, Task task, {Color? fg}) {
@@ -1491,16 +1269,17 @@ Widget? _upgradeLine(BuildContext context, AppData data, Task task) {
   final upgradeable =
       task.kind != TaskKind.abstinence && !task.archived && !task.locked;
   if (!upgradeable || data.upgradeReady(task)) return null;
-  final base = data.upgradeBase(task);
-  final eff = data.upgradeThreshold(task);
+  final base = data.upgradeThreshold(task);
   final rem = data.upgradeRemaining(task);
-  final gift = base - eff;
   final streak = data.derivedStreak(task);
-  return Row(children: [
+  final early = data.earlyUpgradeAvailable(task);
+  final hint = data.upgradeHint(task);
+  final suggested = early && hint != null;
+  final bar = Row(children: [
     Expanded(
       child: _GiftBar(
           succ: streak,
-          effective: eff,
+          effective: base,
           base: base,
           color: c.accent,
           gift: c.easy),
@@ -1509,20 +1288,70 @@ Widget? _upgradeLine(BuildContext context, AppData data, Task task) {
     Text('↑$rem',
         style:
             WayFonts.mono(size: 10, weight: FontWeight.w700, color: c.accent)),
-    if (gift > 0) ...[
-      const SizedBox(width: 5),
-      Text('+$gift', style: WayFonts.mono(size: 10, color: c.easy)),
-      // Saetta: parte dello sconto arriva dalla tempestività (reattività al trigger).
-      if (data.recentPromptness(task) > 0.02) ...[
-        const SizedBox(width: 3),
-        Icon(Icons.bolt, size: 11, color: c.easy),
-      ],
+    if (early) ...[
+      const SizedBox(width: 8),
+      _EarlyUpgradeChip(task: task, highlighted: suggested),
     ],
+  ]);
+  if (!suggested) return bar;
+  final reason = switch (hint) {
+    UpgradeHint.raiseTarget => context.s.hintRaiseTarget,
+    UpgradeHint.narrowWindow => context.s.hintNarrowWindow,
+    UpgradeHint.harderCriteria => context.s.hintHarderCriteria,
+  };
+  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    bar,
+    const SizedBox(height: 5),
+    Text(reason, style: WayFonts.mono(size: 10, color: c.easy)),
   ]);
 }
 
-/// Barra a lunghezza fissa (0 -> soglia base): track sempre visibile,
-/// progresso reale da sinistra, giorni regalati da destra.
+/// "Sali ora" anticipato: evidenziato quando i segnali dicono che la task e'
+/// gia' facile, discreto altrimenti. Apre l'editor di upgrade precompilato.
+class _EarlyUpgradeChip extends StatelessWidget {
+  const _EarlyUpgradeChip({required this.task, required this.highlighted});
+  final Task task;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Semantics(
+      button: true,
+      label: context.s.levelUpNow,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => task.isPackTask
+                ? PackUpgradeScreen(taskId: task.id)
+                : TaskEditorScreen(
+                    taskId: task.id, mode: TaskEditMode.upgrade))),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(9, 5, 10, 5),
+          decoration: BoxDecoration(
+            color: highlighted ? c.easy : Colors.transparent,
+            border: Border.all(color: highlighted ? c.easy : c.line),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.trending_up,
+                size: 12, color: highlighted ? c.surface : c.inkSoft),
+            const SizedBox(width: 4),
+            Text(context.s.levelUpNow,
+                style: WayFonts.mono(
+                    size: 10,
+                    weight: FontWeight.w700,
+                    color: highlighted ? c.surface : c.inkSoft)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Barra a lunghezza fissa (0 -> soglia): track sempre visibile, progresso
+/// reale da sinistra.
 class _GiftBar extends StatelessWidget {
   const _GiftBar({
     required this.succ,

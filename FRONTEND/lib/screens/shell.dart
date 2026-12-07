@@ -71,14 +71,12 @@ FxNotification? _detectHiddenEvent(AppData prev, AppData next, S s) {
   }
   if (unlocked > 0) return FxNotification(title: s.flashUnlocked(unlocked));
 
-  // 4) Soglia scontata da costanza/overshoot (il "necessario" crolla di >=2).
+  // 4) "Sali ora" appena messo in evidenza dai segnali (task gia' facile).
   for (final t in changed) {
     final o = oldTask(t.id);
     if (o == null) continue;
-    final d = prev.upgradeRemaining(o) - next.upgradeRemaining(t);
-    if (d >= 2) {
-      return FxNotification(
-          title: s.flashThresholdCut(d - 1), iconKey: t.iconKey);
+    if (!prev.upgradeSuggested(o) && next.upgradeSuggested(t)) {
+      return FxNotification(title: s.flashEarlyUpgrade, iconKey: t.iconKey);
     }
   }
   return null;

@@ -30,20 +30,31 @@ class RustDot extends ConsumerWidget {
     final data = ref.watch(appProvider);
     final rust = data.derivedRust(task).clamp(0.0, 1.0);
     final col = colorFor(context, rust);
+    final dot = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: col,
+        boxShadow: rust > 0.4
+            ? [BoxShadow(color: col.withValues(alpha: 0.55), blurRadius: 5)]
+            : null,
+      ),
+    );
+    // Peso della ruggine: una task trascurata oggi vale di piu' (fino a 2x).
+    final weight = 1 + SabusScoring.rustWeightK * rust;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => _showDetails(context, data, rust),
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: col,
-          boxShadow: rust > 0.4
-              ? [BoxShadow(color: col.withValues(alpha: 0.55), blurRadius: 5)]
-              : null,
-        ),
-      ),
+      child: rust > 0.05
+          ? Row(mainAxisSize: MainAxisSize.min, children: [
+              dot,
+              const SizedBox(width: 4),
+              Text('×${weight.toStringAsFixed(1)}',
+                  style: WayFonts.mono(
+                      size: 10, weight: FontWeight.w700, color: col)),
+            ])
+          : dot,
     );
   }
 
@@ -87,9 +98,10 @@ class RustDot extends ConsumerWidget {
               const SizedBox(height: 10),
               Text(
                 rust <= 0.05
-                    ? 'In forma. Continua così: niente ruggine che frena il punteggio.'
-                    : 'Trascurarla la fa arrugginire e frena il punteggio di oggi. '
-                        'Serve costanza per lubrificarla: ~$left ${left == 1 ? "completamento" : "completamenti"} di fila per ripulirla.',
+                    ? 'In forma. Continua così: il bonus costanza resta pieno.'
+                    : 'Trascurata: oggi vale ×${(1 + SabusScoring.rustWeightK * rust).toStringAsFixed(1)} '
+                        '(saltarla costa di più, farla rende di più) e mette in pausa parte del bonus costanza. '
+                        'Serve costanza per ripulirla: ~$left ${left == 1 ? "completamento" : "completamenti"} di fila.',
                 style: WayFonts.mono(size: 11, color: c.inkSoft, height: 1.5),
               ),
               const SizedBox(height: 14),

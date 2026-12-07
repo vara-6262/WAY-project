@@ -163,6 +163,43 @@ class S {
   String doneOfTotal(int done, int total) => _p('$done su $total completate',
       '$done of $total done', '$done de $total hechas', '$done sur $total faites');
   String get trend => _p('ANDAMENTO', 'TREND', 'TENDENCIA', 'TENDANCE');
+  String get chartWithoutBonus =>
+      _p('Senza bonus', 'Without bonus', 'Sin bonus', 'Sans bonus');
+  String get bonusLabel => _p('BONUS COSTANZA', 'CONSISTENCY BONUS',
+      'BONUS DE CONSTANCIA', 'BONUS DE RÉGULARITÉ');
+  String get bonusNone => _p(
+      'Il bonus parte da 3 giorni di fila su una task.',
+      'The bonus starts after 3 days in a row on a task.',
+      'El bonus empieza tras 3 días seguidos en una tarea.',
+      'Le bonus démarre après 3 jours d\'affilée sur une tâche.');
+  String bonusPausedFor(int pct, String task) => _p(
+      '+$pct% in pausa: cura $task',
+      '+$pct% paused: take care of $task',
+      '+$pct% en pausa: cuida $task',
+      '+$pct% en pause : prends soin de $task');
+  String get bonusFull => _p('Tutte le task in salute: bonus pieno.',
+      'All tasks healthy: full bonus.', 'Todas las tareas sanas: bonus completo.',
+      'Toutes les tâches en forme : bonus complet.');
+  String rustWeight(String w) => _p('vale ×$w', 'worth ×$w', 'vale ×$w', 'vaut ×$w');
+  String get levelUpNow => _p('Sali ora', 'Level up now', 'Sube ya', 'Monte maintenant');
+  String get hintRaiseTarget => _p(
+      'Superi spesso il target: alzalo.',
+      'You often beat the target: raise it.',
+      'Superas a menudo el objetivo: súbelo.',
+      'Tu dépasses souvent la cible : augmente-la.');
+  String get hintNarrowWindow => _p(
+      'Sei tempestivo: restringi la finestra.',
+      "You're quick: narrow the window.",
+      'Eres puntual: reduce la ventana.',
+      'Tu es rapide : resserre la fenêtre.');
+  String get hintHarderCriteria => _p(
+      'Sei regolare: aggiungi o irrigidisci un requisito.',
+      "You're consistent: add or tighten a requirement.",
+      'Eres constante: añade o endurece un requisito.',
+      'Tu es régulier : ajoute ou durcis un critère.');
+  String get flashEarlyUpgrade => _p('Sembra facile: puoi salire di livello',
+      'Looks easy: you can level up', 'Parece fácil: puedes subir de nivel',
+      'Ça a l\'air facile : tu peux monter de niveau');
   String get yesterdayReview => _p('Ieri — rivedi', 'Yesterday — review',
       'Ayer — revisar', 'Hier — revoir');
   String get reviewSubtitle => _p(
@@ -274,10 +311,10 @@ class S {
       'Puntos de campana: suben al pico (τ=${tau}d) y luego bajan.',
       'Points en cloche : montent vers le pic (τ=${tau}j) puis descendent.');
   String get bonusTimeNote => _p(
-      'Punti dal bonus ogni giorno (cala dopo upgrade e fallimenti).',
-      'Bonus points each day (drops after upgrades and failures).',
-      'Puntos del bonus cada día (bajan tras subidas y fallos).',
-      'Points de bonus chaque jour (baissent après montées et échecs).');
+      'Bonus costanza effettivo ogni giorno, in % (si mette in pausa con la ruggine).',
+      'Effective consistency bonus each day, in % (paused by rust).',
+      'Bonus de constancia efectivo cada día, en % (se pausa con el óxido).',
+      'Bonus de régularité effectif chaque jour, en % (mis en pause par la rouille).');
 
   // --- wizard creazione (condiviso task_wizard / first_run) ---
   String taskCreated(String name) => _p('Task creata: $name',
@@ -717,15 +754,14 @@ class S {
   String get reviewTitle => _p('Review a mente fredda', 'Cold-headed review',
       'Revisión en frío', 'Revue à tête reposée');
   String get reviewExplain => _p(
-      'Le correzioni valgono metà: recuperi metà dei punti che aggiungi, '
-          'restituisci metà di quelli che togli. La costanza (streak) non si '
-          'spezza.',
-      'Corrections are worth half: you recover half the points you add, give '
-          "back half of those you remove. Consistency (streak) doesn't break.",
-      'Las correcciones valen la mitad: recuperas la mitad de los puntos que '
-          'añades y devuelves la mitad de los que quitas. La racha no se rompe.',
-      'Les corrections valent moitié : tu récupères la moitié des points '
-          'ajoutés, rends la moitié de ceux retirés. La série ne se brise pas.');
+      'Le correzioni valgono come se le avessi fatte ieri, a valore pieno. '
+          'Possono salvare la costanza (streak) e anche spezzarla.',
+      'Corrections count as if you made them yesterday, at full value. They '
+          'can save your streak and can also break it.',
+      'Las correcciones cuentan como si las hubieras hecho ayer, a valor '
+          'completo. Pueden salvar la racha y también romperla.',
+      'Les corrections comptent comme si tu les avais faites hier, à pleine '
+          'valeur. Elles peuvent sauver ta série et aussi la briser.');
   String reviewYesterday(String original) => _p(
       'Ieri $original → dopo review',
       'Yesterday $original → after review',
@@ -871,9 +907,6 @@ class S {
       k == 1 ? '1 linked task unlocked' : '$k linked tasks unlocked',
       k == 1 ? '1 tarea vinculada desbloqueada' : '$k tareas vinculadas desbloqueadas',
       k == 1 ? '1 tâche liée débloquée' : '$k tâches liées débloquées');
-  String flashThresholdCut(int k) => _p('La costanza sconta la soglia: -$k',
-      'Consistency cut the threshold: -$k', 'La constancia baja el umbral: -$k',
-      'La régularité réduit le seuil : -$k');
   String get addTaskToEnv => _p('Aggiungi task', 'Add task', 'Añadir tarea',
       'Ajouter une tâche');
   String get noAddableTasks => _p('Nessuna task da aggiungere.',

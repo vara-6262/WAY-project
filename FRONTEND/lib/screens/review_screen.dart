@@ -11,8 +11,8 @@ import '../state/providers.dart';
 import '../theme/way_theme.dart';
 import '../widgets/common.dart';
 
-/// Review di ieri: rivaluti a mente fredda. Il delta dei punti è dimezzato
-/// (in positivo e in negativo); lo streak si può salvare ma non si spezza.
+/// Review di ieri: rivaluti a mente fredda. Le correzioni valgono come se
+/// fossero state fatte ieri, a valore pieno: lo streak si salva o si spezza.
 class ReviewScreen extends ConsumerStatefulWidget {
   const ReviewScreen({super.key});
 
@@ -47,12 +47,9 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     propLog[key] = propDay;
     final proposedData = data.copyWith(log: propLog);
 
-    var original = 0.0, proposed = 0.0;
-    for (final t in tasks) {
-      original += data.taskPoints(t, y);
-      proposed += proposedData.taskPoints(t, y);
-    }
-    final sealed = original + (proposed - original) * 0.5;
+    // Valore pieno: le correzioni contano come se fatte ieri.
+    final original = data.dayPoints(y);
+    final sealed = proposedData.dayPoints(y);
 
     return Scaffold(
       backgroundColor: c.surface,

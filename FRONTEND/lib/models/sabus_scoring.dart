@@ -11,7 +11,7 @@ import 'models.dart';
 /// e streak DERIVATO dal log. Non tocca percentOf/dayScore esistenti.
 // ---- Costanti number (tarabili) ----
 const double _numBase = 2.0;       // un number a target vale 2x una checklist
-const double _expPolar = 1.2;      // polarizzazione (3x): k = 1 + 1.2*livello
+const double _expK = 2.0;          // esponente FISSO della curva esponenziale (non cresce col livello)
 const double _levelK = 0.7;        // pendenza del moltiplicatore di livello (m = 1 + _levelK*livello)
 // ---- Costanti astinenza ----
 const double _absFloor = 0.3;   // reward minimo di mantenimento
@@ -27,20 +27,20 @@ const double _absPeak = 3.0;    // reward massimo al picco della campana
 /// disegnare la curva di crescita nel dettaglio (si ferma a target, p<=1).
 double numberCurvePoint(Task t, double p, int level) {
   final mult = 1 + _levelK * level;
-  final k = t.reward == RewardCurve.exponential ? 1 + _expPolar * level : 1.0;
+  final k = t.reward == RewardCurve.exponential ? _expK : 1.0;
   final pc = p < 0 ? 0.0 : (p > 1 ? 1.0 : p);
   return _numBase * mult * math.pow(pc, k).toDouble();
 }
 
-double _numberPoints(
-    double v, double target, double mult, int level, RewardCurve curve) {
+double _numberPoints(double v, double target, double mult, RewardCurve curve) {
   if (target <= 0) return 0.0;
   final p = v / target;
-  // L'esponenziale resta esponenziale anche oltre il target (p^k per ogni p);
-  // il lineare resta lineare. Nessun raccordo/linearizzazione a target.
-  final factor = curve == RewardCurve.exponential
-      ? math.pow(p, 1 + _expPolar * level).toDouble()
-      : p;
+  // L'esponenziale (p^2) premia le ultime unita': per le task che pesano di
+  // piu' a ogni ripetizione (la settima sessione di studio costa piu' della
+  // prima). L'esponente e' fisso: salire di livello alza il moltiplicatore,
+  // non rende piu' punitiva la parte sotto target.
+  final factor =
+      curve == RewardCurve.exponential ? math.pow(p, _expK).toDouble() : p;
   return _numBase * mult * factor;
 }
 
@@ -48,6 +48,18 @@ double _numberPoints(
 double _bell(int n, int tau, double mult) {
   final x = tau <= 0 ? 0.0 : n / tau;
   return mult * (_absFloor + _absPeak * x * math.exp(1 - x));
+}
+
+/// Cosa suggeriscono i segnali recenti per il prossimo upgrade.
+enum UpgradeHint {
+  /// Superi spesso il target: alzalo.
+  raiseTarget,
+
+  /// Sei tempestivo rispetto al trigger: restringi la finestra.
+  narrowWindow,
+
+  /// Sei regolare: aggiungi o irrigidisci un requisito.
+  harderCriteria,
 }
 
 extension SabusScoring on AppData {
@@ -65,16 +77,18 @@ extension SabusScoring on AppData {
   static const int weeksToUpgrade = 2; // ~2 settimane del ritmo della task
   static const int upgradeFloor = 3; // minimo occorrenze per un upgrade
   static const int failThreshold = 3; // fallimenti per la riconfigurazione
-  static const double overshootCapK = 0.3; // sconto max soglia da overshoot
-  static const double consistencyCapK = 0.3; // sconto max soglia da consistenza
-  static const double promptCapK = 0.2; // sconto max soglia da tempestività (nudge)
+  static const double overshootCapK = 0.3; // tetto dell'overshoot medio misurato
+  // Soglie dei segnali che mettono in evidenza "Sali ora" (tarabili).
+  static const double hintOvershoot = 0.15; // superamento medio del target >= 15%
+  static const double hintPromptness = 0.7; // completata presto dopo il trigger
+  static const double hintConsistency = 0.9; // regolarita' >= 90%
   static const double absEndK = 3.0; // fine astinenza a ~absEndK * tau
   // Ruggine (trascuramento): tarabili.
   static const double rustGrowK = 0.3; // crescita asintotica per occorrenza mancata
   static const double rustRepairK = 0.3; // riparazione lineare per occorrenza riuscita
   static const int rustRepairRun = 2; // completamenti CONSECUTIVI prima che la riparazione parta
   static const int rustWindowDays = 60; // finestra di fold dello storico
-  static const double rustCutK = 0.5; // taglio massimo della % giorno dalla ruggine
+  static const double rustWeightK = 1.0; // peso extra max di una task arrugginita (1 + K)
 
   // Settimanale + mantenimento
 
@@ -109,7 +123,7 @@ extension SabusScoring on AppData {
   double taskDayEarned(Task t, DateTime day) {
     if (!appliesOn(t, day)) return 0;
     if (isWeekly(t) && !taskCounts(t, day)) return 0;
-    return taskPoints(t, day);
+    return taskPoints(t, day) * rustWeightOn(t, day);
   }
 
   /// Punti attesi di una task in un giorno (denominatore della percentuale).
@@ -118,13 +132,25 @@ extension SabusScoring on AppData {
   double taskDayExpected(Task t, DateTime day) {
     if (!scheduledOn(t, day)) return 0;
     if (isWeekly(t) && !taskCounts(t, day)) return 0;
-    return expectedAtTarget(t);
+    return expectedAtTarget(t) * rustWeightOn(t, day);
+  }
+
+  /// Peso della ruggine sulla task: 1 = sana, fino a 1 + [rustWeightK] (2x)
+  /// quando e' al massimo. Vale sia nei punti attesi sia in quelli fatti:
+  /// saltarla costa di piu', farla rende di piu' (prende priorita' da sola).
+  /// Oggi usa la ruggine viva; i giorni passati quella salvata (fino a ieri).
+  double rustWeightOn(Task t, DateTime day) {
+    final r = Dates.key(day) == Dates.key(Dates.today())
+        ? derivedRust(t)
+        : t.rust;
+    return 1 + rustWeightK * r.clamp(0.0, 1.0);
   }
 
   /// Statistiche recenti (finestra) per modulare la soglia:
   /// - successRate: regolarita' (occorrenze riuscite / previste), in [0,1]
   /// - overshoot: superamento medio del target per i number, gia' cappato [0, overshootCapK]
-  ({double successRate, double overshoot}) recentStats(Task t, {int window = 14}) {
+  ({double successRate, double overshoot, int scheduled}) recentStats(Task t,
+      {int window = 14}) {
     final ref = Dates.dayOf(DateTime.now());
     // La consistenza conta solo DALL'ultimo reset (upgrade/reconfig/Mantieni):
     // dopo un upgrade la task ha nuovi requisiti, la storia vecchia non vale.
@@ -151,6 +177,7 @@ extension SabusScoring on AppData {
     return (
       successRate: scheduled == 0 ? 0.0 : counted / scheduled,
       overshoot: overN == 0 ? 0.0 : overSum / overN,
+      scheduled: scheduled,
     );
   }
 
@@ -195,30 +222,52 @@ extension SabusScoring on AppData {
     return b < upgradeFloor ? upgradeFloor : b;
   }
 
-  /// Soglia di successi per l'upgrade. Per le giornaliere complete/misura e'
-  /// scontata da consistenza (regolarita' recente) e overshoot (cappato).
-  /// I due sconti hanno un tetto naturale: niente pavimento esplicito.
+  /// Soglia di successi per l'upgrade: la base, mostrata cosi' com'e'.
+  /// Recovery post-downgrade: sotto il picco bastano [upgradeFloor] (stai
+  /// riconquistando terreno gia' provato). I segnali (regolarita', overshoot,
+  /// tempestivita') non abbassano piu' la soglia in silenzio: alimentano
+  /// [upgradeHint] e il "Sali ora" anticipato.
   int upgradeThreshold(Task t) {
-    // Recovery post-downgrade: sotto il picco la soglia e' fissa (impalcatura).
-    // Simmetria col downgrade (3 mancanze giu' / 3 successi su). Niente sconti
-    // consistenza/overshoot qui: stai riconquistando terreno gia' provato.
     if (t.level < t.peakLevel) return upgradeFloor;
-    final base = upgradeBase(t);
-    if (t.kind == TaskKind.abstinence || t.period == DomainPeriod.weekly) {
-      return base; // astinenza non usa succ; settimanale ha gia' soglia bassa
-    }
-    // Mantenimento: riceve lo sconto consistenza (overshoot = 0 per sua natura).
-    final st = recentStats(t);
-    final consDiscount = consistencyCapK * st.successRate; // [0, 0.3]
-    final overDiscount = st.overshoot; // gia' [0, 0.3]
-    // Terzo sconto: tempestività (solo codipendenti con finestra). Nudge, mai
-    // penalità: accorcia la soglia quando si reagisce in fretta al trigger.
-    final promptDiscount = promptCapK * recentPromptness(t); // [0, 0.2]
-    final eff =
-        base * (1 - consDiscount) * (1 - overDiscount) * (1 - promptDiscount);
-    final r = eff.round();
-    return r < 1 ? 1 : r;
+    return upgradeBase(t);
   }
+
+  /// La task puo' salire di livello (tipo, stato, passo di pack disponibile)?
+  bool _upgradeEligible(Task t) {
+    if (t.kind == TaskKind.abstinence || t.archived || t.locked) return false;
+    if (t.isPackTask) {
+      final seed = packSeed(t.packId!, t.packSeedKey);
+      if (seed == null || t.level >= seed.upgrades.length) return false;
+    }
+    return true;
+  }
+
+  /// "Sali ora" anticipato: dopo [upgradeFloor] riuscite l'utente puo' salire
+  /// quando la task gli sembra gia' facile, senza aspettare la soglia piena.
+  bool earlyUpgradeAvailable(Task t) =>
+      _upgradeEligible(t) &&
+      !upgradeReady(t) &&
+      derivedStreak(t) >= upgradeFloor;
+
+  /// Cosa suggeriscono i segnali recenti per il prossimo upgrade (null =
+  /// nessun segnale forte). Priorita': target, poi finestra, poi requisiti.
+  UpgradeHint? upgradeHint(Task t) {
+    if (!_upgradeEligible(t)) return null;
+    final st = recentStats(t);
+    if (t.kind == TaskKind.measure && st.overshoot >= hintOvershoot) {
+      return UpgradeHint.raiseTarget;
+    }
+    if (recentPromptness(t) >= hintPromptness) return UpgradeHint.narrowWindow;
+    final minRun = math.max(upgradeFloor + 2, (upgradeBase(t) / 2).ceil());
+    if (st.successRate >= hintConsistency && st.scheduled >= minRun) {
+      return UpgradeHint.harderCriteria;
+    }
+    return null;
+  }
+
+  /// Il "Sali ora" va messo in evidenza (segnale forte) o resta discreto?
+  bool upgradeSuggested(Task t) =>
+      earlyUpgradeAvailable(t) && upgradeHint(t) != null;
 
   /// Successi che mancano all'upgrade (0 se gia' pronta).
   int upgradeRemaining(Task t) {
@@ -264,15 +313,8 @@ extension SabusScoring on AppData {
     return r < 0 ? 0 : r;
   }
 
-  bool upgradeReady(Task t) {
-    if (t.kind == TaskKind.abstinence || t.archived || t.locked) return false;
-    // Task di pack: upgrade solo se c'e' un passo pre-scriptato per il livello.
-    if (t.isPackTask) {
-      final seed = packSeed(t.packId!, t.packSeedKey);
-      if (seed == null || t.level >= seed.upgrades.length) return false;
-    }
-    return derivedStreak(t) >= upgradeThreshold(t);
-  }
+  bool upgradeReady(Task t) =>
+      _upgradeEligible(t) && derivedStreak(t) >= upgradeThreshold(t);
 
   /// Il prossimo passo di upgrade pre-scriptato (null se non e' un pack o e'
   /// a fine progressione).
@@ -447,7 +489,7 @@ extension SabusScoring on AppData {
       return v == 0 ? _bell(derivedStreak(t, asOf: day), t.tau, m) : 0.0;
     }
     if (t.target <= 0) return 0.0;
-    return _numberPoints(v, t.target, m, t.level, t.reward);
+    return _numberPoints(v, t.target, m, t.reward);
   }
 
   /// Streak reale: occorrenze consecutive "contate" dal log, da ieri all'indietro.
@@ -526,8 +568,8 @@ extension SabusScoring on AppData {
 
   /// Bonus del giorno (frazione): somma di min(streak,30)*(level+1)*0.02 per streak>=3.
   /// Costante e tetto del bonus giornaliero (evita che superi il piatto).
-  static const double bonusK = 0.0025; // era 0.01; ridotto a 1/4
-  static const double bonusCap = 0.35; // tetto ASINTOTICO (saturazione dolce)
+  static const double bonusK = 0.005; // raddoppiato: il bonus e' il rinforzo della costanza
+  static const double bonusCap = 0.6; // tetto ASINTOTICO (saturazione dolce)
   static const double bonusHalf = 0.4; // grezzo a cui si raggiunge meta' del tetto
 
   /// Report testuale (debug) di come nasce il bonus del giorno:
@@ -555,6 +597,7 @@ extension SabusScoring on AppData {
       ..writeln('Tetto (asintoto):  ${(bonusCap * 100).toStringAsFixed(0)}%')
       ..writeln('Mezza-saturazione: a grezzo ${(bonusHalf * 100).toStringAsFixed(0)}%')
       ..writeln('Applicato:         ${(applied * 100).toStringAsFixed(0)}%  (saturazione dolce)')
+      ..writeln('Salute ambiente:   ${(bonusHealthOn(day) * 100).toStringAsFixed(0)}%  -> effettivo ${(dayBonusEffective(day) * 100).toStringAsFixed(0)}%')
       ..writeln('Task con bonus (streak>=3): ${rows.length}')
       ..writeln('');
     for (final r in rows) {
@@ -582,100 +625,57 @@ extension SabusScoring on AppData {
     return bonusCap * raw / (raw + bonusHalf);
   }
 
-  /// Scomposizione del punteggio del giorno: occorrenze, mantenimento (eco), bonus.
-  ({double active, double maint, double bonus}) dayBreakdown(DateTime day) {
-    var active = 0.0, maint = 0.0;
-    for (final t in tasksInScope()) {
-      final e = taskDayEarned(t, day);
-      if (e <= 0) continue;
-      if (t.kind == TaskKind.maintenance || t.kind == TaskKind.abstinence) {
-        maint += e; // passivi da task
-      } else {
-        active += e; // fatto oggi
-      }
-    }
-    final bonus = (active + maint) * dayBonusFraction(day);
-    return (active: active, maint: maint, bonus: bonus);
+  /// Bonus costanza EFFETTIVO del giorno (frazione): il bonus pieno
+  /// moltiplicato per la salute dell'ambiente. La ruggine lo mette in pausa:
+  /// si ottiene solo tenendo in salute tutte le task, quindi nessuna altra
+  /// task lo compensa.
+  double dayBonusEffective(DateTime day) =>
+      dayBonusFraction(day) * bonusHealthOn(day);
+
+  /// Parte del bonus in pausa per la ruggine (frazione, 0 = nessuna).
+  double dayBonusPaused(DateTime day) =>
+      dayBonusFraction(day) * (1 - bonusHealthOn(day));
+
+  /// % del giorno da sigillare dati i punti base: base * (1 + bonus effettivo)
+  /// / attesi. Unica formula, usata da anello, grafico, review e chiusura.
+  int sealPct(DateTime day, double base) {
+    final exp = expectedPointsFor(day);
+    if (exp <= 0) return 0;
+    return (base * (1 + dayBonusEffective(day)) / exp * 100).round();
   }
 
-  /// Punti POTENZIALE del giorno = base (fatto + mantenimento), SENZA bonus.
-  /// E' la linea di riferimento del grafico: la ruggine la abbassa, il bonus la
-  /// supera. null = nessun dato quel giorno.
-  double? dayPotentialPoints(DateTime day) {
-    if (dayScorePoints(day) == null) return null;
-    final b = dayBreakdown(day);
-    return b.active + b.maint;
-  }
-
-  /// Punti EFFETTIVI del giorno: base tagliata dalla ruggine PIU' il bonus
-  /// trattato come la ruggine (scalato dalla salute). A ruggine 0 il bonus e'
-  /// pieno e l'effettivo SUPERA il potenziale; con la ruggine il bonus svanisce
-  /// e la base viene tagliata. null = nessun dato.
-  double? dayEffectivePoints(DateTime day) {
-    if (dayScorePoints(day) == null) return null;
-    final b = dayBreakdown(day);
-    final base = b.active + b.maint;
-    final r = Dates.key(day) == Dates.key(Dates.today())
-        ? environmentRust()
-        : environmentRustAsOf(day);
-    final health = (1 - r).clamp(0.0, 1.0);
-    return base * rustFactorOn(day) + b.bonus * health;
-  }
-
-  /// Percentuale Sabus del giorno = punti*(1+bonus)/attesi*100 (può superare 100).
-  /// Punti grezzi (base sigillata) del giorno, per il grafico in modalita'
-  /// "punti": congelati nei giorni passati, live oggi. Crescono con gli upgrade
-  /// (m = 1 + 0.5*livello), a differenza della percentuale normalizzata.
-  double? dayScorePoints(DateTime day) {
-    if (expectedPointsFor(day) <= 0) return null;
+  double? _dayBase(DateTime day) {
     final key = Dates.key(day);
     if (key != Dates.key(Dates.today()) && !wasPresent(day)) return null;
+    if (expectedPointsFor(day) <= 0) return null;
     return ledger[key] ?? dayPoints(day);
   }
 
-  /// % "classica" del giorno (bonus inclusi, SENZA ruggine): il potenziale.
-  int? dayPercentClassic(DateTime day) => _dayClassicPct(day)?.round();
-
-  double? _dayClassicPct(DateTime day) {
-    // Giorno sigillato: percentuale congelata, niente ricalcolo retroattivo.
-    final key = Dates.key(day);
-    final sealed = ledgerPct[key];
-    if (sealed != null) return sealed.toDouble();
-    // Giorno passato senza presenza: nessun dato (buco nel grafico), non 0%.
-    if (key != Dates.key(Dates.today()) && !wasPresent(day)) return null;
-    final exp = expectedPointsFor(day);
-    if (exp <= 0) return null;
-    final base = ledger[key] ?? dayPoints(day);
-    final total = base * (1 + dayBonusFraction(day));
-    return total / exp * 100;
-  }
-
-  /// % REALE del giorno: come la classica, ma nel giorno vivo la ruggine fa
-  /// RESISTENZA (non un tetto netto): piu' ti avvicini al tetto, meno valgono i
-  /// punti. Ogni progresso conta ancora, solo meno; ci si avvicina al tetto in
-  /// modo asintotico.
+  /// % del giorno (puo' superare 100 con misure oltre target e bonus):
+  /// punti fatti (pesati da livello e ruggine) / punti previsti, piu' il bonus
+  /// costanza effettivo. I giorni passati sono sigillati (niente ricalcolo).
+  /// null = nessun dato (giorno libero o assente).
   int? dayPercentSabus(DateTime day) {
-    final c = _dayClassicPct(day);
-    if (c == null) return null;
-    if (Dates.key(day) == Dates.key(Dates.today())) return rustReal(c).round();
-    return c.round();
+    final sealed = ledgerPct[Dates.key(day)];
+    if (sealed != null) return sealed;
+    final base = _dayBase(day);
+    if (base == null) return null;
+    return sealPct(day, base);
   }
 
-  /// Resistenza della ruggine applicata alla % classica. R=0 -> nessun effetto
-  /// (reale = classico). La perdita cresce con quanto sali (min(1, classic/100))
-  /// e con la ruggine: a 100 il punto vale (1 - rustCutK*R).
-  double rustReal(double classic) {
-    final r = environmentRust();
-    if (r <= 0 || classic <= 0) return classic;
-    final climb = (classic / 100).clamp(0.0, 1.0);
-    return classic * (1 - rustCutK * r * climb);
+  /// % del giorno SENZA bonus (solo punti fatti / previsti): la linea di base
+  /// del grafico, cosi' la quota del bonus costanza si vede sopra.
+  double? dayBasePct(DateTime day) {
+    final base = _dayBase(day);
+    if (base == null) return null;
+    return base / expectedPointsFor(day) * 100;
   }
 
   /// Punti che varrebbe una task measure a un dato valore (anteprima guadagno).
   double pointsAtValue(Task t, double v) {
     if (t.kind != TaskKind.measure || t.target <= 0 || v < 0) return 0;
     final m = sabusMult(t);
-    return _numberPoints(v, t.target, m, t.level, t.reward);
+    return _numberPoints(v, t.target, m, t.reward);
   }
 
   /// Valore della campana dell'astinenza in un dato giorno (quanto paga stare puliti).
@@ -801,31 +801,13 @@ extension SabusScoring on AppData {
     return (1 - healthProd).clamp(0.0, 1.0);
   }
 
-  /// Salute dell'ambiente = massimo % raggiungibile oggi con la ruggine
-  /// attuale. A completamento pieno (classic 100) il punteggio effettivo arriva
-  /// esattamente qui, quindi la tacca sull'anello e la barra salute mostrano
-  /// questo stesso numero. 100 = ambiente sano; scende con la ruggine.
-  double reachPct() => reachPctOn(Dates.today());
-
-  double reachPctOn(DateTime d) {
+  /// Salute dell'ambiente [0,1] = quota del bonus costanza attiva in [d].
+  /// 1 = nessuna ruggine (bonus pieno); scende con la ruggine (bonus in pausa).
+  double bonusHealthOn(DateTime d) {
     final r = Dates.key(d) == Dates.key(Dates.today())
         ? environmentRust()
         : environmentRustAsOf(d);
-    return ((1 - rustCutK * r) * 100).clamp(0.0, 100.0);
-  }
-
-  /// Fattore di resistenza dei punti di un giorno: effettivo = potenziale *
-  /// fattore (1 = nessun taglio). Per OGGI usa la ruggine viva (coerente con
-  /// l'anello); per i giorni passati la ricostruisce da [environmentRustAsOf].
-  double rustFactorOn(DateTime d) {
-    final classic = _dayClassicPct(d);
-    if (classic == null || classic <= 0) return 1.0;
-    final r = Dates.key(d) == Dates.key(Dates.today())
-        ? environmentRust()
-        : environmentRustAsOf(d);
-    if (r <= 0) return 1.0;
-    final climb = (classic / 100).clamp(0.0, 1.0);
-    return 1 - rustCutK * r * climb;
+    return (1 - r).clamp(0.0, 1.0);
   }
 
   /// Completamenti costanti che restano per ripulire la ruggine di una task
