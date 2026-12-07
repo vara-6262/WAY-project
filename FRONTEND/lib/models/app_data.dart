@@ -18,76 +18,32 @@ enum PrototypeMode { proxy, zero }
 /// Tappe del primo utilizzo. Sono uno stato salvato, non un contatore in
 /// memoria: se l'utente chiude l'app a meta' tutorial, riprende da li'.
 enum OnboardingStage {
-  welcome, // nuovo onboarding a schermo intero (promessa -> pack -> promemoria)
-  taskIntro,
-  taskWizard,
-  coreIntro,
-  placesInvite,
-  placeIntro,
-  placeWizard,
+  welcome, // onboarding a schermo intero (promessa -> pack -> promemoria)
   done,
 }
 
 class OnboardingState {
-  const OnboardingState({
-    required this.stage,
-    required this.criteriaSeen,
-    required this.completeSeen,
-    required this.measureSeen,
-  });
+  const OnboardingState({required this.stage});
 
   final OnboardingStage stage;
 
-  /// Concetti gia' spiegati: non si ripetono alla seconda task.
-  final bool criteriaSeen;
-  final bool completeSeen;
-  final bool measureSeen;
-
-  static const start = OnboardingState(
-    stage: OnboardingStage.welcome,
-    criteriaSeen: false,
-    completeSeen: false,
-    measureSeen: false,
-  );
-
-  static const finished = OnboardingState(
-    stage: OnboardingStage.done,
-    criteriaSeen: true,
-    completeSeen: true,
-    measureSeen: true,
-  );
+  static const start = OnboardingState(stage: OnboardingStage.welcome);
+  static const finished = OnboardingState(stage: OnboardingStage.done);
 
   bool get active => stage != OnboardingStage.done;
 
-  OnboardingState copyWith({
-    OnboardingStage? stage,
-    bool? criteriaSeen,
-    bool? completeSeen,
-    bool? measureSeen,
-  }) {
-    return OnboardingState(
-      stage: stage ?? this.stage,
-      criteriaSeen: criteriaSeen ?? this.criteriaSeen,
-      completeSeen: completeSeen ?? this.completeSeen,
-      measureSeen: measureSeen ?? this.measureSeen,
-    );
-  }
+  OnboardingState copyWith({OnboardingStage? stage}) =>
+      OnboardingState(stage: stage ?? this.stage);
 
-  Map<String, dynamic> toJson() => {
-        'stage': stage.name,
-        'criteriaSeen': criteriaSeen,
-        'completeSeen': completeSeen,
-        'measureSeen': measureSeen,
-      };
+  Map<String, dynamic> toJson() => {'stage': stage.name};
 
+  /// Le tappe del vecchio tour guidato (taskIntro, placeWizard, ...) non
+  /// esistono piu': chi le aveva salvate risulta onboarding concluso.
   factory OnboardingState.fromJson(Map<String, dynamic> j) => OnboardingState(
         stage: OnboardingStage.values.firstWhere(
           (s) => s.name == j['stage'],
           orElse: () => OnboardingStage.done,
         ),
-        criteriaSeen: j['criteriaSeen'] as bool? ?? false,
-        completeSeen: j['completeSeen'] as bool? ?? false,
-        measureSeen: j['measureSeen'] as bool? ?? false,
       );
 }
 

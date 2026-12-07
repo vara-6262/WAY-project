@@ -64,13 +64,6 @@ class S {
   String get yourName => _p('Il tuo nome', 'Your name', 'Tu nombre', 'Ton nom');
   String get whatsYourName => _p(
       'Come ti chiami', "What's your name", '¿Cómo te llamas?', 'Comment t’appelles-tu');
-  String get signInUp => _p('Accedi / Registrati', 'Sign in / Sign up',
-      'Entrar / Registrarse', 'Se connecter / S’inscrire');
-  String get syncSoon => _p(
-      'Sincronizzazione account presto disponibile.',
-      'Account sync coming soon.',
-      'Sincronización de cuenta próximamente.',
-      'Synchronisation du compte bientôt disponible.');
   String get soon => _p('presto', 'soon', 'pronto', 'bientôt');
 
   // --- sezioni ---
@@ -180,7 +173,6 @@ class S {
   String get bonusFull => _p('Tutte le task in salute: bonus pieno.',
       'All tasks healthy: full bonus.', 'Todas las tareas sanas: bonus completo.',
       'Toutes les tâches en forme : bonus complet.');
-  String rustWeight(String w) => _p('vale ×$w', 'worth ×$w', 'vale ×$w', 'vaut ×$w');
   String get levelUpNow => _p('Sali ora', 'Level up now', 'Sube ya', 'Monte maintenant');
   String get hintRaiseTarget => _p(
       'Superi spesso il target: alzalo.',
@@ -219,23 +211,9 @@ class S {
   String get reconfigure => _p('Rivedi', 'Review', 'Revisar', 'Revoir');
   String get levelUp => 'Level up';
   String get hide => _p('Nascondi', 'Hide', 'Ocultar', 'Masquer');
-  String get scoreDone => _p('Fatto', 'Done', 'Hecho', 'Fait');
   String get maintenance =>
       _p('Mantenimento', 'Maintenance', 'Mantenimiento', 'Maintien');
-  String get scoreComposition => _p('COMPOSIZIONE PUNTEGGIO', 'SCORE BREAKDOWN',
-      'DESGLOSE DE PUNTOS', 'DÉTAIL DU SCORE');
-  String get bonusConstancyTitle => _p('Bonus costanza', 'Consistency bonus',
-      'Bonus de constancia', 'Bonus de régularité');
-  String get bonusConstancyBody => _p(
-      'Stai ricevendo un extra per la costanza delle tue abitudini '
-          '(streak attive).',
-      "You're getting an extra for the consistency of your habits "
-          '(active streaks).',
-      'Recibes un extra por la constancia de tus hábitos (rachas activas).',
-      'Tu reçois un extra pour la régularité de tes habitudes (séries actives).');
   String get pts => _p('pt', 'pts', 'pt', 'pt');
-  String pointsToday(String value) => _p('+$value punti oggi',
-      '+$value points today', '+$value puntos hoy', '+$value points aujourd’hui');
   String greeting(int hour) => hour < 12
       ? _p('Buongiorno', 'Good morning', 'Buenos días', 'Bonjour')
       : (hour < 18
@@ -574,107 +552,6 @@ class S {
   String _n(double v) => v % 1 == 0 ? v.toStringAsFixed(0) : '$v';
 
   // --- first run (onboarding guidato) ---
-  String get frTitleName => _p('Come si chiama?', "What's it called?",
-      '¿Cómo se llama?', 'Comment ça s’appelle ?');
-  String frTitleDays(String name) => _p('Quando vale $name?',
-      'When does $name count?', '¿Cuándo cuenta $name?', 'Quand $name compte-t-elle ?');
-  String get frTitleTrack => _p('Come la segni?', 'How do you log it?',
-      '¿Cómo la registras?', 'Comment la consignes-tu ?');
-  String get frTitleCurve => _p('Ogni unità in più vale uguale?',
-      'Does each extra unit count the same?',
-      '¿Cada unidad extra vale igual?',
-      'Chaque unité en plus compte-t-elle pareil ?');
-  String get frTitleAmount => _p('Quanto ne vuoi fare?',
-      'How much do you want to do?', '¿Cuánto quieres hacer?', 'Combien veux-tu en faire ?');
-  String get frTitleCriteria => _p('Cosa vuol dire farla bene?',
-      'What does doing it well mean?', '¿Qué significa hacerla bien?',
-      'Qu’est-ce que bien la faire ?');
-  String get frSubName => _p(
-      'Il nome che te la fa riconoscere in un secondo.',
-      'The name that lets you recognize it in a second.',
-      'El nombre que la hace reconocible en un segundo.',
-      'Le nom qui te la fait reconnaître en une seconde.');
-  String get frSubDays => _p(
-      "Nei giorni che scegli WAY se l'aspetta. Negli altri no, e la tua "
-          'percentuale non ne risente.',
-      "On the days you choose, WAY expects it. Not on the others, and your "
-          "percentage isn't affected.",
-      'En los días que elijas, WAY la espera. En los demás no, y tu porcentaje '
-          'no se ve afectado.',
-      'Les jours que tu choisis, WAY l’attend. Pas les autres, et ton '
-          'pourcentage n’en pâtit pas.');
-  String get frSubTrack => _p(
-      'Decide cosa WAY ti chiede ogni giorno. Puoi cambiarlo quando vuoi.',
-      'Decides what WAY asks of you each day. You can change it anytime.',
-      'Decide qué te pide WAY cada día. Puedes cambiarlo cuando quieras.',
-      'Décide ce que WAY te demande chaque jour. Modifiable à tout moment.');
-  String get frSubCurve => _p(
-      'Serve a WAY per capire quanto premiare quello che fai oltre la soglia.',
-      'Helps WAY understand how much to reward what you do beyond the '
-          'threshold.',
-      'Ayuda a WAY a saber cuánto premiar lo que haces por encima del umbral.',
-      'Aide WAY à savoir combien récompenser ce que tu fais au-delà du seuil.');
-  String get frSubAmount => _p(
-      'La soglia è il minimo che conta come giornata valida. Il target è la '
-          'giornata piena, il 100%.',
-      'The threshold is the minimum that counts as a valid day. The target is '
-          'a full day, 100%.',
-      'El umbral es el mínimo que cuenta como día válido. El objetivo es el '
-          'día completo, el 100%.',
-      'Le seuil est le minimum qui compte comme journée valide. L’objectif est '
-          'une journée pleine, 100%.');
-  String get frSubCriteria => _p(
-      'Facoltativo. Ogni condizione che aggiungi rende la task più '
-          'impegnativa, e WAY lo tiene in conto.',
-      'Optional. Each condition you add makes the task more demanding, and WAY '
-          'accounts for it.',
-      'Opcional. Cada condición que añades hace la tarea más exigente, y WAY '
-          'lo tiene en cuenta.',
-      'Facultatif. Chaque condition ajoutée rend la tâche plus exigeante, et '
-          'WAY en tient compte.');
-  String get createWithoutCriteria => _p('Crea senza criteri',
-      'Create without criteria', 'Crear sin criterios', 'Créer sans critères');
-  String get frNameHint => _p('Studio, Allenamento, Lettura…',
-      'Study, Workout, Reading…', 'Estudio, Entreno, Lectura…',
-      'Étude, Entraînement, Lecture…');
-  String get allDays =>
-      _p('Tutti i giorni', 'Every day', 'Todos los días', 'Tous les jours');
-  String get weekdaysOnly => _p('Solo feriali', 'Weekdays only',
-      'Solo laborables', 'En semaine seulement');
-  String get frKindCompleteTitle => _p('Fatta o non fatta', 'Done or not done',
-      'Hecha o no hecha', 'Faite ou non faite');
-  String get frKindCompleteBody => _p('Ti basta una spunta a fine giornata.',
-      'Just a check at the end of the day.',
-      'Basta una marca al final del día.', 'Juste une coche en fin de journée.');
-  String get frKindMeasureTitle => _p('Conta quanto', 'Count how much',
-      'Cuenta cuánto', 'Compte combien');
-  String get frKindMeasureBody => _p(
-      'Registri una quantità: ore, pagine, chilometri.',
-      'You log an amount: hours, pages, kilometers.',
-      'Registras una cantidad: horas, páginas, kilómetros.',
-      'Tu consignes une quantité : heures, pages, kilomètres.');
-  String get frCurveLinearTitle => _p('Sì, vale sempre uguale',
-      'Yes, always the same', 'Sí, vale siempre igual', 'Oui, toujours pareil');
-  String get frCurveLinearBody => _p(
-      'La decima uscita con gli amici costa quanto la prima.',
-      'The tenth outing with friends costs as much as the first.',
-      'La décima salida con amigos cuesta como la primera.',
-      'La dixième sortie entre amis coûte autant que la première.');
-  String get frCurveExpTitle => _p('No, costa sempre di più',
-      'No, it costs more each time', 'No, cuesta cada vez más',
-      'Non, ça coûte plus à chaque fois');
-  String get frCurveExpBody => _p(
-      'La quinta ora di studio pesa più della prima.',
-      'The fifth study hour weighs more than the first.',
-      'La quinta hora de estudio pesa más que la primera.',
-      'La cinquième heure d’étude pèse plus que la première.');
-  String get dailyTargetCaps => _p('TARGET GIORNALIERO', 'DAILY TARGET',
-      'OBJETIVO DIARIO', 'OBJECTIF QUOTIDIEN');
-  String get frAmountNote => _p(
-      'La quantità che vale il 100% della giornata.',
-      'The amount that counts as 100% of the day.',
-      'La cantidad que vale el 100% del día.',
-      'La quantité qui vaut 100% de la journée.');
   List<String> get frTagsComplete => _p3(
       ['Sveglia', 'Medicina', 'Stretching'],
       ['Alarm', 'Medicine', 'Stretching'],
@@ -704,31 +581,6 @@ class S {
   String get close => _p('Chiudi', 'Close', 'Cerrar', 'Fermer');
   String get confirm => _p('Conferma', 'Confirm', 'Confirmar', 'Confirmer');
   String get skip => _p('Salta', 'Skip', 'Saltar', 'Passer');
-  String get evolveUpgradeHelp => _p(
-      'Sali di livello ridefinendo requisiti e dominio (più impegnativa); '
-          'Mantieni per fermare la crescita del bonus restando al livello '
-          'attuale; Consolida per bloccare gli upgrade e lasciar crescere '
-          'solo lo streak.',
-      'Level up by redefining requirements and domain (more demanding); Keep '
-          'to stop bonus growth staying at the current level; Consolidate to '
-          'lock upgrades and let only the streak grow.',
-      'Sube de nivel redefiniendo requisitos y dominio (más exigente); Mantener '
-          'para frenar el crecimiento del bonus en el nivel actual; Consolidar '
-          'para bloquear las mejoras y dejar crecer solo la racha.',
-      'Monte de niveau en redéfinissant exigences et domaine (plus exigeant) ; '
-          'Maintenir pour stopper la hausse du bonus au niveau actuel ; '
-          'Consolider pour bloquer les montées et ne laisser croître que la série.');
-  String get evolveReconfigHelp => _p(
-      'Tre fallimenti di fila: ridefinisci per renderla sostenibile. Il '
-          'downgrade è opzionale.',
-      'Three failures in a row: redefine it to make it sustainable. The '
-          'downgrade is optional.',
-      'Tres fallos seguidos: redefínela para hacerla sostenible. Bajar de '
-          'nivel es opcional.',
-      'Trois échecs d’affilée : redéfinis-la pour la rendre tenable. La '
-          'rétrogradation est facultative.');
-  String get transformToMeasure => _p('Trasforma in misura', 'Turn into measure',
-      'Convertir en medida', 'Transformer en mesure');
   String requirementN(int n) => _p('Requisito $n', 'Requirement $n',
       'Requisito $n', 'Exigence $n');
   String get conditionHint =>
@@ -812,34 +664,9 @@ class S {
   String envCreated(String name) => _p('Ambiente creato: $name',
       'Environment created: $name', 'Entorno creado: $name',
       'Environnement créé : $name');
-  String get setupComplete => _p('Configurazione completata', 'Setup complete',
-      'Configuración completada', 'Configuration terminée');
   String get envUpdated => _p('Ambiente aggiornato', 'Environment updated',
       'Entorno actualizado', 'Environnement mis à jour');
-  String get pwTitleRecog => _p('Dove cambia la tua routine?',
-      'Where does your routine change?', '¿Dónde cambia tu rutina?',
-      'Où ta routine change-t-elle ?');
-  String get pwTitleLoad => _p('Cosa ti porti dietro?',
-      'What do you bring along?', '¿Qué te llevas contigo?', 'Qu’emportes-tu ?');
   String get pwStepLoad => _p('Carico', 'Load', 'Carga', 'Charge');
-  String get pwSubRecog => _p(
-      "Un ambiente è un posto o un periodo con regole diverse: casa, "
-          "università, una trasferta, la sessione d'esami.",
-      'An environment is a place or period with different rules: home, '
-          'university, a trip, exam season.',
-      'Un entorno es un lugar o periodo con reglas distintas: casa, '
-          'universidad, un viaje, la época de exámenes.',
-      'Un environnement est un lieu ou une période avec d’autres règles : '
-          'maison, université, un déplacement, la période d’examens.');
-  String get pwSubLoad => _p(
-      'Puoi tenere la Core Session e aggiungere solo ciò che serve qui, '
-          'oppure spegnerla e costruire una routine diversa.',
-      'You can keep the Core Session and add only what you need here, or turn '
-          'it off and build a different routine.',
-      'Puedes mantener la Core Session y añadir solo lo necesario aquí, o '
-          'apagarla y construir una rutina distinta.',
-      'Tu peux garder la Core Session et n’ajouter que l’utile ici, ou '
-          'l’éteindre et bâtir une autre routine.');
   String get pwSub2Recog => _p(
       'Dove sei e che periodo è. Il nome basta a distinguerlo.',
       'Where you are and what period it is. The name is enough to tell it '
@@ -856,8 +683,6 @@ class S {
   String get envNameHint => _p('Sede - Trento, Casa, In viaggio...',
       'Office - Trento, Home, Traveling...', 'Oficina - Trento, Casa, De viaje...',
       'Bureau - Trento, Maison, En voyage...');
-  String get descriptionOptional => _p('Descrizione (facoltativa)',
-      'Description (optional)', 'Descripción (opcional)', 'Description (facultative)');
   String get coreSession => 'Core session';
   String get wizStepPlacement => _p('Dove', 'Where', 'Dónde', 'Où');
   String get wizSubPlacement => _p(
@@ -881,8 +706,6 @@ class S {
       'Tareas del entorno', 'Tâches de l’environnement');
   String get fromCore =>
       _p('Dal core', 'From the core', 'Del núcleo', 'Du noyau');
-  String get guideExpected =>
-      _p('atteso', 'expected', 'previsto', 'attendu');
   String get windowFailed =>
       _p('Fallita', 'Missed', 'Fallida', 'Manquée');
   // --- gruppi della vista "tutte" ---
@@ -892,9 +715,6 @@ class S {
       'Faites aujourd’hui');
   String get groupFailed =>
       _p('Fallite oggi', 'Missed today', 'Fallidas hoy', 'Manquées aujourd’hui');
-  String get groupRest => _p('A riposo oggi', 'Off today', 'En reposo hoy',
-      'Au repos aujourd’hui');
-  String get notifDone => _p('Fatto', 'Done', 'Hecho', 'Fait');
   // --- avvisi per meccaniche "nascoste" (banner) ---
   String flashLevelUp(String n) => _p('$n è salita di livello',
       '$n leveled up', '$n subió de nivel', '$n a gagné un niveau');
@@ -913,11 +733,6 @@ class S {
       'No tasks to add.', 'No hay tareas para añadir.', 'Aucune tâche à ajouter.');
   String get editEnvironment => _p('Modifica ambiente', 'Edit environment',
       'Editar entorno', 'Modifier l’environnement');
-  String get useCoreSub => _p(
-      'Includi le task del nucleo in questo ambiente.',
-      'Include the core tasks in this environment.',
-      'Incluye las tareas del núcleo en este entorno.',
-      'Inclure les tâches du noyau dans cet environnement.');
   String get noTasksCreated => _p(
       'Nessuna task creata. Torna in Tasks e creane almeno una.',
       'No tasks created. Go back to Tasks and create at least one.',
@@ -1031,11 +846,6 @@ class S {
       "A verifiable condition: if it's not true, the day doesn't count.",
       'Una condición verificable: si no es cierta, el día no cuenta.',
       'Une condition vérifiable : si elle est fausse, la journée ne compte pas.');
-  String coreSessionState(bool core) => _p(
-      'Core session ${core ? "attiva" : "disattivata"}',
-      'Core session ${core ? "on" : "off"}',
-      'Core session ${core ? "activa" : "desactivada"}',
-      'Core session ${core ? "activée" : "désactivée"}');
   String get noTasks => _p('Nessuna task.', 'No tasks.', 'Sin tareas.', 'Aucune tâche.');
   String get edit => _p('Modifica', 'Edit', 'Editar', 'Modifier');
   String get activate => _p('Attiva', 'Activate', 'Activar', 'Activer');
@@ -1099,73 +909,6 @@ class S {
   String get obGo => _p('Entra in WAY', 'Enter WAY', 'Entrar en WAY', 'Entrer dans WAY');
 
   // --- onboarding flow & nav ---
-  String get firstUse =>
-      _p('Primo utilizzo', 'First time', 'Primer uso', 'Première fois');
-  String get onbStartTitle => _p('Partiamo da una cosa sola',
-      "Let's start with just one thing", 'Empecemos por una sola cosa',
-      'Commençons par une seule chose');
-  String get onbStartBody => _p(
-      'Scegli un’attività che vuoi rendere parte delle tue giornate. '
-          'Bastano tre domande: il resto lo costruiamo dopo, insieme.',
-      'Choose an activity you want to make part of your days. Just three '
-          'questions: we build the rest later, together.',
-      'Elige una actividad que quieras hacer parte de tus días. Bastan tres '
-          'preguntas: el resto lo construimos luego, juntos.',
-      'Choisis une activité que tu veux intégrer à tes journées. Trois '
-          'questions suffisent : on bâtit le reste ensuite, ensemble.');
-  String get onbTapCreateTask => _p('Tocca “Crea una nuova task”',
-      'Tap “Create a new task”', 'Toca “Crear una nueva tarea”',
-      'Touche « Créer une nouvelle tâche »');
-  String get skipTutorial => _p('Salta il tutorial', 'Skip the tutorial',
-      'Saltar el tutorial', 'Passer le tutoriel');
-  String get onbCoreKicker => _p('La base della tua routine',
-      'The base of your routine', 'La base de tu rutina', 'La base de ta routine');
-  String get onbCoreTitle => _p('Questa è la tua Core Session',
-      'This is your Core Session', 'Esta es tu Core Session',
-      'Voici ta Core Session');
-  String get onbCoreBody => _p(
-      'Le task che metti qui ti seguono ovunque. Quando cambi ambiente '
-          'restano con te, salvo che tu decida il contrario.',
-      'The tasks you put here follow you everywhere. When you change '
-          'environment they stay with you, unless you decide otherwise.',
-      'Las tareas que pongas aquí te siguen a todas partes. Al cambiar de '
-          'entorno siguen contigo, salvo que decidas lo contrario.',
-      'Les tâches mises ici te suivent partout. En changeant d’environnement '
-          'elles restent avec toi, sauf décision contraire.');
-  String get onbPutTask => _p('Mettici la task', 'Put the task here',
-      'Pon la tarea aquí', 'Mets la tâche ici');
-  String get notNow => _p('Non ora', 'Not now', 'Ahora no', 'Pas maintenant');
-  String get optional => _p('Facoltativo', 'Optional', 'Opcional', 'Facultatif');
-  String get onbPlacesTitle => _p('La tua routine cambia con te',
-      'Your routine changes with you', 'Tu rutina cambia contigo',
-      'Ta routine change avec toi');
-  String get onbPlacesBody => _p(
-      'A casa, in trasferta o in vacanza una buona giornata non chiede le '
-          'stesse cose. Gli ambienti servono a questo.',
-      'At home, on a trip or on holiday, a good day asks for different '
-          'things. Environments are for this.',
-      'En casa, de viaje o de vacaciones, un buen día no pide lo mismo. Para '
-          'eso sirven los entornos.',
-      'À la maison, en déplacement ou en vacances, une bonne journée ne '
-          'demande pas la même chose. Les environnements servent à ça.');
-  String get onbSeePlaces => _p('Vediamo Places', "Let's see Places",
-      'Veamos Places', 'Voyons Places');
-  String get onbDone => _p('Ho finito', "I'm done", 'He terminado', 'J’ai fini');
-  String get onbCreateFirstEnv => _p('Crea il tuo primo ambiente',
-      'Create your first environment', 'Crea tu primer entorno',
-      'Crée ton premier environnement');
-  String get onbEnvBody => _p(
-      'Un ambiente decide quali task valgono mentre sei lì. Puoi portarti '
-          'dietro la Core Session e aggiungere solo ciò che serve.',
-      "An environment decides which tasks apply while you're there. You can "
-          'bring the Core Session along and add only what you need.',
-      'Un entorno decide qué tareas valen mientras estás ahí. Puedes llevarte '
-          'la Core Session y añadir solo lo necesario.',
-      'Un environnement décide quelles tâches valent quand tu y es. Tu peux '
-          'emporter la Core Session et n’ajouter que l’utile.');
-  String get onbTapCreateEnv => _p('Tocca “Crea un ambiente”',
-      'Tap “Create an environment”', 'Toca “Crear un entorno”',
-      'Touche « Créer un environnement »');
   String get navHome => 'Home';
   String get navTasks => 'Tasks';
   String get navPlaces => 'Places';
@@ -1187,12 +930,6 @@ class S {
       'Name and icon can be changed anytime.',
       'El nombre y el icono se pueden cambiar siempre.',
       'Le nom et l’icône se changent à tout moment.');
-  String get editWindowNote => _p(
-      "Hai 12h dalla creazione o dall'upgrade per correggere nome e requisiti.",
-      'You have 12h from creation or upgrade to fix the name and requirements.',
-      'Tienes 12h desde la creación o la mejora para corregir nombre y requisitos.',
-      'Tu as 12h après la création ou la montée pour corriger nom et exigences.');
-  String get criteriaLabel => _p('CRITERI', 'CRITERIA', 'CRITERIOS', 'CRITÈRES');
 
   String get growthCurve => _p('CURVA DI CRESCITA', 'GROWTH CURVE',
       'CURVA DE CRECIMIENTO', 'COURBE DE CROISSANCE');
@@ -1204,32 +941,12 @@ class S {
 
   String get whenLabel => _p('QUANDO', 'WHEN', 'CUÁNDO', 'QUAND');
 
-  String get points => _p('Punti', 'Points', 'Puntos', 'Points');
-  String get restartTutorial => _p('Riavvia tutorial', 'Restart tutorial',
-      'Reiniciar tutorial', 'Relancer le tutoriel');
   String get convertToDaily => _p('Converti in giornaliera', 'Convert to daily',
       'Convertir en diaria', 'Convertir en quotidienne');
   String get convertToMaintenance => _p('Converti in mantenimento',
       'Convert to maintenance', 'Convertir en mantenimiento',
       'Convertir en maintien');
-  String get convertMaintTitle => _p('Convertire in mantenimento?',
-      'Convert to maintenance?', '¿Convertir en mantenimiento?',
-      'Convertir en maintien ?');
-  String get convertMaintBody => _p(
-      'Diventerà "valida finché non la infrangi" e lo streak ripartirà da '
-          'zero. I criteri diventano le condizioni da mantenere.',
-      'It will become "valid until you break it" and the streak restarts from '
-          'zero. The criteria become the conditions to keep.',
-      'Pasará a ser "válida hasta que la rompas" y la racha volverá a cero. '
-          'Los criterios se vuelven las condiciones a mantener.',
-      'Elle deviendra « valide jusqu’à ce que tu la brises » et la série '
-          'repart de zéro. Les critères deviennent les conditions à tenir.');
   String get convert => _p('Converti', 'Convert', 'Convertir', 'Convertir');
-  String get needsCriteria => _p(
-      'Aggiungi almeno un criterio prima di convertire.',
-      'Add at least one criterion before converting.',
-      'Añade al menos un criterio antes de convertir.',
-      'Ajoute au moins un critère avant de convertir.');
 
   // --- date (nomi localizzati, gia' capitalizzati) ---
   List<String> get months {

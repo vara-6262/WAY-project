@@ -937,15 +937,6 @@ class AppController extends Notifier<AppData> {
   void restartOnboarding() =>
       _write(state.copyWith(onboarding: OnboardingState.start));
 
-  void markEducation({bool? criteria, bool? complete, bool? measure}) => _write(
-        state.copyWith(
-          onboarding: state.onboarding.copyWith(
-            criteriaSeen: criteria,
-            completeSeen: complete,
-            measureSeen: measure,
-          ),
-        ),
-      );
 }
 
 

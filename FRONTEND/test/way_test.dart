@@ -4,7 +4,7 @@ import 'package:way/data/seed.dart';
 import 'package:way/models/app_data.dart';
 import 'package:way/models/models.dart';
 import 'package:way/models/sabus_scoring.dart';
-import 'package:way/screens/first_run_wizard.dart';
+import 'package:way/data/icon_keywords.dart';
 
 void main() {
   test('la difficolta segue il livello', () {

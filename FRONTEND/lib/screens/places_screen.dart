@@ -56,26 +56,9 @@ class PlacesScreen extends ConsumerWidget {
                 label: context.s.createEnv,
                 icon: Icons.add_rounded,
                 onPressed: () {
-                  final guided = ref.read(tutorialActiveProvider) &&
-                      ref.read(onboardingProvider).stage ==
-                          OnboardingStage.placeIntro;
-                  if (guided) {
-                    ref
-                        .read(appProvider.notifier)
-                        .setStage(OnboardingStage.placeWizard);
-                  }
-                  Navigator.of(context)
-                      .push(MaterialPageRoute<void>(
-                    builder: (_) => PlaceWizard(guided: guided),
-                  ))
-                      .then((_) {
-                    if (ref.read(onboardingProvider).stage ==
-                        OnboardingStage.placeWizard) {
-                      ref
-                          .read(appProvider.notifier)
-                          .setStage(OnboardingStage.placeIntro);
-                    }
-                  });
+                  Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => const PlaceWizard(),
+                  ));
                 },
               ),
               const SizedBox(height: 10),
