@@ -118,5 +118,20 @@ void main() {
     expect(seed.dayBonusEffective(today) + seed.dayBonusPaused(today),
         closeTo(full, 1e-9));
   });
+
+  test('la pausa del bonus e graduale: media della ruggine, non prodotto', () {
+    final seed = buildProxyData();
+    final scope = seed.tasksInScope().where((t) => !t.archived).toList();
+    // Una sola task al massimo della ruggine, le altre sane.
+    final rusty = {scope.first.id};
+    final tasks = [
+      for (final t in seed.tasks)
+        t.copyWith(rust: rusty.contains(t.id) ? 1.0 : 0.0)
+    ];
+    final d = seed.copyWith(tasks: tasks);
+    final r = d.environmentRust();
+    expect(r, greaterThan(0.0));
+    expect(r, lessThan(0.5)); // una task su molte non azzera il bonus
+  });
 }
 

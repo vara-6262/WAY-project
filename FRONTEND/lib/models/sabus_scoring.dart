@@ -771,34 +771,27 @@ extension SabusScoring on AppData {
 
   double taskHealth(Task t) => 1 - derivedRust(t);
 
-  /// Ruggine dell'ambiente attivo [0,1]: soft-OR pesato (tutte le task devono
-  /// stare in salute; una dura marcia pesa di piu'). Solo task in scope e non
-  /// archiviate.
-  double environmentRust() {
-    var healthProd = 1.0;
-    for (final t in tasksInScope()) {
-      if (t.archived) continue;
-      final e = (derivedRust(t) * _rustWeight(t)).clamp(0.0, 1.0);
-      if (e <= 0) continue;
-      healthProd *= (1 - e);
-    }
-    return (1 - healthProd).clamp(0.0, 1.0);
-  }
+  /// Ruggine dell'ambiente attivo [0,1]: MEDIA della ruggine delle task in
+  /// scope, pesata per difficolta' (una dura trascurata pesa di piu'). Il
+  /// bonus costanza scala linearmente con questa media: graduale e leggibile
+  /// (con 1 task su 10 trascurata perdi circa un decimo del bonus, non tutto).
+  double environmentRust() => _weightedRust(
+      tasksInScope().where((t) => !t.archived), derivedRust);
 
-  /// Ruggine dell'ambiente COM'ERA a fine giorno [d] (ricostruzione storica per
-  /// il grafico retroattivo). Lo scope e' quello ATTUALE: la membership storica
-  /// (core/luoghi) non e' registrata, quindi e' un'approssimazione fedele per il
-  /// trend ma non una ricostruzione storica al 100%.
-  double environmentRustAsOf(DateTime d) {
-    var healthProd = 1.0;
-    for (final t in tasksInScope()) {
-      if (t.archived) continue;
-      if (!existsOn(t, d)) continue; // non esisteva ancora quel giorno
-      final e = (foldRustUpTo(t, d) * _rustWeight(t)).clamp(0.0, 1.0);
-      if (e <= 0) continue;
-      healthProd *= (1 - e);
+  /// Ruggine dell'ambiente COM'ERA a fine giorno [d] (grafico retroattivo).
+  /// Lo scope e' quello ATTUALE: approssimazione fedele per il trend.
+  double environmentRustAsOf(DateTime d) => _weightedRust(
+      tasksInScope().where((t) => !t.archived && existsOn(t, d)),
+      (t) => foldRustUpTo(t, d));
+
+  double _weightedRust(Iterable<Task> tasks, double Function(Task) rustOf) {
+    var sum = 0.0, weights = 0.0;
+    for (final t in tasks) {
+      final w = _rustWeight(t);
+      sum += w * rustOf(t).clamp(0.0, 1.0);
+      weights += w;
     }
-    return (1 - healthProd).clamp(0.0, 1.0);
+    return weights <= 0 ? 0.0 : (sum / weights).clamp(0.0, 1.0);
   }
 
   /// Salute dell'ambiente [0,1] = quota del bonus costanza attiva in [d].
