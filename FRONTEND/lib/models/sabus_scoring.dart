@@ -585,6 +585,30 @@ extension SabusScoring on AppData {
     return (active: active, maint: maint, bonus: bonus);
   }
 
+  /// Punti POTENZIALE del giorno = base (fatto + mantenimento), SENZA bonus.
+  /// E' la linea di riferimento del grafico: la ruggine la abbassa, il bonus la
+  /// supera. null = nessun dato quel giorno.
+  double? dayPotentialPoints(DateTime day) {
+    if (dayScorePoints(day) == null) return null;
+    final b = dayBreakdown(day);
+    return b.active + b.maint;
+  }
+
+  /// Punti EFFETTIVI del giorno: base tagliata dalla ruggine PIU' il bonus
+  /// trattato come la ruggine (scalato dalla salute). A ruggine 0 il bonus e'
+  /// pieno e l'effettivo SUPERA il potenziale; con la ruggine il bonus svanisce
+  /// e la base viene tagliata. null = nessun dato.
+  double? dayEffectivePoints(DateTime day) {
+    if (dayScorePoints(day) == null) return null;
+    final b = dayBreakdown(day);
+    final base = b.active + b.maint;
+    final r = Dates.key(day) == Dates.key(Dates.today())
+        ? environmentRust()
+        : environmentRustAsOf(day);
+    final health = (1 - r).clamp(0.0, 1.0);
+    return base * rustFactorOn(day) + b.bonus * health;
+  }
+
   /// Percentuale Sabus del giorno = punti*(1+bonus)/attesi*100 (può superare 100).
   /// Punti grezzi (base sigillata) del giorno, per il grafico in modalita'
   /// "punti": congelati nei giorni passati, live oggi. Crescono con gli upgrade
@@ -704,6 +728,11 @@ extension SabusScoring on AppData {
   /// ruggine com'era a fine di un giorno passato (grafico retroattivo).
   double foldRustUpTo(Task t, DateTime last) {
     var day = Dates.addDays(last, -rustWindowDays);
+    // Àncora del level down: il fold riparte da capo da qui (foglio pulito).
+    final anchor = t.rustSince;
+    if (anchor != null && Dates.dayOf(anchor).isAfter(day)) {
+      day = Dates.dayOf(anchor);
+    }
     var r = 0.0;
     var run = 0;
     for (var i = 0; i <= rustWindowDays && !day.isAfter(last); i++) {

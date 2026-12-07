@@ -398,46 +398,82 @@ class _TodayCard extends StatelessWidget {
         ],
           ),
           const SizedBox(height: 14),
-          _HealthBar(reach: reach),
+          const _ToCure(),
         ],
       ),
     );
   }
 }
 
-/// Barra della salute dell'ambiente sotto la card: = massimo raggiungibile.
-/// Verde (sano) -> ambra man mano che la ruggine abbassa il tetto.
-class _HealthBar extends StatelessWidget {
-  const _HealthBar({required this.reach});
-
-  final int reach;
+/// Sotto la card: cosa curare per ripristinare la salute dell'ambiente. Elenca
+/// le task in scope piu' arrugginite (peggiori prima), toccabili per aprirle.
+/// Se l'ambiente e' sano, lo dice e basta.
+class _ToCure extends ConsumerWidget {
+  const _ToCure();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
-    final col = RustDot.colorFor(context, (1 - reach / 100).clamp(0.0, 1.0));
-    return Row(children: [
-      Icon(Icons.eco_outlined, size: 13, color: col),
-      const SizedBox(width: 6),
-      Text('AMBIENTE',
-          style: WayFonts.label(size: 9, color: c.inkFaint)),
-      const SizedBox(width: 10),
-      Expanded(
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(999),
-          child: LinearProgressIndicator(
-            value: (reach / 100).clamp(0.0, 1.0),
-            minHeight: 6,
-            backgroundColor: c.surface3,
-            valueColor: AlwaysStoppedAnimation(col),
-          ),
+    final data = ref.watch(appProvider);
+    final rusty = data.rustyInScope();
+    if (rusty.isEmpty) {
+      return Row(children: [
+        Icon(Icons.eco_outlined, size: 13, color: c.easy),
+        const SizedBox(width: 6),
+        Text('Ambiente in salute',
+            style: WayFonts.mono(
+                size: 10, weight: FontWeight.w600, color: c.inkFaint)),
+      ]);
+    }
+    final shown = rusty.take(6).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('DA CURARE', style: WayFonts.label(size: 9, color: c.inkFaint)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final t in shown)
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => showTaskDetailSheet(context, ref, t),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(8, 6, 11, 6),
+                  decoration: BoxDecoration(
+                    color: c.surface3,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: c.line),
+                  ),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: RustDot.colorFor(
+                            context, data.derivedRust(t).clamp(0.0, 1.0)),
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    Text(t.name,
+                        style: WayFonts.ui(
+                            size: 12, weight: FontWeight.w600, color: c.ink)),
+                  ]),
+                ),
+              ),
+            if (rusty.length > shown.length)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                child: Text('+${rusty.length - shown.length}',
+                    style: WayFonts.mono(
+                        size: 11, weight: FontWeight.w700, color: c.inkFaint)),
+              ),
+          ],
         ),
-      ),
-      const SizedBox(width: 10),
-      Text('$reach%',
-          style:
-              WayFonts.mono(size: 11, weight: FontWeight.w700, color: col)),
-    ]);
+      ],
+    );
   }
 }
 
@@ -465,20 +501,12 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
     final values = <double?>[]; // EFFETTIVO: punti col taglio ruggine del giorno
     final full = <double?>[]; //   POTENZIALE: punti pieni (senza ruggine)
     final labels = <String>[];
-    // Punti del giorno in PUNTI con bonus incluso (fatto + mantenimento + bonus).
-    // null = nessun dato quel giorno (gap). dayEff applica il fattore di
-    // resistenza RICOSTRUITO per quel giorno: il solido mostra l'effettivo, il
-    // fantasma (full) il potenziale. La ricostruzione e' retroattiva su tutti i
-    // giorni (vedi rustFactorOn), scope approssimato all'attuale.
-    double? dayVal(DateTime day) {
-      if (data.dayScorePoints(day) == null) return null;
-      final b = data.dayBreakdown(day);
-      return b.active + b.maint + b.bonus;
-    }
-    double? dayEff(DateTime day) {
-      final v = dayVal(day);
-      return v == null ? null : v * data.rustFactorOn(day);
-    }
+    // POTENZIALE (ghost) = base SENZA bonus; EFFETTIVO (solido) = base tagliata
+    // dalla ruggine + bonus scalato dalla salute. A ruggine 0 il bonus fa
+    // SUPERARE al solido la linea di potenziale; con la ruggine il solido ci
+    // scende sotto. Tutto ricostruito per giorno (scope approssimato all'attuale).
+    double? dayVal(DateTime day) => data.dayPotentialPoints(day);
+    double? dayEff(DateTime day) => data.dayEffectivePoints(day);
     switch (data.range) {
       case TrendRange.week:
         for (var i = 6; i >= 0; i--) {

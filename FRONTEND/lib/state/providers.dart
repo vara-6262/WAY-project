@@ -384,7 +384,6 @@ class AppController extends Notifier<AppData> {
       levelHistory: [...t.levelHistory, _levelSnapshot(t)],
       criteria: _mkCriteria(requirements),
       kind: newKind,
-      rust: 0, // nuovo livello: riparte pulita
       reward: reward ?? t.reward,
       tau: tau ?? t.tau,
       days: isAbst ? const [0, 1, 2, 3, 4, 5, 6] : days,
@@ -440,7 +439,6 @@ class AppController extends Notifier<AppData> {
       name: name,
       iconKey: iconKey ?? t.iconKey,
       criteria: _mkCriteria(requirements),
-      rust: 0, // ridisegno nella finestra 12h: la task riparte pulita
 
       kind: kind ?? t.kind,
       target: target ?? t.target,
@@ -496,6 +494,7 @@ class AppController extends Notifier<AppData> {
         fail: 0,
         streakSince: Dates.today(),
         rust: 0,
+        rustSince: Dates.today(), // foglio pulito: il fold riparte da oggi
       ));
       return;
     }
@@ -508,6 +507,7 @@ class AppController extends Notifier<AppData> {
       editableUntil: DateTime.now().add(const Duration(hours: 12)),
       levelHistory: hist,
       rust: 0,
+      rustSince: Dates.today(), // foglio pulito: il fold riparte da oggi
     );
     updateTask(r);
   }
@@ -541,7 +541,6 @@ class AppController extends Notifier<AppData> {
       streakSince: Dates.today(),
       criteria: _mkCriteria(requirements),
       kind: newKind,
-      rust: 0, // riconfigurata per renderla sostenibile: riparte pulita
       reward: reward ?? t.reward,
       tau: tau ?? t.tau,
       days: isAbst ? const [0, 1, 2, 3, 4, 5, 6] : days,
@@ -584,13 +583,15 @@ class AppController extends Notifier<AppData> {
 
   void archiveTask(Task t) => updateTask(t.copyWith(archived: true));
 
-  /// Riabilita una task archiviata, ripartendo da zero (streak fresco).
+  /// Riabilita una task archiviata, ripartendo da zero (streak fresco e foglio
+  /// pulito sulla ruggine: il fold riparte da oggi).
   void unarchiveTask(Task t) => updateTask(t.copyWith(
         archived: false,
         succ: 0,
         fail: 0,
         streakSince: Dates.today(),
         rust: 0,
+        rustSince: Dates.today(),
       ));
 
   /// Nasconde una task dalla Home per il giorno corrente (swipe).

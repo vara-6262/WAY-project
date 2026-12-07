@@ -84,6 +84,7 @@ class Task {
     this.anchorKey,
     this.triggerAnchorKey,
     this.rust = 0,
+    this.rustSince,
   });
 
   final String id;
@@ -166,9 +167,15 @@ class Task {
 
   /// Ruggine: trascuramento accumulato [0,1]. Cresce in modo asintotico quando
   /// la task viene mancata, si ripara in modo lineare con la costanza. Abbassa
-  /// la salute dell'ambiente (tetto della % giornaliera). Si azzera con
-  /// upgrade/riconfigurazione/down-level/riattivazione/ridisegno.
+  /// la salute dell'ambiente (tetto della % giornaliera). E' derivata dal log
+  /// (fold): editare/upgrade/riconfigurare NON la resetta; solo il level down,
+  /// spostando [rustSince].
   final double rust;
+
+  /// Data da cui il fold della ruggine riparte: impostata al level down per
+  /// dare davvero un foglio pulito (il fold ignora lo storico precedente).
+  /// null = fold sulla finestra piena.
+  final DateTime? rustSince;
 
   /// Codipendenza da un pack: id del pack applicato a cui questa task appartiene
   /// (null = task normale creata dall'utente). Le task di un pack non sono
@@ -227,6 +234,8 @@ class Task {
     String? anchorKey,
     String? triggerAnchorKey,
     double? rust,
+    DateTime? rustSince,
+    bool clearRustSince = false,
   }) {
     return Task(
       id: id,
@@ -263,6 +272,7 @@ class Task {
       packSeedKey: packSeedKey ?? this.packSeedKey,
       levelHistory: levelHistory ?? this.levelHistory,
       rust: rust ?? this.rust,
+      rustSince: clearRustSince ? null : (rustSince ?? this.rustSince),
     );
   }
 
@@ -299,6 +309,7 @@ class Task {
         'anchorKey': anchorKey,
         'triggerAnchorKey': triggerAnchorKey,
         'rust': rust,
+        'rustSince': rustSince?.toIso8601String(),
       };
 
   factory Task.fromJson(Map<String, dynamic> j) => Task(
@@ -359,6 +370,9 @@ class Task {
         anchorKey: j['anchorKey'] as String?,
         triggerAnchorKey: j['triggerAnchorKey'] as String?,
         rust: (j['rust'] as num?)?.toDouble() ?? 0,
+        rustSince: j['rustSince'] != null
+            ? DateTime.parse(j['rustSince'] as String)
+            : null,
       );
 }
 
