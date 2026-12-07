@@ -1005,7 +1005,7 @@ class ThemeController extends Notifier<WayColors> {
 
   @override
   WayColors build() {
-    final id = ref.read(prefsProvider).getString(_key) ?? 'lime';
+    final id = ref.read(prefsProvider).getString(_key) ?? 'neon'; // brand: come la landing
     return WayColors.byId(id);
   }
 

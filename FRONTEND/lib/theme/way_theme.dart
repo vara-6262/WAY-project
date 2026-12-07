@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'way_colors.dart';
 
 /// Due sole famiglie, come nel prototipo: Manrope per tutto il testo,
-/// Space Mono per numeri ed etichette. `getFont` prende il nome come
-/// stringa, cosi' il progetto compila con qualsiasi versione di
-/// google_fonts e i font si possono sostituire con asset locali
-/// cambiando solo queste due funzioni.
+/// Space Mono per numeri ed etichette. I font sono ASSET LOCALI
+/// (assets/fonts, dichiarati in pubspec.yaml): l'app non scarica nulla da
+/// server esterni, coerente con "nessun dato trasmesso". Pesi inclusi:
+/// Manrope 400-800, Space Mono 400/700 (licenza OFL accanto ai file).
 class WayFonts {
   const WayFonts._();
+
+  /// Corpo minimo: sotto gli 11 px il testo non si legge su telefono.
+  /// Applicato qui una volta sola, cosi' le chiamate esistenti restano
+  /// invariate (9 / 9.5 / 10 diventano 11).
+  static const double minSize = 11;
 
   static TextStyle ui({
     double size = 14,
@@ -19,9 +23,9 @@ class WayFonts {
     double letterSpacing = 0,
     TextDecoration? decoration = TextDecoration.none,
   }) {
-    return GoogleFonts.getFont(
-      'Manrope',
-      fontSize: size,
+    return TextStyle(
+      fontFamily: 'Manrope',
+      fontSize: size < minSize ? minSize : size,
       fontWeight: weight,
       color: color,
       height: height,
@@ -56,9 +60,9 @@ class WayFonts {
     double letterSpacing = 0.5,
     TextDecoration decoration = TextDecoration.none,
   }) {
-    return GoogleFonts.getFont(
-      'Space Mono',
-      fontSize: size,
+    return TextStyle(
+      fontFamily: 'SpaceMono',
+      fontSize: size < minSize ? minSize : size,
       fontWeight: weight,
       color: color,
       height: height,

@@ -14,7 +14,6 @@ dependencies:
     sdk: flutter
   flutter_riverpod: ^2.5.1
   shared_preferences: ^2.2.3
-  google_fonts: ^6.2.1
   flutter_local_notifications: ^17.2.0
   timezone: ^0.9.2
   flutter_timezone: ^3.0.1
@@ -40,3 +39,23 @@ flutter_launcher_icons:
 
 flutter:
   uses-material-design: true
+  # Font locali: niente download a runtime da Google (privacy).
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Manrope-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Manrope-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Manrope-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Manrope-ExtraBold.ttf
+          weight: 800
+    - family: SpaceMono
+      fonts:
+        - asset: assets/fonts/SpaceMono-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/SpaceMono-Bold.ttf
+          weight: 700

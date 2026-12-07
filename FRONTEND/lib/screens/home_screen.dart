@@ -194,7 +194,13 @@ class HomeScreen extends ConsumerWidget {
                 ],
               ),
             ),
-            GestureDetector(
+            Semantics(
+              button: true,
+              label: context.s.account,
+              excludeSemantics: true,
+              onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const AccountScreen())),
+              child: GestureDetector(
               onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const AccountScreen())),
               child: Container(
@@ -206,11 +212,16 @@ class HomeScreen extends ConsumerWidget {
                   shape: BoxShape.circle,
                   border: Border.all(color: c.line),
                 ),
-                child: Text(
-                  'M',
-                  style: WayFonts.display(size: 15, color: c.ink),
-                ),
+                // Iniziale del profilo; senza nome un'icona neutra
+                // (prima era una 'M' fissa per tutti).
+                child: name.isEmpty
+                    ? Icon(Icons.person_outline, size: 20, color: c.inkSoft)
+                    : Text(
+                        name.characters.first.toUpperCase(),
+                        style: WayFonts.display(size: 15, color: c.ink),
+                      ),
               ),
+            ),
             ),
           ],
         ),
@@ -1058,7 +1069,10 @@ class _ExecutionRow extends ConsumerWidget {
         if (evolve != null)
           evolve
         else if (!measure)
-          CheckButton(on: value > 0, onTap: () => onCommit(value > 0 ? 0 : 1))
+          CheckButton(
+              on: value > 0,
+              label: task.name,
+              onTap: () => onCommit(value > 0 ? 0 : 1))
         else
           Column(
               crossAxisAlignment: CrossAxisAlignment.end,
