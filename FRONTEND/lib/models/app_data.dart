@@ -18,76 +18,32 @@ enum PrototypeMode { proxy, zero }
 /// Tappe del primo utilizzo. Sono uno stato salvato, non un contatore in
 /// memoria: se l'utente chiude l'app a meta' tutorial, riprende da li'.
 enum OnboardingStage {
-  welcome, // nuovo onboarding a schermo intero (promessa -> pack -> promemoria)
-  taskIntro,
-  taskWizard,
-  coreIntro,
-  placesInvite,
-  placeIntro,
-  placeWizard,
+  welcome, // onboarding a schermo intero (promessa -> pack -> promemoria)
   done,
 }
 
 class OnboardingState {
-  const OnboardingState({
-    required this.stage,
-    required this.criteriaSeen,
-    required this.completeSeen,
-    required this.measureSeen,
-  });
+  const OnboardingState({required this.stage});
 
   final OnboardingStage stage;
 
-  /// Concetti gia' spiegati: non si ripetono alla seconda task.
-  final bool criteriaSeen;
-  final bool completeSeen;
-  final bool measureSeen;
-
-  static const start = OnboardingState(
-    stage: OnboardingStage.welcome,
-    criteriaSeen: false,
-    completeSeen: false,
-    measureSeen: false,
-  );
-
-  static const finished = OnboardingState(
-    stage: OnboardingStage.done,
-    criteriaSeen: true,
-    completeSeen: true,
-    measureSeen: true,
-  );
+  static const start = OnboardingState(stage: OnboardingStage.welcome);
+  static const finished = OnboardingState(stage: OnboardingStage.done);
 
   bool get active => stage != OnboardingStage.done;
 
-  OnboardingState copyWith({
-    OnboardingStage? stage,
-    bool? criteriaSeen,
-    bool? completeSeen,
-    bool? measureSeen,
-  }) {
-    return OnboardingState(
-      stage: stage ?? this.stage,
-      criteriaSeen: criteriaSeen ?? this.criteriaSeen,
-      completeSeen: completeSeen ?? this.completeSeen,
-      measureSeen: measureSeen ?? this.measureSeen,
-    );
-  }
+  OnboardingState copyWith({OnboardingStage? stage}) =>
+      OnboardingState(stage: stage ?? this.stage);
 
-  Map<String, dynamic> toJson() => {
-        'stage': stage.name,
-        'criteriaSeen': criteriaSeen,
-        'completeSeen': completeSeen,
-        'measureSeen': measureSeen,
-      };
+  Map<String, dynamic> toJson() => {'stage': stage.name};
 
+  /// Le tappe del vecchio tour guidato (taskIntro, placeWizard, ...) non
+  /// esistono piu': chi le aveva salvate risulta onboarding concluso.
   factory OnboardingState.fromJson(Map<String, dynamic> j) => OnboardingState(
         stage: OnboardingStage.values.firstWhere(
           (s) => s.name == j['stage'],
           orElse: () => OnboardingStage.done,
         ),
-        criteriaSeen: j['criteriaSeen'] as bool? ?? false,
-        completeSeen: j['completeSeen'] as bool? ?? false,
-        measureSeen: j['measureSeen'] as bool? ?? false,
       );
 }
 
@@ -111,7 +67,6 @@ class AppData {
     this.presentDays = const {},
     this.doneAt = const {},
     this.pausedPackIds = const {},
-    this.anchorPrimary = const {},
   });
 
   final List<Task> tasks;
@@ -159,10 +114,56 @@ class AppData {
   /// escono dallo scope (lo streak si congela, come la dormienza).
   final Set<String> pausedPackIds;
 
-  /// anchorKey -> id della task scelta come PRIMARIA per quell'ancora. Le altre
-  /// task live con lo stesso anchorKey vengono soppresse (fuori scope). Se la
-  /// primaria non e' piu' live, si ricade sulla prima disponibile.
-  final Map<String, String> anchorPrimary;
+  /// Collega le ancore condivise tra pack, una volta per tutte:
+  /// - se piu' task portano lo stesso anchorKey ne resta una (quella scelta in
+  ///   passato come primaria, se c'e', altrimenti la prima attiva) e chi
+  ///   dipendeva dalle altre passa a lei;
+  /// - ogni task in attesa di un'ancora (triggerAnchorKey) la aggancia come
+  ///   triggerId appena l'ancora esiste.
+  /// Serve all'applicazione di un pack e a migrare i salvataggi vecchi, dove
+  /// l'ancora si risolveva a ogni lettura.
+  AppData linkAnchors({Map<String, String> primary = const {}}) {
+    bool live(Task t) =>
+        !t.archived && (t.packId == null || !pausedPackIds.contains(t.packId));
+    final byKey = <String, List<Task>>{};
+    for (final t in tasks) {
+      if (t.anchorKey != null && !t.archived) {
+        byKey.putIfAbsent(t.anchorKey!, () => []).add(t);
+      }
+    }
+    final keeper = <String, String>{}; // anchorKey -> id
+    final dropped = <String, String>{}; // id doppione -> id tenuto
+    byKey.forEach((key, list) {
+      final chosen = list.where((t) => t.id == primary[key] && live(t));
+      final keep = chosen.isNotEmpty
+          ? chosen.first
+          : list.firstWhere(live, orElse: () => list.first);
+      keeper[key] = keep.id;
+      for (final t in list) {
+        if (t.id != keep.id) dropped[t.id] = keep.id;
+      }
+    });
+    var changed = dropped.isNotEmpty;
+    final next = <Task>[];
+    for (final t in tasks) {
+      if (dropped.containsKey(t.id)) continue;
+      var u = t;
+      if (u.triggerId != null && dropped.containsKey(u.triggerId)) {
+        u = u.copyWith(triggerId: dropped[u.triggerId]);
+      }
+      final waiting = u.triggerAnchorKey;
+      if (waiting != null && keeper[waiting] != null && keeper[waiting] != u.id) {
+        u = u.copyWith(clearTrigger: true).copyWith(triggerId: keeper[waiting]);
+      }
+      if (!identical(u, t)) changed = true;
+      next.add(u);
+    }
+    if (!changed) return this;
+    return copyWith(
+      tasks: next,
+      coreIds: coreIds.where((id) => !dropped.containsKey(id)).toList(),
+    );
+  }
 
   AppData copyWith({
     List<Task>? tasks,
@@ -182,7 +183,6 @@ class AppData {
     Set<String>? presentDays,
     Map<String, Map<String, int>>? doneAt,
     Set<String>? pausedPackIds,
-    Map<String, String>? anchorPrimary,
   }) {
     return AppData(
       tasks: tasks ?? this.tasks,
@@ -202,7 +202,6 @@ class AppData {
       presentDays: presentDays ?? this.presentDays,
       doneAt: doneAt ?? this.doneAt,
       pausedPackIds: pausedPackIds ?? this.pausedPackIds,
-      anchorPrimary: anchorPrimary ?? this.anchorPrimary,
     );
   }
 
@@ -227,7 +226,6 @@ class AppData {
           (day, m) => MapEntry(day, m.map((k, v) => MapEntry(k, v))),
         ),
         'pausedPackIds': pausedPackIds.toList(),
-        'anchorPrimary': anchorPrimary,
       };
 
   factory AppData.fromJson(Map<String, dynamic> j) {
@@ -282,7 +280,9 @@ class AppData {
       pausedPackIds: ((j['pausedPackIds'] as List<dynamic>? ?? const [])
           .map((e) => e as String)
           .toSet()),
-      anchorPrimary: (j['anchorPrimary'] as Map<String, dynamic>? ?? const {})
+    ).linkAnchors(
+      // Scelte di primaria dei salvataggi vecchi: decidono quale doppione resta.
+      primary: (j['anchorPrimary'] as Map<String, dynamic>? ?? const {})
           .map((k, v) => MapEntry(k, v as String)),
     );
   }
@@ -332,11 +332,18 @@ extension AppStats on AppData {
     // Le task dei pack applicati (non sospesi) stanno SEMPRE in scope, sopra
     // l'ambiente attivo: un pack e' una routine che porti con te ovunque.
     for (final t in tasks) {
-      if (t.packId != null &&
-          !pausedPackIds.contains(t.packId) &&
-          !isAnchorSuppressed(t)) {
+      if (t.packId != null && !pausedPackIds.contains(t.packId)) {
         if (!scoped.any((x) => x.id == t.id)) scoped.add(t);
       }
+    }
+    // Un'ancora condivisa resta in scope finche' qualcuno in scope dipende da
+    // lei, anche se il suo pack e' sospeso (es. Circadiano in pausa ma la
+    // Sveglia serve ancora al pack Mattina).
+    for (var i = 0; i < scoped.length; i++) {
+      final trig = scoped[i].triggerId;
+      if (trig == null || scoped.any((x) => x.id == trig)) continue;
+      final tt = taskById(trig);
+      if (tt != null && tt.packId != null && !tt.archived) scoped.add(tt);
     }
     return List<Task>.unmodifiable(scoped);
   }
@@ -348,54 +355,6 @@ extension AppStats on AppData {
   /// Le task installate da un dato pack.
   List<Task> tasksOfPack(String packId) =>
       tasks.where((t) => t.packId == packId).toList(growable: false);
-
-  // --- Ancore condivise -----------------------------------------------------
-
-  /// Le task "live" (non sospese) che portano un dato anchorKey.
-  List<Task> _liveAnchorTasks(String key) => tasks
-      .where((t) =>
-          t.anchorKey == key &&
-          (t.packId == null || !pausedPackIds.contains(t.packId)))
-      .toList();
-
-  /// La task PRIMARIA attiva per un anchorKey (scelta utente, o la prima
-  /// disponibile se la scelta non e' piu' live).
-  String? effectiveAnchorTaskId(String key) {
-    final live = _liveAnchorTasks(key);
-    if (live.isEmpty) return null;
-    final chosen = anchorPrimary[key];
-    if (chosen != null && live.any((t) => t.id == chosen)) return chosen;
-    return live.first.id;
-  }
-
-  /// Questa task e' una duplicata di ancora attualmente SOPPRESSA?
-  bool isAnchorSuppressed(Task t) {
-    final key = t.anchorKey;
-    if (key == null) return false;
-    final live = _liveAnchorTasks(key);
-    if (live.length <= 1) return false;
-    return effectiveAnchorTaskId(key) != t.id;
-  }
-
-  /// Risolve il trigger effettivo di una codipendente: per ancora (dinamico) o
-  /// fisso (triggerId). Null se non risolvibile.
-  String? resolveTriggerId(Task t) {
-    final key = t.triggerAnchorKey;
-    if (key != null) return effectiveAnchorTaskId(key);
-    return t.triggerId;
-  }
-
-  /// Conflitti d'ancora introdotti da un pack appena applicato: anchorKey ->
-  /// candidati (per il dialog di scelta della primaria).
-  Map<String, List<Task>> anchorConflicts(String packId) {
-    final out = <String, List<Task>>{};
-    for (final t
-        in tasks.where((x) => x.packId == packId && x.anchorKey != null)) {
-      final live = _liveAnchorTasks(t.anchorKey!);
-      if (live.length > 1) out[t.anchorKey!] = live;
-    }
-    return out;
-  }
 
   List<Task> tasksFor(DateTime day) => tasksInScope()
       .where((t) => !t.archived && t.activeOn(day))

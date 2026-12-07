@@ -6,9 +6,7 @@ import '../data/glyphs.dart';
 import '../models/app_data.dart';
 import '../models/models.dart';
 import '../models/sabus_scoring.dart';
-import '../fx/anchors.dart';
 import '../sheets/sheets.dart';
-import 'first_run_wizard.dart';
 import '../state/providers.dart';
 import '../theme/way_theme.dart';
 import '../widgets/common.dart';
@@ -50,7 +48,6 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ScreenHeader(eyebrow: context.s.tasksEyebrow, title: 'Tasks'),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),
@@ -63,34 +60,9 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
               const SizedBox(height: 20),
               SectionLabel(context.s.yourTasks),
               PrimaryButton(
-                key: taskCreateKey,
                 label: context.s.createNewTask,
                 icon: Icons.add_rounded,
                 onPressed: () {
-                  // Durante il primo utilizzo questo stesso pulsante apre
-                  // il percorso guidato: il riflettore illumina lui, non
-                  // una copia, quindi il gesto e' uno solo.
-                  final ob = ref.read(onboardingProvider);
-                  if (ref.read(tutorialActiveProvider) &&
-                      ob.stage == OnboardingStage.taskIntro) {
-                    ref
-                        .read(appProvider.notifier)
-                        .setStage(OnboardingStage.taskWizard);
-                    Navigator.of(context)
-                        .push(MaterialPageRoute<void>(
-                      builder: (_) => const FirstRunTaskWizard(),
-                    ))
-                        .then((_) {
-                      // Uscendo a meta' si torna all'invito, non al vuoto.
-                      if (ref.read(onboardingProvider).stage ==
-                          OnboardingStage.taskWizard) {
-                        ref
-                            .read(appProvider.notifier)
-                            .setStage(OnboardingStage.taskIntro);
-                      }
-                    });
-                    return;
-                  }
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(builder: (_) => const TaskWizard()),
                   );
@@ -174,7 +146,6 @@ class _CoreHub extends ConsumerWidget {
       builder: (context, candidate, rejected) {
         final hot = candidate.isNotEmpty;
         return AnimatedContainer(
-          key: coreHubKey,
           duration: const Duration(milliseconds: 160),
           padding: const EdgeInsets.all(15),
           decoration: BoxDecoration(

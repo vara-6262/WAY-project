@@ -14,8 +14,7 @@ import '../models/sabus_scoring.dart';
 import '../state/providers.dart';
 import '../theme/way_theme.dart';
 import 'home_screen.dart';
-import 'places_screen.dart';
-import 'tasks_screen.dart';
+import 'habits_screen.dart';
 import 'trend_screen.dart';
 
 /// Permette al tutorial di cambiare schermata senza passare per il
@@ -144,9 +143,12 @@ class ShellState extends ConsumerState<Shell> {
               controller: _controller,
               onPageChanged: (i) => setState(() => _index = i),
               children: [
-                HomeScreen(onOpenPlaces: () => goTo(2)),
-                const TasksScreen(),
-                const PlacesScreen(),
+                HomeScreen(onOpenPlaces: () {
+                  ref.read(habitsViewProvider.notifier).state =
+                      HabitsView.places;
+                  goTo(1);
+                }),
+                const HabitsScreen(),
                 const TrendScreen(),
               ],
             ),
@@ -184,9 +186,8 @@ class _TabBar extends StatelessWidget {
     final c = context.c;
     final s = context.s;
     final items = <({IconData icon, String label})>[
-      (icon: Icons.home_outlined, label: s.navHome),
-      (icon: Icons.checklist_outlined, label: s.navTasks),
-      (icon: Icons.place_outlined, label: s.navPlaces),
+      (icon: Icons.today_outlined, label: s.navToday),
+      (icon: Icons.checklist_outlined, label: s.navHabits),
       (icon: Icons.show_chart_outlined, label: s.navTrend),
     ];
     return SafeArea(
@@ -217,7 +218,6 @@ class _TabBar extends StatelessWidget {
                     onTap: () => onTap(i),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 180),
-                      key: i == 2 ? placesTabKey : null,
                       decoration: BoxDecoration(
                         color: i == index ? c.surface3 : Colors.transparent,
                         borderRadius: BorderRadius.circular(999),

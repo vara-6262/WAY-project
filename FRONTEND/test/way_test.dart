@@ -1,10 +1,14 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:way/data/packs.dart';
+import 'package:way/state/providers.dart';
 import 'package:way/data/dates.dart';
 import 'package:way/data/seed.dart';
 import 'package:way/models/app_data.dart';
 import 'package:way/models/models.dart';
 import 'package:way/models/sabus_scoring.dart';
-import 'package:way/screens/first_run_wizard.dart';
+import 'package:way/data/icon_keywords.dart';
 
 void main() {
   test('la difficolta segue il livello', () {
@@ -133,5 +137,93 @@ void main() {
     expect(r, greaterThan(0.0));
     expect(r, lessThan(0.5)); // una task su molte non azzera il bonus
   });
-}
 
+  group('ancore condivise risolte all applicazione del pack', () {
+    Future<ProviderContainer> make() async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final c = ProviderContainer(overrides: [
+        prefsProvider.overrideWithValue(prefs),
+        bootstrapProvider.overrideWithValue(Bootstrap(
+            mode: PrototypeMode.zero, data: buildEmptyData())),
+      ]);
+      addTearDown(c.dispose);
+      return c;
+    }
+
+    Task bySeed(AppData d, String pack, String key) =>
+        d.tasks.firstWhere((t) => t.packId == pack && t.packSeedKey == key);
+
+    test('il secondo pack aggancia l ancora del primo, senza doppioni',
+        () async {
+      final c = await make();
+      final n = c.read(appProvider.notifier);
+      n.applyPack(habitPackById('circadian')!);
+      n.applyPack(habitPackById('morning')!);
+      final d = c.read(appProvider);
+      final wake = bySeed(d, 'circadian', 'wake');
+      expect(bySeed(d, 'morning', 'shower').triggerId, wake.id);
+      expect(d.tasks.where((t) => t.anchorKey == 'wake').length, 1);
+    });
+
+    test('l ancora che arriva dopo collega chi la aspettava', () async {
+      final c = await make();
+      final n = c.read(appProvider.notifier);
+      n.applyPack(habitPackById('morning')!);
+      var shower = bySeed(c.read(appProvider), 'morning', 'shower');
+      expect(shower.triggerId, isNull);
+      expect(shower.triggerAnchorKey, 'wake');
+      n.applyPack(habitPackById('circadian')!);
+      final d = c.read(appProvider);
+      shower = bySeed(d, 'morning', 'shower');
+      expect(shower.triggerId, bySeed(d, 'circadian', 'wake').id);
+      expect(shower.triggerAnchorKey, isNull);
+    });
+
+    test('togliendo il pack, l ancora usata da un altro pack resta', () async {
+      final c = await make();
+      final n = c.read(appProvider.notifier);
+      n.applyPack(habitPackById('circadian')!);
+      n.applyPack(habitPackById('morning')!);
+      final wakeId = bySeed(c.read(appProvider), 'circadian', 'wake').id;
+      n.removePack('circadian');
+      final d = c.read(appProvider);
+      expect(d.taskById(wakeId)?.packId, 'morning');
+      expect(d.tasksInScope().any((t) => t.id == wakeId), isTrue);
+    });
+
+    test('i salvataggi vecchi tengono la primaria scelta', () {
+      final d = buildEmptyData();
+      final j = d.toJson();
+      Map<String, dynamic> task(String id, {String? anchor, String? trig}) =>
+          Task(
+            id: id,
+            name: id,
+            iconKey: 'check',
+            description: '',
+            days: const [0, 1, 2, 3, 4, 5, 6],
+            criteria: const [],
+            kind: TaskKind.complete,
+            reward: RewardCurve.linear,
+            target: 1,
+            start: 0,
+            end: 23,
+            period: DomainPeriod.daily,
+            tau: 14,
+            packId: 'p',
+            level: 0,
+            anchorKey: anchor,
+            triggerAnchorKey: trig,
+          ).toJson();
+      j['tasks'] = [
+        task('a', anchor: 'wake'),
+        task('b', anchor: 'wake'),
+        task('dep', trig: 'wake'),
+      ];
+      j['anchorPrimary'] = {'wake': 'b'};
+      final back = AppData.fromJson(j);
+      expect(back.tasks.map((t) => t.id), ['b', 'dep']);
+      expect(back.taskById('dep')!.triggerId, 'b');
+    });
+  });
+}

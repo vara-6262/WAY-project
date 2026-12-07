@@ -13,13 +13,12 @@ import 'wizard_scaffold.dart';
 
 /// Creazione o modifica di un ambiente: riconoscimento e carico.
 class PlaceWizard extends ConsumerStatefulWidget {
-  const PlaceWizard({super.key, this.existing, this.guided = false});
+  const PlaceWizard({super.key, this.existing});
 
   final Place? existing;
 
   /// In modalita' guidata le due schermate parlano la lingua del tutorial:
   /// la spiegazione sta addosso alla domanda, non in pagine separate.
-  final bool guided;
 
   @override
   ConsumerState<PlaceWizard> createState() => _PlaceWizardState();
@@ -65,13 +64,8 @@ class _PlaceWizardState extends ConsumerState<PlaceWizard> {
         taskIds: _taskIds,
       );
       controller.addPlace(place);
-      if (widget.guided) controller.finishOnboarding();
       Navigator.of(context).pop();
-      showToast(
-        context,
-        context.s.envCreated(place.name),
-        widget.guided ? context.s.setupComplete : '',
-      );
+      showToast(context, context.s.envCreated(place.name));
     } else {
       controller.updatePlace(
         existing.copyWith(
@@ -92,14 +86,8 @@ class _PlaceWizardState extends ConsumerState<PlaceWizard> {
     return WizardScaffold(
       stepIndex: _step,
       stepCount: 2,
-      title: widget.guided
-          ? (_step == 0 ? context.s.pwTitleRecog : context.s.pwTitleLoad)
-          : (_step == 0 ? context.s.wizStepRecognition : context.s.pwStepLoad),
-      subtitle: widget.guided
-          ? (_step == 0
-              ? context.s.pwSubRecog
-              : context.s.pwSubLoad)
-          : (_step == 0
+      title: (_step == 0 ? context.s.wizStepRecognition : context.s.pwStepLoad),
+      subtitle: (_step == 0
               ? context.s.pwSub2Recog
               : context.s.pwSub2Load),
       nextLabel: _step == 0 ? context.s.continueLabel : (editing ? context.s.save : context.s.createEnvironment),

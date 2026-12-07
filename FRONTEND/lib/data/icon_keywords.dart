@@ -128,3 +128,6 @@ String? suggestIcon(String name) {
   }
   return best;
 }
+
+/// Come [suggestIcon], ma ricade sull'icona generica 'check'.
+String guessIcon(String name) => suggestIcon(name) ?? 'check';

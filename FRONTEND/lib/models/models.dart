@@ -149,17 +149,17 @@ class Task {
   /// Durata (minuti) della finestra che si apre al completamento del trigger.
   final int windowMinutes;
 
-  /// Identita' di ancora condivisa tra pack (es. 'wake', 'breakfast'): due task
-  /// con lo stesso anchorKey sono "la stessa ancora"; l'utente sceglie quale
-  /// tenere primaria, le altre vengono soppresse.
+  /// Identita' di ancora condivisa tra pack (es. 'wake', 'breakfast'): quando
+  /// un pack porta un'ancora che esiste gia', riusa quella task invece di
+  /// crearne un doppione (risolto una volta, all'applicazione del pack).
   final String? anchorKey;
 
-  /// Codipendenza per ancora (dinamica, cross-pack): dipende dalla task
-  /// PRIMARIA con questo anchorKey, risolta a runtime. Alternativa a triggerId
-  /// (fisso, scelto dall'utente nel wizard).
+  /// Ancora attesa ma non ancora presente (es. il pack Mattina vuole 'wake'
+  /// prima che arrivi Circadiano). Finche' resta qui la task e' libera; quando
+  /// un pack porta l'ancora diventa un triggerId vero e questo campo si svuota.
   final String? triggerAnchorKey;
 
-  bool get isCodependent => triggerId != null || triggerAnchorKey != null;
+  bool get isCodependent => triggerId != null;
 
   /// Ruggine: trascuramento accumulato [0,1]. Cresce in modo asintotico quando
   /// la task viene mancata, si ripara in modo lineare con la costanza. Abbassa

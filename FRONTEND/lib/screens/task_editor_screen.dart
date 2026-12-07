@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:way/models/app_data.dart';
 import 'package:way/screens/wizard_scaffold.dart';
 
 import '../fx/fx_controller.dart';
 import '../l10n/strings.dart';
 import '../fx/reward.dart';
+import '../data/glyphs.dart';
 import '../models/models.dart';
 import '../models/sabus_scoring.dart';
 import '../state/providers.dart';
@@ -14,10 +14,10 @@ import '../widgets/common.dart';
 import '../widgets/domain_editor.dart';
 
 /// Editor unico e compatto di una task (una sola schermata), riusato per
-/// modifica / upgrade / riconfigurazione. Niente nome/icona (si cambiano dal
-/// "Rinomina", indipendente dal level-up). Vista veloce = requisiti + timeframe;
-/// tipo e target sotto "Altre opzioni". Tutto precompilato: se non tocchi nulla
-/// resta com'e'. La creazione resta nel wizard.
+/// modifica / upgrade / riconfigurazione. Nome e icona stanno in cima e si
+/// cambiano sempre; le condizioni (requisiti, orari, tipo) solo finche' la task
+/// e' modificabile o al level up. Tipo e target sotto "Altre opzioni". Tutto
+/// precompilato: se non tocchi nulla resta com'e'. La creazione resta nel wizard.
 class TaskEditorScreen extends ConsumerStatefulWidget {
   const TaskEditorScreen({super.key, required this.taskId, required this.mode});
 
@@ -29,6 +29,8 @@ class TaskEditorScreen extends ConsumerStatefulWidget {
 }
 
 class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
+  late final TextEditingController _name;
+  late String _iconKey;
   late final List<TextEditingController> _reqs;
   late final TextEditingController _target;
   late final Set<int> _days;
@@ -40,7 +42,6 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
   late int _tau;
   late bool _codependent;
   String? _triggerId;
-  String? _triggerAnchorKey;
   late int _windowMinutes;
   bool _downgrade = false;
   bool _advanced = false;
@@ -60,6 +61,8 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
   }
 
   void _initFrom(Task t) {
+    _name = TextEditingController(text: t.name);
+    _iconKey = t.iconKey;
     _reqs = [for (final c in t.criteria) TextEditingController(text: c.text)];
     if (_reqs.isEmpty) _reqs.add(TextEditingController());
     _target = TextEditingController(
@@ -73,7 +76,6 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
     _tau = t.tau;
     _codependent = t.triggerId != null;
     _triggerId = t.triggerId;
-    _triggerAnchorKey = t.triggerAnchorKey;
     _windowMinutes = t.windowMinutes;
     if (widget.mode == TaskEditMode.upgrade) _applyHint(t);
     _init = true;
@@ -121,6 +123,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
         c.dispose();
       }
       _target.dispose();
+      _name.dispose();
     }
     super.dispose();
   }
@@ -134,7 +137,12 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
       _kind == TaskKind.complete || _kind == TaskKind.measure;
   bool get _isAbst => _kind == TaskKind.abstinence;
   bool get _isCodep =>
-      _canCodep && (_codependent || _triggerAnchorKey != null);
+      _canCodep && _codependent;
+
+  /// In modifica semplice, fuori dalla finestra di edit (o per le task di un
+  /// pack) le condizioni restano ferme: si cambiano solo nome e icona.
+  bool _locked(Task t) =>
+      widget.mode == TaskEditMode.edit && !(t.editable && !t.isPackTask);
 
   String _label(BuildContext context) => switch (widget.mode) {
         TaskEditMode.upgrade => 'LEVEL UP',
@@ -186,6 +194,32 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
                 children: [
+                  // ---- NOME E ICONA (sempre modificabili) ----
+                  LabeledField(
+                      label: context.s.name,
+                      controller: _name,
+                      hint: context.s.nameHint),
+                  const SizedBox(height: 12),
+                  IconPicker(
+                    icons: taskIcons,
+                    selected: _iconKey,
+                    onSelect: (k) => setState(() => _iconKey = k),
+                  ),
+                  const SizedBox(height: 18),
+                  if (_locked(t)) ...[
+                    Text(context.s.conditionsLocked,
+                        style: WayFonts.ui(size: 12.5, color: c.inkSoft)),
+                    if (t.period == DomainPeriod.weekly) ...[
+                      const SizedBox(height: 12),
+                      GhostButton(
+                        label: context.s.convertToDaily,
+                        onPressed: () {
+                          ref.read(appProvider.notifier).convertToDaily(t);
+                          showToast(context, context.s.convertToDaily);
+                        },
+                      ),
+                    ],
+                  ] else ...[
                   if (_hintText(context) != null) ...[
                     Container(
                       padding: const EdgeInsets.all(12),
@@ -303,6 +337,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
                         ),
                       ),
                   ],
+                  ],
                 ],
               ),
             ),
@@ -385,23 +420,18 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
 
   Widget _codepEditor(dynamic c, Task self) {
     final data = ref.watch(appProvider);
-    final isAnchor = _triggerAnchorKey != null;
-    final triggers = isAnchor
-        ? <Task>[]
-        : data.tasks
-            .where((t) =>
-                t.id != self.id &&
-                t.triggerId != self.id &&
-                (t.kind == TaskKind.complete || t.kind == TaskKind.measure))
-            .toList();
-    final Task? trig = isAnchor
-        ? data.taskById(data.resolveTriggerId(self) ?? '')
-        : (triggers.isEmpty
-            ? null
-            : triggers.firstWhere((t) => t.id == _triggerId,
-                orElse: () => triggers.first));
-    if (!isAnchor && trig != null && _triggerId != trig.id) _triggerId = trig.id;
-    if (!isAnchor && triggers.isEmpty) {
+    final triggers = data.tasks
+        .where((t) =>
+            t.id != self.id &&
+            t.triggerId != self.id &&
+            (t.kind == TaskKind.complete || t.kind == TaskKind.measure))
+        .toList();
+    final Task? trig = triggers.isEmpty
+        ? null
+        : triggers.firstWhere((t) => t.id == _triggerId,
+            orElse: () => triggers.first);
+    if (trig != null && _triggerId != trig.id) _triggerId = trig.id;
+    if (triggers.isEmpty) {
       return ExplainBox(context.s.codepNoTriggers);
     }
 
@@ -429,7 +459,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!isAnchor) ...[
+        ...[
           Text(context.s.codepTrigger,
               style: WayFonts.label(color: c.inkFaint, size: 9)),
           const SizedBox(height: 6),
@@ -529,7 +559,22 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
     final t = _task;
     if (t == null) return;
     final notifier = ref.read(appProvider.notifier);
-    final codep = _isCodep && (_triggerId != null || _triggerAnchorKey != null);
+    final name = _name.text.trim().isEmpty ? t.name : _name.text.trim();
+    // Nome e icona vanno applicati alla versione aggiornata della task
+    // (dopo upgrade/riconfigurazione), mai a una copia vecchia.
+    void rename() {
+      final cur = _task;
+      if (cur != null && (name != cur.name || _iconKey != cur.iconKey)) {
+        notifier.renameTask(cur, name: name, iconKey: _iconKey);
+      }
+    }
+
+    if (_locked(t)) {
+      rename();
+      Navigator.of(context).maybePop();
+      return;
+    }
+    final codep = _isCodep && _triggerId != null;
     final reqs = _reqTexts;
     final days = _isAbst
         ? const [0, 1, 2, 3, 4, 5, 6]
@@ -586,8 +631,8 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
       case TaskEditMode.create:
         notifier.applyTaskEdit(
           t,
-          name: t.name,
-          iconKey: t.iconKey,
+          name: name,
+          iconKey: _iconKey,
           requirements: reqs,
           kind: _kind,
           target: target,
@@ -602,6 +647,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
         );
         break;
     }
+    rename();
     Navigator.of(context).maybePop();
   }
 }
