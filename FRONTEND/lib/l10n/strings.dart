@@ -172,6 +172,17 @@ class S {
       'Now the task asks for more', 'Ahora la tarea pide más',
       'La tâche en demande plus maintenant');
 
+  String levelUpNowFor(String name) => _p('Sali ora: $name',
+      'Level up now: $name', 'Sube ya: $name', 'Monte maintenant : $name');
+  String get levelUpSuggestedHint => _p('Consigliato: la task è diventata facile',
+      'Suggested: the task has become easy', 'Sugerido: la tarea se volvió fácil',
+      'Conseillé : la tâche est devenue facile');
+  String rustyChipLabel(String name, int health) => _p(
+      '$name, arrugginita, salute $health%. Apri i dettagli',
+      '$name, rusty, health $health%. Open details',
+      '$name, oxidada, salud $health%. Abrir detalles',
+      '$name, rouillée, santé $health %. Ouvrir les détails');
+
   // --- generali ---
   String get ok => 'OK';
   String get cancel => _p('Annulla', 'Cancel', 'Cancelar', 'Annuler');

@@ -213,7 +213,13 @@ class _TabBar extends StatelessWidget {
             children: [
               for (var i = 0; i < items.length; i++)
                 Expanded(
-                  child: GestureDetector(
+                  child: Semantics(
+                    button: true,
+                    selected: i == index,
+                    label: items[i].label,
+                    excludeSemantics: true,
+                    onTap: () => onTap(i),
+                    child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () => onTap(i),
                     child: AnimatedContainer(
@@ -243,6 +249,7 @@ class _TabBar extends StatelessWidget {
                         ],
                       ),
                     ),
+                  ),
                   ),
                 ),
             ],

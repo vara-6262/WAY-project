@@ -434,7 +434,13 @@ class _ToCure extends ConsumerWidget {
           runSpacing: 6,
           children: [
             for (final t in shown)
-              GestureDetector(
+              Semantics(
+                button: true,
+                label: context.s.rustyChipLabel(
+                    t.name, ((1 - data.derivedRust(t).clamp(0.0, 1.0)) * 100).round()),
+                excludeSemantics: true,
+                onTap: () => showTaskDetailSheet(context, ref, t),
+                child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => showTaskDetailSheet(context, ref, t),
                 child: Container(
@@ -460,6 +466,7 @@ class _ToCure extends ConsumerWidget {
                             size: 12, weight: FontWeight.w600, color: c.ink)),
                   ]),
                 ),
+              ),
               ),
             if (rusty.length > shown.length)
               Padding(
@@ -1321,18 +1328,25 @@ class _EarlyUpgradeChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
+    void open() => Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => task.isPackTask
+            ? PackUpgradeScreen(taskId: task.id)
+            : TaskEditorScreen(taskId: task.id, mode: TaskEditMode.upgrade)));
     return Semantics(
       button: true,
-      label: context.s.levelUpNow,
+      label: context.s.levelUpNowFor(task.name),
+      hint: highlighted ? context.s.levelUpSuggestedHint : null,
       excludeSemantics: true,
+      onTap: open,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => task.isPackTask
-                ? PackUpgradeScreen(taskId: task.id)
-                : TaskEditorScreen(
-                    taskId: task.id, mode: TaskEditMode.upgrade))),
-        child: Container(
+        onTap: open,
+        // Pillola piccola, area di tocco da 48 (minimo consigliato).
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+          child: Center(
+            widthFactor: 1,
+            child: Container(
           padding: const EdgeInsets.fromLTRB(9, 5, 10, 5),
           decoration: BoxDecoration(
             color: highlighted ? c.easy : Colors.transparent,
@@ -1349,6 +1363,8 @@ class _EarlyUpgradeChip extends StatelessWidget {
                     weight: FontWeight.w700,
                     color: highlighted ? c.surface : c.inkSoft)),
           ]),
+        ),
+          ),
         ),
       ),
     );
