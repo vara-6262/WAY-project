@@ -1,0 +1,13 @@
+// Cloudflare Worker che serve la landing statica di WAY (cartella landing/).
+// "name" deve coincidere con il nome del Worker nella dashboard Cloudflare.
+{
+  "name": "way-project",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./landing",
+    // /en/ e /privacy/ servono la rispettiva index.html
+    "html_handling": "auto-trailing-slash",
+    // pagine inesistenti: landing/404.html con stato 404
+    "not_found_handling": "404-page"
+  }
+}
