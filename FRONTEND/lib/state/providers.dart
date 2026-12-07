@@ -550,17 +550,6 @@ class AppController extends Notifier<AppData> {
   void convertToDaily(Task t) =>
       updateTask(t.copyWith(period: DomainPeriod.daily));
 
-  /// Check -> mantenimento. Lo streak riparte (i valori del log si invertono
-  /// di significato tra i due tipi). Richiede almeno un criterio.
-  void convertToMaintenance(Task t) {
-    if (t.kind != TaskKind.complete || t.criteria.isEmpty) return;
-    updateTask(t.copyWith(
-      kind: TaskKind.maintenance,
-      fail: 0,
-      streakSince: Dates.today(),
-    ));
-  }
-
   void archiveTask(Task t) => updateTask(t.copyWith(archived: true));
 
   /// Riabilita una task archiviata, ripartendo da zero (streak fresco e foglio

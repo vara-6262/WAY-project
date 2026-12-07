@@ -552,35 +552,15 @@ Future<void> showTaskDetailSheet(
           style: WayFonts.ui(size: 12.5, color: c.inkSoft),
         ),
         const SizedBox(height: 18),
-        // Rinomina + icona: sempre disponibili (non cambiano le condizioni).
+        // Editor unico: nome e icona sempre, condizioni quando consentito.
         GhostButton(
-          label: context.s.renameTask,
+          label: context.s.editTask,
           onPressed: () {
             Navigator.of(ctx).pop();
-            showRenameSheet(context, ref, task);
+            showEditTaskSheet(context, ref, task);
           },
         ),
         const SizedBox(height: 8),
-        if (task.editable && !task.isPackTask) ...[
-          GhostButton(
-            label: context.s.editTask,
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              showEditTaskSheet(context, ref, task);
-            },
-          ),
-          const SizedBox(height: 8),
-        ],
-        if (task.period == DomainPeriod.weekly) ...[
-          GhostButton(
-            label: context.s.convertToDaily,
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              ref.read(appProvider.notifier).convertToDaily(task);
-            },
-          ),
-          const SizedBox(height: 8),
-        ],
         // Il cambio tipo (check -> mantenimento/numero) ora si fa dall'editor
         // unico (Modifica), non piu' con un pulsante dedicato.
         if (task.archived) ...[
@@ -992,73 +972,9 @@ String _num(double v) =>
 /// archivio, quindi passare dall'una all'altra non distrugge il lavoro.
 
 /// Rinomina + cambio icona: sempre disponibile, separato dall'edit condizioni.
-Future<void> showRenameSheet(BuildContext context, WidgetRef ref, Task task) =>
-    showAppSheet<void>(context, builder: (ctx) => _RenameSheet(task: task));
-
-class _RenameSheet extends ConsumerStatefulWidget {
-  const _RenameSheet({required this.task});
-  final Task task;
-  @override
-  ConsumerState<_RenameSheet> createState() => _RenameSheetState();
-}
-
-class _RenameSheetState extends ConsumerState<_RenameSheet> {
-  late final TextEditingController _name;
-  late String _iconKey;
-
-  @override
-  void initState() {
-    super.initState();
-    _name = TextEditingController(text: widget.task.name);
-    _iconKey = widget.task.iconKey;
-  }
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    final s = context.s;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SheetTitle(s.renameTask, subtitle: s.renameNote),
-        const SizedBox(height: 16),
-        LabeledField(label: s.name, controller: _name, hint: s.nameHint),
-        const SizedBox(height: 16),
-        Text(s.icon, style: WayFonts.label(color: c.inkFaint, size: 9.5)),
-        const SizedBox(height: 7),
-        IconPicker(
-          icons: taskIcons,
-          selected: _iconKey,
-          onSelect: (k) => setState(() => _iconKey = k),
-        ),
-        const SizedBox(height: 16),
-        PrimaryButton(
-          label: s.save,
-          onPressed: () {
-            final name = _name.text.trim();
-            if (name.isEmpty) return;
-            ref
-                .read(appProvider.notifier)
-                .renameTask(widget.task, name: name, iconKey: _iconKey);
-            Navigator.of(context).pop();
-          },
-        ),
-      ],
-    );
-  }
-}
-
 /// Apre l'editor unico e compatto in modalita' modifica: una sola schermata
 /// (requisiti + timeframe, tipo/target sotto "Altre opzioni"), cosi' da poter
-/// riscrivere tipo, requisiti e timeframe in un posto solo. Nome e icona si
-/// cambiano dal "Rinomina", indipendente dall'editor.
+/// riscrivere nome, icona, tipo, requisiti e timeframe in un posto solo.
 void showEditTaskSheet(BuildContext context, WidgetRef ref, Task task) {
   Navigator.of(context).push(
     MaterialPageRoute<void>(

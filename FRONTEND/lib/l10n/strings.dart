@@ -923,13 +923,15 @@ class S {
 
   String get editTask =>
       _p('Modifica task', 'Edit task', 'Editar tarea', 'Modifier la tâche');
-  String get renameTask =>
-      _p('Rinomina', 'Rename', 'Renombrar', 'Renommer');
-  String get renameNote => _p(
-      'Nome e icona si possono cambiare sempre.',
-      'Name and icon can be changed anytime.',
-      'El nombre y el icono se pueden cambiar siempre.',
-      'Le nom et l’icône se changent à tout moment.');
+  String get conditionsLocked => _p(
+      'Requisiti, orari e tipo sono fermi: cambiano al prossimo level up. '
+          'Nome e icona si cambiano sempre.',
+      'Requirements, times and type are locked: they change at the next '
+          'level up. Name and icon can be changed anytime.',
+      'Requisitos, horarios y tipo están fijos: cambian en la próxima subida '
+          'de nivel. El nombre y el icono se cambian siempre.',
+      'Exigences, horaires et type sont figés : ils changent au prochain '
+          'niveau. Le nom et l’icône se changent à tout moment.');
 
   String get growthCurve => _p('CURVA DI CRESCITA', 'GROWTH CURVE',
       'CURVA DE CRECIMIENTO', 'COURBE DE CROISSANCE');
@@ -943,9 +945,6 @@ class S {
 
   String get convertToDaily => _p('Converti in giornaliera', 'Convert to daily',
       'Convertir en diaria', 'Convertir en quotidienne');
-  String get convertToMaintenance => _p('Converti in mantenimento',
-      'Convert to maintenance', 'Convertir en mantenimiento',
-      'Convertir en maintien');
   String get convert => _p('Converti', 'Convert', 'Convertir', 'Convertir');
 
   // --- date (nomi localizzati, gia' capitalizzati) ---
