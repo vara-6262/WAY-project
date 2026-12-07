@@ -7,12 +7,6 @@ import 'package:flutter/material.dart';
 /// di un widget in coordinate dello strato dei coriandoli.
 final GlobalKey fxAreaKey = GlobalKey();
 
-/// Bersagli del riflettore del primo utilizzo.
-final GlobalKey taskCreateKey = GlobalKey();
-final GlobalKey coreHubKey = GlobalKey();
-final GlobalKey placesTabKey = GlobalKey();
-final GlobalKey placeCreateKey = GlobalKey();
-
 /// L'anello della Home: origine dei coriandoli del target giornaliero.
 final GlobalKey ringKey = GlobalKey();
 

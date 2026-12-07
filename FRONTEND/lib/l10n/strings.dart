@@ -623,8 +623,6 @@ class S {
       _p('Non fatto', 'Not done', 'No hecho', 'Pas fait');
 
   // --- places & place wizard ---
-  String get placesEyebrow => _p('Contesto', 'Context', 'Contexto', 'Contexte');
-  String get placesTitle => 'Places';
   String get emptyHub =>
       _p("Svuota l'hub", 'Clear the hub', 'Vaciar el hub', 'Vider le hub');
   String get noActiveEnv => _p(
@@ -902,10 +900,11 @@ class S {
   String get obGo => _p('Entra in WAY', 'Enter WAY', 'Entrar en WAY', 'Entrer dans WAY');
 
   // --- onboarding flow & nav ---
-  String get navHome => 'Home';
-  String get navTasks => 'Tasks';
-  String get navPlaces => 'Places';
-  String get navTrend => 'Trend';
+  String get navToday => _p('Oggi', 'Today', 'Hoy', 'Aujourd’hui');
+  String get navHabits => _p('Abitudini', 'Habits', 'Hábitos', 'Habitudes');
+  String get navTrend => _p('Andamento', 'Progress', 'Progreso', 'Progrès');
+  String get habitsTasks => _p('Task', 'Tasks', 'Tareas', 'Tâches');
+  String get habitsPlaces => _p('Ambienti', 'Places', 'Entornos', 'Lieux');
 
   String get signLabel => _p('SEGNO', 'SIGN', 'SIGNO', 'SIGNE');
   String get dragHereEnv => _p('TRASCINA QUI UN AMBIENTE',

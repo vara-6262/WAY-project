@@ -9,7 +9,6 @@ import '../data/glyphs.dart';
 import '../l10n/strings.dart';
 import '../models/app_data.dart';
 import '../models/models.dart';
-import '../fx/anchors.dart';
 import '../sheets/sheets.dart';
 import '../state/providers.dart';
 import '../theme/way_theme.dart';
@@ -30,7 +29,6 @@ class PlacesScreen extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ScreenHeader(eyebrow: context.s.placesEyebrow, title: context.s.placesTitle),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),
@@ -52,7 +50,6 @@ class PlacesScreen extends ConsumerWidget {
               const SizedBox(height: 20),
               const SectionLabel('I tuoi ambienti'),
               PrimaryButton(
-                key: placeCreateKey,
                 label: context.s.createEnv,
                 icon: Icons.add_rounded,
                 onPressed: () {
