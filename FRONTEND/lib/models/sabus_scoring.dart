@@ -194,7 +194,7 @@ extension SabusScoring on AppData {
     for (var i = 0; i < 400 && n < window; i++) {
       if (floor != null && day.isBefore(Dates.dayOf(floor))) break;
       if (appliesOn(t, day) && taskCounts(t, day)) {
-        final trigId = resolveTriggerId(t);
+        final trigId = t.triggerId;
         final done = doneMinute(t.id, day);
         final trigDone = trigId != null ? doneMinute(trigId, day) : null;
         if (done != null && trigDone != null) {
@@ -335,7 +335,7 @@ extension SabusScoring on AppData {
     if (!appliesOn(t, today)) return false;
     if (taskCounts(t, today)) return false;
     if (t.isCodependent) {
-      final trig = resolveTriggerId(t);
+      final trig = t.triggerId;
       if (trig == null) return false;
       final w = windowNow(t);
       return !w.open && doneMinute(trig, today) != null;
@@ -419,7 +419,7 @@ extension SabusScoring on AppData {
   ///   neutra: fuori da numeratore e denominatore, non spezza lo streak.
   bool appliesOn(Task t, DateTime day) {
     if (!t.activeOn(day)) return false;
-    final trig = resolveTriggerId(t);
+    final trig = t.triggerId;
     if (trig == null) return true;
     final tt = taskById(trig);
     if (tt == null) return true; // trigger cancellato: non bloccare la task
@@ -433,7 +433,7 @@ extension SabusScoring on AppData {
   /// fin dall'inizio (checkare il trigger fa salire la %, non scendere).
   bool scheduledOn(Task t, DateTime day) {
     if (!t.activeOn(day)) return false;
-    final trig = resolveTriggerId(t);
+    final trig = t.triggerId;
     if (trig == null) return true;
     final tt = taskById(trig);
     if (tt == null) return true;
@@ -444,7 +444,7 @@ extension SabusScoring on AppData {
   /// Non codipendente -> sempre aperta. Trigger non ancora fatto oggi -> chiusa.
   /// Fatto -> aperta per windowMinutes dal minuto di completamento.
   ({bool open, int? closesAt}) windowNow(Task t) {
-    final trig = resolveTriggerId(t);
+    final trig = t.triggerId;
     if (trig == null) return (open: true, closesAt: null);
     final tt = taskById(trig);
     if (tt == null) return (open: true, closesAt: null);

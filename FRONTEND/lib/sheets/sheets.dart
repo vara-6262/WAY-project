@@ -453,7 +453,7 @@ Future<void> showTaskDetailSheet(
           const SizedBox(height: 6),
           Builder(builder: (_) {
             final data = ref.read(appProvider);
-            final trigId = data.resolveTriggerId(task);
+            final trigId = task.triggerId;
             final trig = data.tasks.where((t) => t.id == trigId);
             final trigName = trig.isNotEmpty ? trig.first.name : '';
             final win = task.windowMinutes <= 0

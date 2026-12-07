@@ -205,15 +205,17 @@ class AppController extends Notifier<AppData> {
   /// Ripara i backup vecchi: le task di un pack salvate prima che la
   /// codipendenza per ancora venisse serializzata tornano come timeframe fisso.
   /// Le ricostruiamo dal blueprint (packId + packSeedKey), unica fonte
-  /// affidabile del loro tipo. Aggiunge soltanto, non rimuove mai.
+  /// affidabile del loro tipo, poi colleghiamo le ancore. Non rimuove task
+  /// salvo doppioni d'ancora (gia' nascosti nella versione precedente).
   AppData _migrateImported(AppData d) {
     var changed = false;
     final tasks = d.tasks.map((t) {
       if (t.packId == null || t.packSeedKey == null) return t;
       final seed = packSeed(t.packId!, t.packSeedKey);
       if (seed == null) return t;
-      final needsAnchor =
-          seed.triggerAnchorKey != null && t.triggerAnchorKey == null;
+      final needsAnchor = seed.triggerAnchorKey != null &&
+          t.triggerId == null &&
+          t.triggerAnchorKey == null;
       final needsKey = seed.anchorKey != null && t.anchorKey == null;
       if (!needsAnchor && !needsKey) return t;
       changed = true;
@@ -221,11 +223,11 @@ class AppController extends Notifier<AppData> {
         triggerAnchorKey: needsAnchor ? seed.triggerAnchorKey : null,
         anchorKey: needsKey ? seed.anchorKey : null,
         // Una codipendente non ha orario fisso: lo normalizziamo.
-        start: seed.triggerAnchorKey != null ? 0 : null,
-        end: seed.triggerAnchorKey != null ? 23 : null,
+        start: needsAnchor ? 0 : null,
+        end: needsAnchor ? 23 : null,
       );
     }).toList();
-    return changed ? d.copyWith(tasks: tasks) : d;
+    return changed ? d.copyWith(tasks: tasks).linkAnchors() : d;
   }
 
   // ---- Rollover / snapshot ----
@@ -353,9 +355,8 @@ class AppController extends Notifier<AppData> {
     final nextLevel = t.level + 1;
     final newKind = kind ??
         (toNumber && t.kind == TaskKind.complete ? TaskKind.measure : t.kind);
-    final anchor = t.triggerAnchorKey != null;
     final isAbst = newKind == TaskKind.abstinence;
-    final codep = (anchor || triggerId != null) && !isAbst;
+    final codep = triggerId != null && !isAbst;
     var up = t.copyWith(
       name: name ?? t.name,
       iconKey: iconKey ?? t.iconKey,
@@ -383,7 +384,7 @@ class AppController extends Notifier<AppData> {
           target: target ?? (t.kind == TaskKind.measure ? t.target : 1));
     }
     if (codep) {
-      final trig = state.taskById(triggerId ?? state.resolveTriggerId(t) ?? '');
+      final trig = state.taskById(triggerId);
       final allowed = trig?.days ?? up.days;
       final clamped = up.days.where(allowed.contains).toList();
       up = up.copyWith(days: clamped.isEmpty ? allowed : clamped);
@@ -417,8 +418,7 @@ class AppController extends Notifier<AppData> {
     String? triggerId,
     int? windowMinutes,
   }) {
-    final anchor = t.triggerAnchorKey != null;
-    final codep = anchor || triggerId != null;
+    final codep = triggerId != null;
     updateTask(t.copyWith(
       name: name,
       iconKey: iconKey ?? t.iconKey,
@@ -512,9 +512,8 @@ class AppController extends Notifier<AppData> {
     int? windowMinutes,
   }) {
     final newKind = kind ?? t.kind;
-    final anchor = t.triggerAnchorKey != null;
     final isAbst = newKind == TaskKind.abstinence;
-    final codep = (anchor || triggerId != null) && !isAbst;
+    final codep = triggerId != null && !isAbst;
     var r = t.copyWith(
       name: name ?? t.name,
       iconKey: iconKey ?? t.iconKey,
@@ -538,7 +537,7 @@ class AppController extends Notifier<AppData> {
     }
     if (downgrade) r = r.copyWith(level: t.level > 0 ? t.level - 1 : 0);
     if (codep) {
-      final trig = state.taskById(triggerId ?? state.resolveTriggerId(t) ?? '');
+      final trig = state.taskById(triggerId);
       final allowed = trig?.days ?? r.days;
       final clamped = r.days.where(allowed.contains).toList();
       r = r.copyWith(days: clamped.isEmpty ? allowed : clamped);
@@ -738,8 +737,17 @@ class AppController extends Notifier<AppData> {
     final today = Dates.today();
     final editUntil = DateTime.now().add(const Duration(hours: 12));
     final ids = {for (final s in pack.seeds) s.localKey: newId()};
+    // Ancore gia' presenti (portate da un altro pack): si riusano, niente
+    // doppioni da scegliere dopo.
+    final existingAnchor = <String, String>{
+      for (final t in state.tasks)
+        if (t.anchorKey != null && !t.archived) t.anchorKey!: t.id,
+    };
     final newTasks = <Task>[];
     for (final s in pack.seeds) {
+      if (s.anchorKey != null && existingAnchor.containsKey(s.anchorKey)) {
+        continue;
+      }
       final isCodep = s.triggerAnchorKey != null;
       newTasks.add(Task(
         id: ids[s.localKey]!,
@@ -755,7 +763,7 @@ class AppController extends Notifier<AppData> {
         end: isCodep ? 23 : s.end,
         period: DomainPeriod.daily,
         tau: 14,
-        // Codipendenza per ancora (dinamica, cross-pack): niente id fisso.
+        // Ancora attesa: linkAnchors la trasforma in triggerId se esiste.
         triggerAnchorKey: s.triggerAnchorKey,
         anchorKey: s.anchorKey,
         windowMinutes: s.windowMinutes,
@@ -767,33 +775,34 @@ class AppController extends Notifier<AppData> {
         editableUntil: editUntil,
       ));
     }
-    _write(state.copyWith(
-      tasks: [...state.tasks, ...newTasks],
-      pausedPackIds:
-          state.pausedPackIds.where((id) => id != pack.id).toSet(),
-    ));
+    _write(state
+        .copyWith(
+          tasks: [...state.tasks, ...newTasks],
+          pausedPackIds:
+              state.pausedPackIds.where((id) => id != pack.id).toSet(),
+        )
+        .linkAnchors());
   }
 
-  /// Rimuove interamente un pack (tutte le sue task).
+  /// Rimuove un pack. Un'ancora che serve ancora a un altro pack non sparisce:
+  /// passa a quel pack, cosi' le sue dipendenti restano agganciate.
   void removePack(String packId) {
-    final remaining = state.tasks.where((t) => t.packId != packId).toList();
-    final remIds = remaining.map((t) => t.id).toSet();
-    final ap = {
-      for (final e in state.anchorPrimary.entries)
-        if (remIds.contains(e.value)) e.key: e.value
-    };
+    final heir = <String, String>{}; // id ancora -> pack che la eredita
+    for (final t in state.tasks) {
+      if (t.packId == null || t.packId == packId || t.triggerId == null) continue;
+      final trig = state.taskById(t.triggerId!);
+      if (trig != null && trig.packId == packId) heir[trig.id] = t.packId!;
+    }
+    final remaining = [
+      for (final t in state.tasks)
+        if (t.packId != packId)
+          t
+        else if (heir.containsKey(t.id))
+          t.copyWith(packId: heir[t.id])
+    ];
     _write(state.copyWith(
       tasks: remaining,
       pausedPackIds: state.pausedPackIds.where((id) => id != packId).toSet(),
-      anchorPrimary: ap,
-    ));
-  }
-
-  /// Imposta quale task e' primaria per un'ancora (scelta dell'utente nel
-  /// dialog di conflitto). Le altre task con lo stesso anchorKey si sopprimono.
-  void setAnchorPrimary(String anchorKey, String taskId) {
-    _write(state.copyWith(
-      anchorPrimary: {...state.anchorPrimary, anchorKey: taskId},
     ));
   }
 
@@ -858,7 +867,7 @@ class AppController extends Notifier<AppData> {
     if (wasDone && !isDone) {
       for (final dep in state.tasks) {
         if (dep.id == task.id || !dep.isCodependent) continue;
-        if (state.resolveTriggerId(dep) != task.id) continue;
+        if (dep.triggerId != task.id) continue;
         if ((entry[dep.id] ?? 0) > 0) entry[dep.id] = 0.0;
       }
     }

@@ -488,13 +488,6 @@ class S {
       _p('Anteprima', 'Preview', 'Vista previa', 'Aperçu');
   String get packContains => _p('COSA CONTIENE', 'WHAT IT CONTAINS',
       'QUÉ CONTIENE', 'CE QU’IL CONTIENT');
-  String get anchorConflictTitle => _p('Task in comune', 'Shared task',
-      'Tarea en común', 'Tâche partagée');
-  String get anchorConflictBody => _p(
-      'Piu\' pacchetti usano la stessa task. Scegli quale tenere attiva: le altre restano in pausa finche\' tieni entrambi i pacchetti.',
-      'More than one pack uses the same task. Pick which one stays active: the others stay paused while you keep both packs.',
-      'Varios paquetes usan la misma tarea. Elige cuál mantener activa: las demás quedan en pausa mientras conserves ambos paquetes.',
-      'Plusieurs packs utilisent la même tâche. Choisis laquelle garder active : les autres restent en pause tant que tu gardes les deux packs.');
   String get packAdd => _p('Aggiungi il pacchetto', 'Add this pack',
       'Añadir el paquete', 'Ajouter le pack');
   String packAdded(String name) => _p('"$name" aggiunto', '"$name" added',

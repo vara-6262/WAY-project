@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:way/models/app_data.dart';
 import 'package:way/screens/wizard_scaffold.dart';
 
 import '../fx/fx_controller.dart';
@@ -43,7 +42,6 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
   late int _tau;
   late bool _codependent;
   String? _triggerId;
-  String? _triggerAnchorKey;
   late int _windowMinutes;
   bool _downgrade = false;
   bool _advanced = false;
@@ -78,7 +76,6 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
     _tau = t.tau;
     _codependent = t.triggerId != null;
     _triggerId = t.triggerId;
-    _triggerAnchorKey = t.triggerAnchorKey;
     _windowMinutes = t.windowMinutes;
     if (widget.mode == TaskEditMode.upgrade) _applyHint(t);
     _init = true;
@@ -140,7 +137,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
       _kind == TaskKind.complete || _kind == TaskKind.measure;
   bool get _isAbst => _kind == TaskKind.abstinence;
   bool get _isCodep =>
-      _canCodep && (_codependent || _triggerAnchorKey != null);
+      _canCodep && _codependent;
 
   /// In modifica semplice, fuori dalla finestra di edit (o per le task di un
   /// pack) le condizioni restano ferme: si cambiano solo nome e icona.
@@ -423,23 +420,18 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
 
   Widget _codepEditor(dynamic c, Task self) {
     final data = ref.watch(appProvider);
-    final isAnchor = _triggerAnchorKey != null;
-    final triggers = isAnchor
-        ? <Task>[]
-        : data.tasks
-            .where((t) =>
-                t.id != self.id &&
-                t.triggerId != self.id &&
-                (t.kind == TaskKind.complete || t.kind == TaskKind.measure))
-            .toList();
-    final Task? trig = isAnchor
-        ? data.taskById(data.resolveTriggerId(self) ?? '')
-        : (triggers.isEmpty
-            ? null
-            : triggers.firstWhere((t) => t.id == _triggerId,
-                orElse: () => triggers.first));
-    if (!isAnchor && trig != null && _triggerId != trig.id) _triggerId = trig.id;
-    if (!isAnchor && triggers.isEmpty) {
+    final triggers = data.tasks
+        .where((t) =>
+            t.id != self.id &&
+            t.triggerId != self.id &&
+            (t.kind == TaskKind.complete || t.kind == TaskKind.measure))
+        .toList();
+    final Task? trig = triggers.isEmpty
+        ? null
+        : triggers.firstWhere((t) => t.id == _triggerId,
+            orElse: () => triggers.first);
+    if (trig != null && _triggerId != trig.id) _triggerId = trig.id;
+    if (triggers.isEmpty) {
       return ExplainBox(context.s.codepNoTriggers);
     }
 
@@ -467,7 +459,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!isAnchor) ...[
+        ...[
           Text(context.s.codepTrigger,
               style: WayFonts.label(color: c.inkFaint, size: 9)),
           const SizedBox(height: 6),
@@ -582,7 +574,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
       Navigator.of(context).maybePop();
       return;
     }
-    final codep = _isCodep && (_triggerId != null || _triggerAnchorKey != null);
+    final codep = _isCodep && _triggerId != null;
     final reqs = _reqTexts;
     final days = _isAbst
         ? const [0, 1, 2, 3, 4, 5, 6]

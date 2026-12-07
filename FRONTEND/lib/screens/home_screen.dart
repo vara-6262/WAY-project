@@ -839,7 +839,7 @@ class _ExecutionRow extends ConsumerWidget {
     final gated = task.isCodependent && !win.open && !alreadyDone;
     final failed = data.windowPassedToday(task); // finestra chiusa, non completata
     final trigName = task.isCodependent
-        ? (data.taskById(data.resolveTriggerId(task) ?? '')?.name ?? '')
+        ? (data.taskById(task.triggerId ?? '')?.name ?? '')
         : '';
     String two(int n) => n.toString().padLeft(2, '0');
     final codepStatus = !task.isCodependent || alreadyDone
