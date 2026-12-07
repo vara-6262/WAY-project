@@ -45,6 +45,20 @@ class S {
 
   // --- account ---
   String get account => 'Account';
+  String get decrease => _p('Diminuisci', 'Decrease', 'Disminuir', 'Diminuer');
+  String get increase => _p('Aumenta', 'Increase', 'Aumentar', 'Augmenter');
+  String get markDone => _p('Segna come fatta', 'Mark as done',
+      'Marcar como hecha', 'Marquer comme faite');
+  String get editName => _p('Modifica nome', 'Edit name', 'Editar nombre',
+      'Modifier le nom');
+  String get localOnlyTitle => _p('I tuoi dati restano qui',
+      'Your data stays here', 'Tus datos se quedan aquí',
+      'Tes données restent ici');
+  String get localOnlyBody => _p(
+      'Niente account, niente server: tutto è salvato solo su questo telefono. Per sicurezza, fai un backup qui sotto.',
+      'No account, no servers: everything is stored on this phone only. To be safe, make a backup below.',
+      'Sin cuenta ni servidores: todo se guarda solo en este teléfono. Por seguridad, haz una copia abajo.',
+      'Pas de compte, pas de serveur : tout est enregistré uniquement sur ce téléphone. Par sécurité, fais une sauvegarde ci-dessous.');
   String get localProfile =>
       _p('Profilo locale', 'Local profile', 'Perfil local', 'Profil local');
   String get yourName => _p('Il tuo nome', 'Your name', 'Tu nombre', 'Ton nom');

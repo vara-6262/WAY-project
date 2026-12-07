@@ -110,11 +110,12 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 10, 18, 6),
               child: Row(children: [
-                GestureDetector(
-                  onTap: () => Navigator.of(context).maybePop(),
-                  child: Icon(Icons.chevron_left, color: c.inkSoft),
+                IconButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                  icon: Icon(Icons.chevron_left, color: c.inkSoft),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 2),
                 Text(s.account, style: WayFonts.display(size: 20, color: c.ink)),
               ]),
             ),
@@ -194,9 +195,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           ],
         ),
       ),
-      GestureDetector(
-        onTap: _editName,
-        child: Icon(Icons.edit_outlined, size: 18, color: c.inkFaint),
+      IconButton(
+        onPressed: _editName,
+        tooltip: s.editName,
+        icon: Icon(Icons.edit_outlined, size: 18, color: c.inkFaint),
       ),
     ]);
   }
@@ -210,27 +212,20 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(children: [
-        Icon(Icons.cloud_outlined, size: 22, color: c.inkFaint),
+        Icon(Icons.phone_android_outlined, size: 22, color: c.accent),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(s.signInUp,
+              Text(s.localOnlyTitle,
                   style: WayFonts.ui(
-                      size: 14, weight: FontWeight.w700, color: c.inkSoft)),
+                      size: 14, weight: FontWeight.w700, color: c.ink)),
               const SizedBox(height: 2),
-              Text(s.syncSoon, style: WayFonts.ui(size: 11.5, color: c.inkFaint)),
+              Text(s.localOnlyBody,
+                  style: WayFonts.ui(size: 12, color: c.inkSoft)),
             ],
           ),
-        ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-          decoration: BoxDecoration(
-            color: c.surface3,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Text(s.soon, style: WayFonts.mono(size: 9, color: c.inkFaint)),
         ),
       ]),
     );

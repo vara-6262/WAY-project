@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../fx/fx_controller.dart';
 
 import '../models/models.dart';
+import '../l10n/strings.dart';
 import '../theme/way_theme.dart';
 
 /// Coppia colore/sfondo della difficolta'. Verde facile, giallo media,
@@ -343,7 +344,11 @@ class Segmented<T> extends StatelessWidget {
         children: [
           for (var i = 0; i < values.length; i++)
             Expanded(
-              child: GestureDetector(
+              child: MergeSemantics(
+                child: Semantics(
+                button: true,
+                selected: values[i] == selected,
+                child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => onChanged(values[i]),
                 child: AnimatedContainer(
@@ -371,6 +376,8 @@ class Segmented<T> extends StatelessWidget {
                       color: values[i] == selected ? c.ink : c.inkFaint,
                     ),
                   ),
+                ),
+              ),
                 ),
               ),
             ),
@@ -518,15 +525,25 @@ class MeasureBar extends StatelessWidget {
 }
 
 class CheckButton extends StatelessWidget {
-  const CheckButton({super.key, required this.on, required this.onTap});
+  const CheckButton(
+      {super.key, required this.on, required this.onTap, this.label});
 
   final bool on;
   final VoidCallback onTap;
 
+  /// Letto dai lettori di schermo (es. nome della task).
+  final String? label;
+
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    return GestureDetector(
+    return Semantics(
+      button: true,
+      checked: on,
+      label: label ?? context.s.markDone,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
@@ -545,6 +562,7 @@ class CheckButton extends StatelessWidget {
           size: 19,
           color: on ? c.accentInk : Colors.transparent,
         ),
+      ),
       ),
     );
   }
@@ -575,7 +593,7 @@ class StepperControl extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _key(context, Icons.remove_rounded, onMinus),
+          _key(context, Icons.remove_rounded, onMinus, context.s.decrease),
           SizedBox(
             width: 34,
             child: Text(
@@ -588,25 +606,32 @@ class StepperControl extends StatelessWidget {
               ),
             ),
           ),
-          _key(context, Icons.add_rounded, onPlus),
+          _key(context, Icons.add_rounded, onPlus, context.s.increase),
         ],
       ),
     );
   }
 
-  Widget _key(BuildContext context, IconData icon, VoidCallback onTap) {
+  Widget _key(BuildContext context, IconData icon, VoidCallback onTap,
+      String label) {
     final c = context.c;
-    return Material(
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
       color: Colors.transparent,
       shape: const CircleBorder(),
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onTap,
         child: SizedBox(
-          width: 30,
-          height: 30,
-          child: Icon(icon, size: 17, color: c.inkSoft),
+          width: 36,
+          height: 36,
+          child: Icon(icon, size: 18, color: c.inkSoft),
         ),
+      ),
       ),
     );
   }
@@ -750,7 +775,11 @@ class ShortcutChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c;
     return Expanded(
-      child: GestureDetector(
+      child: MergeSemantics(
+        child: Semantics(
+        button: true,
+        selected: selected,
+        child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: AnimatedContainer(
@@ -770,6 +799,8 @@ class ShortcutChip extends StatelessWidget {
               color: selected ? c.accent : c.inkSoft,
             ),
           ),
+        ),
+      ),
         ),
       ),
     );
@@ -817,7 +848,11 @@ class OptionList<T> extends StatelessWidget {
     final c = context.c;
     final on = v == selected;
     final sub = subtitleOf?.call(v);
-    return GestureDetector(
+    return MergeSemantics(
+        child: Semantics(
+      button: true,
+      selected: on,
+      child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => onChanged(v),
       child: Padding(
@@ -842,6 +877,7 @@ class OptionList<T> extends StatelessWidget {
           if (on) Icon(Icons.check, size: 18, color: c.accent),
         ]),
       ),
-    );
+    ),
+    ));
   }
 }
