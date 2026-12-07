@@ -10,7 +10,7 @@ extension DifficultyLabel on Difficulty {
       };
 }
 
-/// Regola del prodotto: 1-3 criteri facile, 4-7 media, 8+ difficile.
+/// Regola del prodotto: LV0-1 facile, LV2-4 media, LV5+ difficile.
 /// La difficolta' non si sceglie, si ottiene.
 Difficulty difficultyForLevel(int level) {
   if (level <= 1) return Difficulty.easy;
@@ -65,7 +65,6 @@ class Task {
     this.end = 23,
     this.period = DomainPeriod.daily,
     this.tau = 14,
-    this.succ = 0,
     this.fail = 0,
     this.streakSince,
     this.createdOn,
@@ -74,7 +73,6 @@ class Task {
     this.archived = false,
     this.locked = false,
     required this.level,
-    required this.streak,
     this.peakLevel = 0,
     this.triggerId,
     this.windowMinutes = 120,
@@ -109,8 +107,8 @@ class Task {
   /// Astinenza: durata della fase critica (giorni) per la curva a campana.
   final int tau;
 
-  /// Contatori del ciclo di vita (successi/fallimenti consecutivi).
-  final int succ;
+  /// Fallimenti consecutivi (ciclo di vita, verso la riconfigurazione).
+  /// I successi non si salvano: si derivano dal log (derivedStreak).
   final int fail;
 
   /// Data da cui contare lo streak (azzerata con "Mantieni").
@@ -143,8 +141,6 @@ class Task {
   /// (impalcatura verso terreno gia' conquistato); al picco torna il rigore.
   final int peakLevel;
 
-  /// Esecuzioni consecutive riuscite.
-  final int streak;
 
   /// Codipendenza: id della task-trigger (check o number) da cui dipende il
   /// timeframe. null = task indipendente con timeframe fisso (giorni + orario).
@@ -195,9 +191,6 @@ class Task {
 
   Difficulty get difficulty => difficultyForLevel(level);
 
-  /// Avanzamento verso il livello successivo: 28 esecuzioni costanti.
-  double get levelProgress => (streak / 28).clamp(0.0, 1.0);
-
   bool activeOn(DateTime day) => days.contains(Dates.weekdayIndex(day));
 
   Task copyWith({
@@ -213,7 +206,6 @@ class Task {
     int? end,
     DomainPeriod? period,
     int? tau,
-    int? succ,
     int? fail,
     DateTime? streakSince,
     DateTime? createdOn,
@@ -224,7 +216,6 @@ class Task {
     bool? locked,
     int? level,
     int? peakLevel,
-    int? streak,
     String? triggerId,
     bool clearTrigger = false,
     int? windowMinutes,
@@ -251,7 +242,6 @@ class Task {
       end: end ?? this.end,
       period: period ?? this.period,
       tau: tau ?? this.tau,
-      succ: succ ?? this.succ,
       fail: fail ?? this.fail,
       streakSince: streakSince ?? this.streakSince,
       createdOn: createdOn ?? this.createdOn,
@@ -262,7 +252,6 @@ class Task {
       locked: locked ?? this.locked,
       level: level ?? this.level,
       peakLevel: peakLevel ?? this.peakLevel,
-      streak: streak ?? this.streak,
       triggerId: clearTrigger ? null : (triggerId ?? this.triggerId),
       triggerAnchorKey:
           clearTrigger ? null : (triggerAnchorKey ?? this.triggerAnchorKey),
@@ -291,7 +280,6 @@ class Task {
         'end': end,
         'period': period.name,
         'tau': tau,
-        'succ': succ,
         'fail': fail,
         'streakSince': streakSince?.toIso8601String(),
         'createdOn': createdOn?.toIso8601String(),
@@ -300,7 +288,6 @@ class Task {
         'archived': archived,
         'level': level,
         'peakLevel': peakLevel,
-        'streak': streak,
         'triggerId': triggerId,
         'windowMinutes': windowMinutes,
         'packId': packId,
@@ -339,7 +326,6 @@ class Task {
           orElse: () => DomainPeriod.daily,
         ),
         tau: (j['tau'] as num?)?.toInt() ?? 14,
-        succ: (j['succ'] as num?)?.toInt() ?? 0,
         fail: (j['fail'] as num?)?.toInt() ?? 0,
         streakSince: j['streakSince'] != null
             ? DateTime.parse(j['streakSince'] as String)
@@ -359,7 +345,6 @@ class Task {
         peakLevel: (j['peakLevel'] as num?)?.toInt() ??
             (j['level'] as num?)?.toInt() ??
             0,
-        streak: (j['streak'] as num?)?.toInt() ?? 0,
         triggerId: j['triggerId'] as String?,
         windowMinutes: (j['windowMinutes'] as num?)?.toInt() ?? 120,
         packId: j['packId'] as String?,

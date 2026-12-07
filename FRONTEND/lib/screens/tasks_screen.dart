@@ -5,6 +5,7 @@ import 'package:way/l10n/strings.dart';
 import '../data/glyphs.dart';
 import '../models/app_data.dart';
 import '../models/models.dart';
+import '../models/sabus_scoring.dart';
 import '../fx/anchors.dart';
 import '../sheets/sheets.dart';
 import 'first_run_wizard.dart';
@@ -450,7 +451,9 @@ class _DraggableTaskStripState extends ConsumerState<_DraggableTaskStrip> {
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.of(context).size.width - 36;
-    final strip = TaskStrip(task: widget.task, inCore: widget.inCore);
+    final progress = ref.watch(appProvider).upgradeProgress(widget.task);
+    final strip = TaskStrip(
+        task: widget.task, inCore: widget.inCore, progress: progress);
 
     return LongPressDraggable<TaskDrag>(
       key: _key,
@@ -480,6 +483,7 @@ class _DraggableTaskStripState extends ConsumerState<_DraggableTaskStrip> {
           child: TaskStrip(
             task: widget.task,
             inCore: widget.inCore,
+            progress: progress,
             elevated: true,
           ),
         ),
@@ -487,6 +491,7 @@ class _DraggableTaskStripState extends ConsumerState<_DraggableTaskStrip> {
       childWhenDragging: TaskStrip(
         task: widget.task,
         inCore: widget.inCore,
+        progress: progress,
         faded: true,
       ),
       child: GestureDetector(

@@ -7,7 +7,6 @@ import '../fx/fx_controller.dart';
 import '../l10n/strings.dart';
 import '../fx/reward.dart';
 import '../models/models.dart';
-import '../models/sabus_scoring.dart';
 import '../state/providers.dart';
 import '../theme/way_theme.dart';
 import '../widgets/common.dart';

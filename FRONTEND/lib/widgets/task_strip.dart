@@ -13,6 +13,7 @@ class TaskStrip extends StatelessWidget {
   const TaskStrip({
     super.key,
     required this.task,
+    required this.progress,
     this.inCore = false,
     this.onTap,
     this.elevated = false,
@@ -20,6 +21,10 @@ class TaskStrip extends StatelessWidget {
   });
 
   final Task task;
+
+  /// Avanzamento verso il prossimo upgrade [0,1], calcolato dal chiamante
+  /// con [SabusScoring.upgradeProgress] (stessa regola della Home).
+  final double progress;
   final bool inCore;
   final VoidCallback? onTap;
 
@@ -33,7 +38,6 @@ class TaskStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c;
     final colors = difficultyColors(context, task.difficulty);
-    final progress = task.levelProgress;
 
     final content = Container(
       decoration: BoxDecoration(

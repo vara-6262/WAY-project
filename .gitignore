@@ -1,0 +1,9 @@
+# Build e artefatti locali (Windows/CMake, Flutter)
+/build/
+FRONTEND/build/
+FRONTEND/.dart_tool/
+
+# Log di crash della JVM / Gradle
+hs_err_pid*.log
+replay_pid*.log
+local*.properties

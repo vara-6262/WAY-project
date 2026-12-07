@@ -23,9 +23,9 @@ Grazie a un sistema di gamification (livelli, criteri di avanzamento e analytics
 ## Tech Stack & Architettura
 
 - **Framework**: [Flutter](https://flutter.dev/) (Dart)
-- **State Management**: *[Es. BLoC / Provider / Riverpod]*
-- **Local Storage / Persistence**: *[Es. Hive / Isar / SQLite / Shared Preferences]*
-- **UI & Animations**: Custom Painter, Rive / Lottie per le micro-animazioni.
+- **State Management**: Riverpod (`flutter_riverpod`)
+- **Local Storage / Persistence**: SharedPreferences (stato JSON locale, backup esportabile)
+- **UI & Animations**: CustomPainter e animazioni native di Flutter.
 
 ---
 
