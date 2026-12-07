@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>WAY · il tracker che pesa le abitudini</title>
+<meta name="description" content="In WAY ogni abitudine pesa per quello che ti costa e il punteggio segue lo sforzo vero. Nessun account, dati solo sul telefono. Lista d'attesa aperta per il test Android.">
+<link rel="canonical" href="https://way-app.it/">
+<link rel="alternate" hreflang="it" href="https://way-app.it/">
+<link rel="alternate" hreflang="en" href="https://way-app.it/en/">
+<link rel="alternate" hreflang="x-default" href="https://way-app.it/">
+<link rel="icon" type="image/png" href="/assets/favicon.png">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<meta name="theme-color" content="#EFFF00">
+<meta property="og:type" content="website">
+<meta property="og:title" content="WAY · il tracker che pesa le abitudini">
+<meta property="og:description" content="In WAY ogni abitudine pesa per quello che ti costa e il punteggio segue lo sforzo vero. Nessun account, dati solo sul telefono. Lista d'attesa aperta per il test Android.">
+<meta property="og:image" content="https://way-app.it/assets/og.png">
+<meta property="og:url" content="https://way-app.it/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="/assets/fonts/manrope-var.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:'Manrope';src:url('/assets/fonts/manrope-var.woff2') format('woff2');font-weight:200 800;font-display:swap}
+:root{
+  --neon:#EFFF00; --black:#000; --carbon:#151515; --carbon2:#1f1f1f;
+  --bone:#F4F4EF; --ash:#A3A39C; --rust:#D2632C;
+  --easy:#22C55E; --mid:#B37BF7; --hard:#F05A4A;
+  --f:'Manrope',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  /* scala tipografica ~1.333 */
+  --t-sm:.875rem; --t-base:1.0625rem; --t-md:1.25rem; --t-lg:1.625rem;
+  --t-xl:clamp(2rem,4.2vw,3.25rem); --t-hero:clamp(2.75rem,7.4vw,6.25rem);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:16px}
+body{margin:0;background:var(--black);color:var(--bone);font-family:var(--f);font-size:var(--t-base);line-height:1.6;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p{margin:0}
+h1,h2{font-weight:800;letter-spacing:-.045em;line-height:1;text-wrap:balance}
+a{color:inherit}
+img{display:block}
+:focus-visible{outline:3px solid var(--neon);outline-offset:3px}
+.hero :focus-visible,.final :focus-visible{outline-color:var(--black)}
+.wrap{max-width:1200px;margin:0 auto;padding-inline:max(22px,env(safe-area-inset-left,0px)) max(22px,env(safe-area-inset-right,0px))}
+.skip{position:absolute;left:12px;top:-80px;z-index:9;background:var(--black);color:var(--neon);padding:12px 16px;font-weight:700;border-radius:8px}
+.skip:focus{top:12px}
+
+/* ---------- bottoni e form ---------- */
+.btn{font:inherit;font-weight:800;font-size:1rem;border:0;border-radius:14px;min-height:54px;padding:0 24px;cursor:pointer;white-space:nowrap;transition:transform .12s}
+.btn:active{transform:translateY(1px)}
+.join{max-width:520px}
+.join label{display:block;font-weight:700;font-size:var(--t-sm);margin-bottom:8px}
+.join-row{display:flex;gap:8px;flex-wrap:wrap}
+.join input{flex:1 1 230px;min-width:0;min-height:54px;border-radius:14px;padding:0 18px;font:inherit;font-size:1rem}
+.on-yellow input{background:var(--black);color:var(--bone);border:2px solid var(--black)}
+.on-yellow input::placeholder{color:#8d8d86}
+.on-yellow input:focus{outline:3px solid var(--black);outline-offset:3px}
+.on-yellow .btn{background:var(--black);color:var(--neon)}
+.on-yellow .btn:hover{background:#262626}
+.ck-err{list-style:none;margin:0 0 8px;padding:0;color:#7a0000;font-weight:700;font-size:var(--t-sm)}
+.ck-err:empty{display:none}
+.formkit-alert-success{margin-top:10px;background:var(--black);color:var(--neon);border-radius:14px;padding:16px 18px;font-weight:700}
+
+/* ---------- hero giallo ---------- */
+.hero{background:var(--neon);color:var(--black);padding-top:env(safe-area-inset-top,0px)}
+.top{display:flex;align-items:center;gap:6px;padding-block:18px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;margin-right:auto}
+.brand img{height:26px;width:auto;filter:brightness(0)}
+.brand span{font-weight:800;font-size:1.25rem;letter-spacing:-.05em}
+.lang,.nav-join{font-weight:700;font-size:var(--t-sm);text-decoration:none;padding:12px 12px;border-radius:999px}
+.lang:hover{text-decoration:underline;text-underline-offset:4px}
+.nav-join{border:2px solid var(--black);padding:10px 18px}
+.nav-join:hover{background:var(--black);color:var(--neon)}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:64px;align-items:center;padding-block:56px 88px}
+.hero h1{font-size:var(--t-hero);max-width:11ch}
+.sub{font-size:var(--t-md);line-height:1.5;margin-top:28px;max-width:34ch;font-weight:500}
+.hero .join{margin-top:36px}
+.micro{font-size:var(--t-sm);margin-top:12px;font-weight:600;color:#3b3f00}
+
+/* demo: la cosa da ricordare */
+.demo{background:var(--black);color:var(--bone);border-radius:28px;padding:22px;box-shadow:12px 12px 0 rgba(0,0,0,.18)}
+.demo-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.demo-title{font-weight:800;font-size:var(--t-md);letter-spacing:-.03em}
+.mode{display:flex;background:var(--carbon2);border-radius:999px;padding:3px}
+.mode button{font:inherit;font-size:var(--t-sm);font-weight:700;color:var(--ash);background:none;border:0;border-radius:999px;padding:9px 14px;min-height:40px;cursor:pointer}
+.mode button.on{background:var(--bone);color:var(--black)}
+.demo-body{display:grid;grid-template-columns:150px 1fr;gap:20px;align-items:center;margin-top:20px}
+.ring-wrap{position:relative;width:150px;height:150px}
+.ring{width:100%;height:100%}
+.ring .track{fill:none;stroke:var(--carbon2);stroke-width:11}
+.ring .seg{fill:none;stroke-width:11;stroke-linecap:butt;transition:stroke-dasharray .45s cubic-bezier(.3,.7,.2,1),stroke-dashoffset .45s cubic-bezier(.3,.7,.2,1)}
+.ring-num{position:absolute;inset:0;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;text-align:center;line-height:1}
+.ring-num b{font-size:2.75rem;font-weight:800;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.ring-num span{font-size:1.1rem;font-weight:800;margin-top:4px}
+.ring-num small{flex-basis:100%;font-size:.8125rem;color:var(--ash);margin-top:6px;font-weight:600}
+.habits{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.habit{width:100%;display:grid;grid-template-columns:22px 1fr auto;grid-template-areas:"c n p" "c b b";column-gap:10px;row-gap:6px;align-items:center;text-align:left;font:inherit;color:inherit;background:var(--carbon);border:1.5px solid transparent;border-radius:16px;padding:12px 14px;cursor:pointer;min-height:56px}
+.habit:hover{border-color:#333}
+.h-check{grid-area:c;width:22px;height:22px;border-radius:50%;border:2px solid #4a4a46;position:relative}
+.h-name{grid-area:n;font-weight:700;font-size:.95rem}
+.h-diff{display:none}
+.h-pts{grid-area:p;font-weight:800;font-variant-numeric:tabular-nums;color:var(--ash)}
+.h-bar{grid-area:b;height:6px;background:var(--carbon2);border-radius:3px;overflow:hidden}
+.h-bar i{display:block;height:100%;width:calc(var(--w)*100%);background:var(--c,var(--ash));border-radius:3px;transition:width .4s}
+.habit[data-w="3"]{--c:var(--easy)}.habit[data-w="8"]{--c:var(--mid)}.habit[data-w="14"]{--c:var(--hard)}
+.habit[aria-pressed="true"]{border-color:var(--c)}
+.habit[aria-pressed="true"] .h-check{background:var(--c);border-color:var(--c)}
+.habit[aria-pressed="true"] .h-check::after{content:"";position:absolute;left:6px;top:2px;width:5px;height:10px;border:solid var(--black);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.habit[aria-pressed="true"] .h-pts{color:var(--bone)}
+.demo.flat .h-bar i{width:33.4%}
+.demo-foot{margin-top:16px;font-size:var(--t-sm);color:var(--ash);min-height:1.6em}
+.demo-foot b{color:var(--bone)}
+
+/* ---------- ruggine ---------- */
+.rust{padding-block:120px}
+.rust-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:72px;align-items:center}
+.rust h2{font-size:var(--t-xl);max-width:13ch}
+.rust-copy p{font-size:var(--t-md);line-height:1.55;color:#d6d6cf;margin-top:24px;max-width:42ch}
+.rust-demo{background:var(--carbon);border-radius:28px;padding:28px}
+.rring{width:min(240px,100%);display:block;margin:0 auto}
+.rtrack{fill:none;stroke:var(--carbon2);stroke-width:18}
+.rpot{fill:none;stroke:var(--rust);stroke-width:18;stroke-dasharray:502.65;stroke-dashoffset:75.4}
+.reff{fill:none;stroke:var(--neon);stroke-width:18;stroke-dasharray:502.65;transition:stroke-dashoffset .35s}
+.rtick{stroke:var(--bone);stroke-width:4;stroke-linecap:round;transform-origin:100px 100px;transition:transform .35s}
+.rstats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:24px 0 0}
+.rstats div{border-top:3px solid var(--neon);padding-top:8px}
+.rstats div:nth-child(2){border-color:var(--bone)}
+.rstats .pot{border-color:var(--rust)}
+.rstats dt{font-size:.8125rem;color:var(--ash);font-weight:600;line-height:1.3}
+.rstats dd{margin:4px 0 0;font-size:var(--t-lg);font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.rlabel{display:block;font-weight:700;margin-top:26px}
+#rustR{width:100%;height:32px;accent-color:var(--rust);margin:6px 0 0}
+.rscale{display:flex;justify-content:space-between;font-size:.8125rem;color:var(--ash)}
+
+/* ---------- il resto ---------- */
+.more{padding-block:40px 120px}
+.more h2{font-size:var(--t-xl);max-width:16ch}
+.feats{display:grid;grid-template-columns:repeat(4,1fr);gap:40px;margin-top:56px}
+.feat{border-top:2px solid #2e2e2b;padding-top:20px}
+.feat h3{font-size:var(--t-md);font-weight:800;letter-spacing:-.02em}
+.feat p{color:#cfcfc8;margin-top:10px;font-size:1rem}
+
+/* ---------- privacy ---------- */
+.privacy{background:var(--carbon);padding-block:112px}
+.statement{font-size:var(--t-xl);font-weight:800;letter-spacing:-.045em;line-height:1.05;max-width:20ch;text-wrap:balance}
+.pv-sub{margin-top:28px;font-size:var(--t-md);color:#d6d6cf;max-width:46ch;line-height:1.55}
+.pv-sub a{color:var(--neon);font-weight:700;text-underline-offset:4px}
+
+/* ---------- FAQ ---------- */
+.faq{padding-block:112px}
+.faq-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:48px}
+.faq h2{font-size:var(--t-xl)}
+details{border-bottom:1px solid #2e2e2b}
+details:first-child{border-top:1px solid #2e2e2b}
+summary{cursor:pointer;list-style:none;font-weight:700;font-size:var(--t-md);padding:22px 44px 22px 0;position:relative;min-height:64px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";position:absolute;right:6px;top:30px;width:12px;height:12px;border:solid var(--neon);border-width:0 3px 3px 0;transform:rotate(45deg);transition:transform .2s}
+details[open] summary::after{transform:rotate(-135deg);top:36px}
+details p{padding:0 0 24px;color:#d6d6cf;max-width:60ch}
+
+/* ---------- CTA finale ---------- */
+.final{background:var(--neon);color:var(--black);padding-block:96px}
+.final-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px;align-items:end}
+.final h2{font-size:var(--t-xl);max-width:14ch}
+.final p{font-size:var(--t-md);margin-top:16px;font-weight:500}
+
+/* ---------- footer ---------- */
+footer{padding-block:40px 56px;font-size:var(--t-sm);color:var(--ash)}
+.foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 28px}
+.foot a{text-decoration:none;padding-block:10px}
+.foot a:hover{color:var(--bone);text-decoration:underline;text-underline-offset:4px}
+.brand.small{margin-right:auto;color:var(--bone)}
+.brand.small img{height:20px;filter:none}
+.brand.small span{font-size:1.05rem}
+
+/* ---------- responsive ---------- */
+@media (max-width:980px){
+  .hero-grid,.rust-grid,.faq-grid,.final-grid{grid-template-columns:1fr}
+  .hero-grid{gap:48px;padding-block:28px 64px}
+  .feats{grid-template-columns:repeat(2,1fr)}
+  .rust,.privacy,.faq{padding-block:80px}
+  .more{padding-bottom:80px}
+  .rust-grid{gap:48px}
+}
+@media (max-width:560px){
+  .demo{padding:16px;border-radius:22px}
+  .demo-body{grid-template-columns:1fr;justify-items:center}
+  .habits{width:100%}
+  .feats{grid-template-columns:1fr;gap:28px}
+  .join .btn{flex:1 1 100%}
+  .final{padding-block:72px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}
+}
+
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Vai al contenuto</a>
+
+<header class="hero">
+  <nav class="wrap top" aria-label="WAY">
+    <a class="brand" href="/"><img src="/assets/wy_yellow.png" alt="" width="40" height="26"><span>WAY</span></a>
+    <a class="lang" href="/en/" hreflang="en" lang="en">English</a>
+    <a class="nav-join" href="#join">Lista d'attesa</a>
+  </nav>
+  <div class="wrap hero-grid" id="main">
+    <div class="hero-copy">
+      <h1>Un'ora di allenamento non vale un bicchiere d'acqua.</h1>
+      <p class="sub">WAY pesa ogni abitudine per quello che ti costa. Il punteggio della giornata segue lo sforzo vero, non il numero di spunte.</p>
+      <form action="https://app.kit.com/forms/10273131/subscriptions" method="post" data-sv-form="10273131" data-uid="e162c7ec17" data-format="inline" data-version="5" class="join on-yellow seva-form formkit-form" data-options="{&quot;settings&quot;: {&quot;after_subscribe&quot;: {&quot;action&quot;: &quot;message&quot;, &quot;success_message&quot;: &quot;Ci sei. Controlla la posta per confermare l'iscrizione.&quot;, &quot;redirect_url&quot;: &quot;&quot;}, &quot;recaptcha&quot;: {&quot;enabled&quot;: false}}, &quot;version&quot;: &quot;5&quot;}">
+        <ul class="formkit-alert formkit-alert-error ck-err" data-element="errors" data-group="alert"></ul>
+        <label for="email-top">La tua email</label>
+        <div class="join-row">
+          <input id="email-top" type="email" name="email_address" class="formkit-input" placeholder="nome@email.it" autocomplete="email" required>
+          <button class="btn formkit-submit" type="submit" data-element="submit"><span>Entra nella lista</span></button>
+        </div>
+      </form>
+      <p class="micro">Ti scriviamo solo quando apre il test chiuso su Android.</p>
+    </div>
+    <section class="demo" aria-label="Demo: confronto tra punteggio pesato e punteggio a spunte">
+      <div class="demo-head">
+        <p class="demo-title">Oggi</p>
+        <div class="mode" role="group">
+          <button type="button" class="on" data-mode="way" aria-pressed="true">Con WAY</button>
+          <button type="button" data-mode="flat" aria-pressed="false">Tracker classico</button>
+        </div>
+      </div>
+      <div class="demo-body">
+        <div class="ring-wrap">
+          <svg viewBox="0 0 120 120" class="ring" aria-hidden="true">
+            <circle cx="60" cy="60" r="50" class="track"/>
+            <g id="segs" transform="rotate(-90 60 60)"></g>
+          </svg>
+          <p class="ring-num"><b id="pct">0</b><span>%</span><small>della giornata</small></p>
+        </div>
+        <ul class="habits"><li><button type="button" class="habit" data-w="3" aria-pressed="false"><span class="h-check" aria-hidden="true"></span><span class="h-name">Bere acqua</span><span class="h-diff">Facile</span><span class="h-bar" aria-hidden="true"><i style="--w:0.214"></i></span><span class="h-pts">+3</span></button></li><li><button type="button" class="habit" data-w="14" aria-pressed="false"><span class="h-check" aria-hidden="true"></span><span class="h-name">Allenamento</span><span class="h-diff">Difficile</span><span class="h-bar" aria-hidden="true"><i style="--w:1.000"></i></span><span class="h-pts">+14</span></button></li><li><button type="button" class="habit" data-w="8" aria-pressed="false"><span class="h-check" aria-hidden="true"></span><span class="h-name">Lettura</span><span class="h-diff">Media</span><span class="h-bar" aria-hidden="true"><i style="--w:0.571"></i></span><span class="h-pts">+8</span></button></li></ul>
+      </div>
+      <p class="demo-foot" id="share" aria-live="polite">Tocca le abitudini per completarle.</p>
+    </section>
+  </div>
+</header>
+
+<main>
+<section class="rust" aria-labelledby="rust-h"><div class="wrap rust-grid">
+  <div class="rust-copy">
+    <h2 id="rust-h">Se trascuri un'abitudine, arrugginisce.</h2>
+    <p>La ruggine non cancella i tuoi progressi. Abbassa il massimo che puoi raggiungere oggi, e non scende mai sotto la metà.</p>
+    <p>Per toglierla serve costanza: qualche giorno di fila in cui ci sei. Il punteggio pieno, quello che faresti senza ruggine, resta sempre visibile.</p>
+  </div>
+  <div class="rust-demo">
+    <svg viewBox="0 0 200 200" class="rring" aria-hidden="true">
+      <circle cx="100" cy="100" r="80" class="rtrack"/>
+      <circle id="rPot" cx="100" cy="100" r="80" class="rpot" transform="rotate(-90 100 100)"/>
+      <circle id="rEff" cx="100" cy="100" r="80" class="reff" transform="rotate(-90 100 100)"/>
+      <line id="rTick" x1="100" y1="6" x2="100" y2="38" class="rtick"/>
+    </svg>
+    <dl class="rstats">
+      <div><dt>Punteggio di oggi</dt><dd id="rEffN">85%</dd></div>
+      <div><dt>Massimo raggiungibile</dt><dd id="rCapN">100%</dd></div>
+      <div class="pot"><dt>Senza ruggine</dt><dd>85%</dd></div>
+    </dl>
+    <label class="rlabel" for="rustR">Ruggine</label>
+    <input id="rustR" type="range" min="0" max="100" value="35">
+    <div class="rscale" aria-hidden="true"><span>Nessuna</span><span>Tanta</span></div>
+  </div>
+</div></section>
+
+<section class="more" aria-labelledby="more-h"><div class="wrap">
+  <h2 id="more-h">Il resto, senza fronzoli.</h2>
+  <div class="feats"><div class="feat"><h3>Livelli</h3><p>Quando sei costante, un'abitudine può salire di livello e chiederti un po' di più. Decidi tu quando.</p></div><div class="feat"><h3>Abitudini collegate</h3><p>Alcune si aprono dopo un'altra, entro una finestra: lo stretching dopo la corsa, la lettura dopo cena.</p></div><div class="feat"><h3>Fare, mantenere, evitare</h3><p>Puoi seguire azioni da completare o misurare, ma anche cose da mantenere e cose da cui stare lontano.</p></div><div class="feat"><h3>Ambienti</h3><p>Casa, lavoro, viaggio. Le abitudini vivono in un luogo e attivi il set giusto per dove sei.</p></div></div>
+</div></section>
+
+<section class="privacy"><div class="wrap">
+  <p class="statement">Niente account. Niente server. Le tue abitudini restano nel tuo telefono.</p>
+  <p class="pv-sub">Apri l'app e parti, senza registrarti. Se vuoi un backup lo esporti tu, come file, dove preferisci. <a href="/privacy/">Leggi la privacy</a></p>
+</div></section>
+
+<section class="faq" aria-labelledby="faq-h"><div class="wrap faq-grid">
+  <h2 id="faq-h">Domande</h2>
+  <div class="faq-list"><details><summary>WAY è gratis?</summary><p>Sì, al lancio sarà gratuito. Chi è in lista d'attesa entra prima, nel test chiuso su Android.</p></details><details><summary>Quando esce?</summary><p>Stiamo aprendo il test chiuso su Google Play. Lascia l'email e ti scriviamo appena c'è posto.</p></details><details><summary>Dove finiscono i miei dati?</summary><p>Restano sul tuo telefono: l'app non ha account né server. Il sito raccoglie solo l'email di chi si iscrive alla lista d'attesa.</p></details><details><summary>Come si decide quanto pesa un'abitudine?</summary><p>Quando la crei scegli la difficoltà e come si misura. Il peso cresce anche con il livello, man mano che diventi costante.</p></details><details><summary>Ci sarà su iPhone?</summary><p>È nei piani. Iscriviti e ti avvisiamo quando è pronta la versione iOS.</p></details></div>
+</div></section>
+
+<section class="final" id="join" aria-labelledby="join-h"><div class="wrap final-grid">
+  <div><h2 id="join-h">Il test chiuso apre su Android.</h2><p>Lascia l'email: riceverai l'invito, e nient'altro.</p></div>
+  <form action="https://app.kit.com/forms/10273131/subscriptions" method="post" data-sv-form="10273131" data-uid="e162c7ec17" data-format="inline" data-version="5" class="join on-yellow seva-form formkit-form" data-options="{&quot;settings&quot;: {&quot;after_subscribe&quot;: {&quot;action&quot;: &quot;message&quot;, &quot;success_message&quot;: &quot;Ci sei. Controlla la posta per confermare l'iscrizione.&quot;, &quot;redirect_url&quot;: &quot;&quot;}, &quot;recaptcha&quot;: {&quot;enabled&quot;: false}}, &quot;version&quot;: &quot;5&quot;}">
+        <ul class="formkit-alert formkit-alert-error ck-err" data-element="errors" data-group="alert"></ul>
+        <label for="email-bottom">La tua email</label>
+        <div class="join-row">
+          <input id="email-bottom" type="email" name="email_address" class="formkit-input" placeholder="nome@email.it" autocomplete="email" required>
+          <button class="btn formkit-submit" type="submit" data-element="submit"><span>Entra nella lista</span></button>
+        </div>
+      </form>
+</div></section>
+</main>
+
+<footer><div class="wrap foot">
+  <span class="brand small"><img src="/assets/wy_yellow.png" alt="" width="31" height="20"><span>WAY</span></span>
+  <a href="/privacy/">Privacy</a>
+  <a href="mailto:release@way-app.it">release@way-app.it</a>
+  <a href="/en/" hreflang="en" lang="en">English</a>
+  <span class="copy">© 2026 WAY</span>
+</div></footer>
+
+<script src="https://f.convertkit.com/ckjs/ck.5.js" defer></script>
+<script>
+const T={"d_share": "{name} vale il {pct}% della giornata.", "d_share_flat": "Ogni spunta vale il {pct}%, qualunque cosa sia.", "d_done": "Fatto", "names": ["Bere acqua", "Allenamento", "Lettura"]};
+(function(){
+  // --- Demo hero: stesso set di abitudini, punteggio pesato o a spunte.
+  const demo=document.querySelector('.demo'); if(!demo) return;
+  const C=2*Math.PI*50, segs=document.getElementById('segs'), pct=document.getElementById('pct'),
+        share=document.getElementById('share'), habits=[...demo.querySelectorAll('.habit')];
+  const W=habits.map(h=>+h.dataset.w), TOT=W.reduce((a,b)=>a+b,0);
+  const COL={3:'#22C55E',8:'#B37BF7',14:'#F05A4A'};
+  let mode='way', last=-1;
+  segs.innerHTML=habits.map((h,i)=>'<circle class="seg" cx="60" cy="60" r="50" stroke="'+COL[W[i]]+'" stroke-dasharray="0 '+C+'"/>').join('');
+  const arcs=[...segs.children];
+  const frac=i=>mode==='way'?W[i]/TOT:1/habits.length;
+  function render(){
+    let start=0, total=0;
+    habits.forEach((h,i)=>{
+      const on=h.getAttribute('aria-pressed')==='true', f=on?frac(i):0;
+      arcs[i].setAttribute('stroke-dasharray',(C*f)+' '+C);
+      arcs[i].setAttribute('stroke-dashoffset',-C*start);
+      start+=f; total+=f;
+    });
+    pct.textContent=Math.round(total*100);
+    if(last<0){return;}
+    const p=Math.round(frac(last)*100);
+    share.innerHTML=mode==='way'
+      ? T.d_share.replace('{name}','<b>'+T.names[last]+'</b>').replace('{pct}',p)
+      : T.d_share_flat.replace('{pct}',p);
+  }
+  habits.forEach((h,i)=>h.addEventListener('click',()=>{
+    const on=h.getAttribute('aria-pressed')!=='true';
+    h.setAttribute('aria-pressed',on); last=i; render();
+  }));
+  demo.querySelectorAll('.mode button').forEach(b=>b.addEventListener('click',()=>{
+    mode=b.dataset.mode;
+    demo.querySelectorAll('.mode button').forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on);});
+    demo.classList.toggle('flat',mode==='flat');
+    if(last<0) last=1; render();
+  }));
+  render();
+})();
+(function(){
+  // --- Ruggine: il punteggio pieno resta fermo (ruggine), il tetto scende
+  // fino a meta' (rustCutK=0.5 nell'app), l'effettivo lo segue.
+  const r=document.getElementById('rustR'); if(!r) return;
+  const R=502.65, POT=85, eff=document.getElementById('rEff'), tick=document.getElementById('rTick'),
+        effN=document.getElementById('rEffN'), capN=document.getElementById('rCapN');
+  function set(){
+    const cap=100-50*(+r.value/100), e=POT*cap/100;
+    eff.style.strokeDashoffset=R*(1-e/100);
+    tick.style.transform='rotate('+(cap*3.6)+'deg)';
+    effN.textContent=Math.round(e)+'%'; capN.textContent=Math.round(cap)+'%';
+  }
+  r.addEventListener('input',set); set();
+})();
+
+</script>
+</body>
+</html>
