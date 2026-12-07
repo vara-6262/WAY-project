@@ -287,8 +287,8 @@ Future<void> showTaskContextSheet(
               showToast(
                 context,
                 inCore
-                    ? '${task.name} fuori dal nucleo'
-                    : '${task.name} e\' nel nucleo',
+                    ? context.s.outOfCoreToast(task.name)
+                    : context.s.inCoreToast(task.name),
               );
             },
           ),
@@ -419,7 +419,7 @@ Future<void> showTaskDetailSheet(
           ],
         ),
         const SizedBox(height: 16),
-        Text('GIORNI', style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+        Text(context.s.codepDaysLabel, style: WayFonts.label(color: c.inkFaint, size: 9.5)),
         const SizedBox(height: 7),
         Row(
           children: [
@@ -465,7 +465,7 @@ Future<void> showTaskDetailSheet(
                 style: WayFonts.ui(size: 12.5, color: c.inkSoft));
           }),
         ] else ...[
-          Text('ORARIO', style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+          Text(context.s.hoursCaps, style: WayFonts.label(color: c.inkFaint, size: 9.5)),
           const SizedBox(height: 6),
           Text(
             '${task.start.toString().padLeft(2, '0')}:00 – ${task.end.toString().padLeft(2, '0')}:00 · ${task.period.label}',
@@ -483,11 +483,10 @@ Future<void> showTaskDetailSheet(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 16),
-              Text('SALUTE', style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+              Text(context.s.healthCaps, style: WayFonts.label(color: c.inkFaint, size: 9.5)),
               const SizedBox(height: 6),
               Text(
-                'Sta arrugginendo · $health% salute · ~$left completamenti '
-                'costanti per ripulirla. Oppure ridimensionala o archiviala.',
+                context.s.rustingNote(health, left),
                 style: WayFonts.ui(size: 12.5, color: c.hard),
               ),
             ],
@@ -495,7 +494,7 @@ Future<void> showTaskDetailSheet(
         }),
         if (task.kind == TaskKind.measure) ...[
           const SizedBox(height: 16),
-          Text('TARGET', style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+          Text(context.s.targetCaps, style: WayFonts.label(color: c.inkFaint, size: 9.5)),
           const SizedBox(height: 6),
           Text(
             context.s.objective(_num(task.target)),
@@ -511,7 +510,7 @@ Future<void> showTaskDetailSheet(
         ],
         const SizedBox(height: 16),
         Text(
-          'CRITERI DI VALIDAZIONE (${task.criteria.length})',
+          context.s.criteriaCaps(task.criteria.length),
           style: WayFonts.label(color: c.inkFaint, size: 9.5),
         ),
         const SizedBox(height: 6),
@@ -545,7 +544,7 @@ Future<void> showTaskDetailSheet(
               ),
             ),
         const SizedBox(height: 16),
-        Text('PRESENTE IN', style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+        Text(context.s.presentInCaps, style: WayFonts.label(color: c.inkFaint, size: 9.5)),
         const SizedBox(height: 6),
         Text(
           places.isEmpty ? context.s.noEnvironments : places.join(' · '),
@@ -657,7 +656,7 @@ Future<String?> showCriterionSheet(
             textCapitalization: TextCapitalization.sentences,
             style: WayFonts.ui(size: 13.5, color: c.ink),
             decoration: InputDecoration(
-              hintText: 'Es. blocchi da almeno 45 minuti continuativi',
+              hintText: context.s.criterionExample,
               hintStyle: WayFonts.ui(size: 13.5, color: c.inkFaint),
               filled: true,
               fillColor: c.surface2,

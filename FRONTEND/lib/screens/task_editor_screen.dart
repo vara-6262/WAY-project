@@ -145,9 +145,9 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
       widget.mode == TaskEditMode.edit && !(t.editable && !t.isPackTask);
 
   String _label(BuildContext context) => switch (widget.mode) {
-        TaskEditMode.upgrade => 'LEVEL UP',
-        TaskEditMode.reconfig => 'RICONFIGURA',
-        _ => 'MODIFICA',
+        TaskEditMode.upgrade => context.s.editorLevelUp,
+        TaskEditMode.reconfig => context.s.editorReconfig,
+        _ => context.s.editorEdit,
       };
 
   @override
@@ -239,7 +239,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
                     const SizedBox(height: 14),
                   ],
                   // ---- REQUISITI ----
-                  Text('REQUISITI',
+                  Text(context.s.requirementsCaps,
                       style: WayFonts.label(color: c.inkFaint, size: 9.5)),
                   const SizedBox(height: 8),
                   for (var i = 0; i < _reqs.length; i++)
@@ -265,7 +265,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
                   GestureDetector(
                     onTap: () =>
                         setState(() => _reqs.add(TextEditingController())),
-                    child: Text('+ aggiungi requisito',
+                    child: Text(context.s.addRequirement,
                         style: WayFonts.ui(
                             size: 12.5,
                             weight: FontWeight.w700,
@@ -275,7 +275,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
                   // ---- TIMEFRAME ----
                   if (!_isAbst) ...[
                     const SizedBox(height: 18),
-                    Text('QUANDO',
+                    Text(context.s.whenCaps,
                         style: WayFonts.label(color: c.inkFaint, size: 9.5)),
                     const SizedBox(height: 8),
                     if (_canCodep) _modeToggle(c),
@@ -291,7 +291,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
                       Icon(_advanced ? Icons.expand_less : Icons.expand_more,
                           size: 18, color: c.inkFaint),
                       const SizedBox(width: 4),
-                      Text('Altre opzioni',
+                      Text(context.s.moreOptions,
                           style: WayFonts.ui(
                               size: 12.5,
                               weight: FontWeight.w700,
@@ -300,7 +300,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
                   ),
                   if (_advanced) ...[
                     const SizedBox(height: 12),
-                    Text('TIPO',
+                    Text(context.s.typeCaps,
                         style: WayFonts.label(color: c.inkFaint, size: 9.5)),
                     const SizedBox(height: 8),
                     _kindChips(c),
@@ -309,7 +309,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
                       LabeledField(
                         label: context.s.dailyTarget,
                         controller: _target,
-                        hint: 'es. 3',
+                        hint: context.s.targetExample,
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
                       ),
@@ -400,8 +400,8 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
           ),
         );
     return Row(children: [
-      opt('Fissa', !_codependent, () => setState(() => _codependent = false)),
-      opt('Codipendente', _codependent,
+      opt(context.s.timingFixed, !_codependent, () => setState(() => _codependent = false)),
+      opt(context.s.timingLinked, _codependent,
           () => setState(() => _codependent = true)),
     ]);
   }
@@ -482,11 +482,11 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
         const SizedBox(height: 6),
         Wrap(children: [
           for (final w in _presetWindows)
-            pill(w == 0 ? 'Libera' : (w < 60 ? '${w}m' : '${w ~/ 60}h'),
+            pill(w == 0 ? context.s.windowFree : (w < 60 ? '${w}m' : '${w ~/ 60}h'),
                 _windowMinutes == w, () => setState(() => _windowMinutes = w)),
         ]),
         const SizedBox(height: 10),
-        Text('GIORNI', style: WayFonts.label(color: c.inkFaint, size: 9)),
+        Text(context.s.codepDaysLabel, style: WayFonts.label(color: c.inkFaint, size: 9)),
         const SizedBox(height: 6),
         Row(children: [
           for (var i = 0; i < 7; i++)
@@ -604,7 +604,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
             .tasks
             .firstWhere((x) => x.id == t.id, orElse: () => t);
         final size = MediaQuery.of(context).size;
-        Reward.levelUp(ref.read(fxProvider), updated, from,
+        Reward.levelUp(context.s, ref.read(fxProvider), updated, from,
             Offset(size.width / 2, size.height / 2));
         break;
       case TaskEditMode.reconfig:

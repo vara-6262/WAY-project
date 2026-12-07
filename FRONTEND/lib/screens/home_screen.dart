@@ -70,13 +70,14 @@ class HomeScreen extends ConsumerWidget {
     final taskWon = beforeTask < 100 && afterTask >= 100;
     final dayWon = beforeDay < 100 && afterDay >= 100;
     if (taskWon && !dayWon) {
-      Reward.taskDone(fx, task, anchorOf(taskAnchorKey(task.id)));
+      Reward.taskDone(S(ref.read(localeProvider)), fx, task, anchorOf(taskAnchorKey(task.id)));
     }
 
     if (dayWon) {
       final list = after.tasksFor(today);
       final place = after.activePlace;
       Reward.dayDone(
+        S(ref.read(localeProvider)),
         fx,
         origin: anchorOf(ringKey),
         percent: afterDay,
@@ -414,7 +415,7 @@ class _ToCure extends ConsumerWidget {
       return Row(children: [
         Icon(Icons.eco_outlined, size: 13, color: c.easy),
         const SizedBox(width: 6),
-        Text('Ambiente in salute',
+        Text(context.s.envHealthy,
             style: WayFonts.mono(
                 size: 10, weight: FontWeight.w600, color: c.inkFaint)),
       ]);
@@ -423,7 +424,10 @@ class _ToCure extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('DA CURARE', style: WayFonts.label(size: 9, color: c.inkFaint)),
+        Text(context.s.toCureCaps, style: WayFonts.label(size: 9, color: c.inkFaint)),
+        const SizedBox(height: 3),
+        Text(context.s.rustyAction,
+            style: WayFonts.mono(size: 10, color: c.inkSoft)),
         const SizedBox(height: 8),
         Wrap(
           spacing: 6,
@@ -1088,7 +1092,8 @@ class _BonusBar extends ConsumerWidget {
       note = context.s.bonusNone;
       noteColor = c.inkFaint;
     } else if (paused >= 1 && rusty.isNotEmpty) {
-      note = context.s.bonusPausedFor(paused, rusty.first.name);
+      note = context.s.bonusPausedFor(
+          paused, rusty.first.name, data.rustRepairsLeft(rusty.first));
       noteColor = c.hard;
     } else {
       note = context.s.bonusFull;

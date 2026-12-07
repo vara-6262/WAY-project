@@ -121,7 +121,7 @@ class PackUpgradeScreen extends ConsumerWidget {
                         orElse: () => t,
                       );
                   final size = MediaQuery.of(context).size;
-                  Reward.levelUp(ref.read(fxProvider), updated, from,
+                  Reward.levelUp(context.s, ref.read(fxProvider), updated, from,
                       Offset(size.width / 2, size.height / 2));
                   Navigator.of(context).maybePop();
                 },

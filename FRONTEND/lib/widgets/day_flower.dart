@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../data/dates.dart';
+import '../l10n/strings.dart';
 import '../theme/way_theme.dart';
 
 /// Selettore a fiore: sette sfere in cerchio, una per giorno, e al centro
@@ -58,7 +59,7 @@ class DayFlower extends StatelessWidget {
                     border: all ? Border.all(color: c.accent, width: 1.5) : null,
                   ),
                   child: Text(
-                    all ? 'TUTTI\nI GIORNI' : 'SELEZIONA\nTUTTI',
+                    all ? context.s.allDaysCaps : context.s.selectAllCaps,
                     textAlign: TextAlign.center,
                     style: WayFonts.mono(
                       size: 8.5,

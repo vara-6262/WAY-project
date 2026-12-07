@@ -38,6 +38,140 @@ class S {
     }
   }
 
+  // --- testi prima fissi in italiano nelle schermate ---
+  String get envHealthy => _p('Salute 100%: nessuna ruggine',
+      'Health 100%: no rust', 'Salud 100%: sin óxido', 'Santé 100 % : pas de rouille');
+  String get rustyAction => _p(
+      'Completale di fila per togliere la ruggine e riattivare il bonus.',
+      'Complete them in a row to remove the rust and restore the bonus.',
+      'Complétalas seguidas para quitar el óxido y reactivar el bonus.',
+      'Fais-les d’affilée pour enlever la rouille et réactiver le bonus.');
+  String get healthExplain => _p(
+      "Salute dell'ambiente: 100% vuol dire nessuna ruggine.",
+      'Environment health: 100% means no rust.',
+      'Salud del entorno: 100% significa sin óxido.',
+      'Santé de l’environnement : 100 % veut dire aucune rouille.');
+  String get minLabel => _p('minimo', 'min', 'mínimo', 'min');
+  String get toCureCaps =>
+      _p('ARRUGGINITE', 'RUSTY', 'OXIDADAS', 'ROUILLÉES');
+  String get requirementsCaps =>
+      _p('REQUISITI', 'REQUIREMENTS', 'REQUISITOS', 'EXIGENCES');
+  String get addRequirement => _p('+ aggiungi requisito', '+ add requirement',
+      '+ añadir requisito', '+ ajouter une exigence');
+  String get whenCaps => _p('QUANDO', 'WHEN', 'CUÁNDO', 'QUAND');
+  String get moreOptions =>
+      _p('Altre opzioni', 'More options', 'Más opciones', 'Plus d’options');
+  String get typeCaps => _p('TIPO', 'TYPE', 'TIPO', 'TYPE');
+  String get targetExample => _p('es. 3', 'e.g. 3', 'p. ej. 3', 'ex. 3');
+  String get timingFixed => _p('Fissa', 'Fixed', 'Fija', 'Fixe');
+  String get timingLinked =>
+      _p('Codipendente', 'Linked', 'Vinculada', 'Liée');
+  String get windowFree => _p('Libera', 'Open', 'Libre', 'Libre');
+  String get editorLevelUp => 'LEVEL UP';
+  String get editorReconfig =>
+      _p('RICONFIGURA', 'RECONFIGURE', 'RECONFIGURAR', 'RECONFIGURER');
+  String get editorEdit => _p('MODIFICA', 'EDIT', 'EDITAR', 'MODIFIER');
+  String get hoursCaps => _p('ORARIO', 'TIME', 'HORARIO', 'HORAIRE');
+  String get healthCaps => _p('SALUTE', 'HEALTH', 'SALUD', 'SANTÉ');
+  String get healthLabel => _p('Salute', 'Health', 'Salud', 'Santé');
+  String get targetCaps => 'TARGET';
+  String get presentInCaps =>
+      _p('PRESENTE IN', 'USED IN', 'PRESENTE EN', 'PRÉSENTE DANS');
+  String criteriaCaps(int n) => _p('CRITERI DI VALIDAZIONE ($n)',
+      'VALIDATION CRITERIA ($n)', 'CRITERIOS DE VALIDACIÓN ($n)',
+      'CRITÈRES DE VALIDATION ($n)');
+  String criteriaCount(int n) =>
+      _p('$n criteri', '$n criteria', '$n criterios', '$n critères');
+  String get newestFirst =>
+      _p('↓ RECENTI', '↓ NEWEST', '↓ RECIENTES', '↓ RÉCENTS');
+  String get oldestFirst => _p('↑ MENO RECENTI', '↑ OLDEST',
+      '↑ MÁS ANTIGUOS', '↑ PLUS ANCIENS');
+  String rustingNote(int health, int left) => _p(
+      'Arrugginita · salute $health% · ~$left completamenti di fila per togliere la ruggine. Oppure ridimensionala o archiviala.',
+      'Rusty · health $health% · ~$left completions in a row to remove the rust. Or scale it down or archive it.',
+      'Se está oxidando · $health% de salud · ~$left completados seguidos para limpiarla. O redúcela o archívala.',
+      'Elle rouille · $health% de santé · ~$left réussites régulières pour la nettoyer. Ou allège-la ou archive-la.');
+  String outOfCoreToast(String name) => _p('$name fuori dal nucleo',
+      '$name out of the core', '$name fuera del núcleo', '$name hors du noyau');
+  String inCoreToast(String name) => _p("$name è nel nucleo",
+      '$name is in the core', '$name está en el núcleo', '$name est dans le noyau');
+  String get criterionExample => _p(
+      'Es. blocchi da almeno 45 minuti continuativi',
+      'E.g. blocks of at least 45 uninterrupted minutes',
+      'P. ej. bloques de al menos 45 minutos seguidos',
+      'Ex. des blocs d’au moins 45 minutes sans pause');
+  String healthPct(int h) =>
+      _p('Salute $h%', 'Health $h%', 'Salud $h%', 'Santé $h%');
+  String get healthFine => _p(
+      'Nessuna ruggine: il bonus costanza resta pieno.',
+      'No rust: your consistency bonus stays full.',
+      'En forma. Sigue así: el bono de constancia sigue completo.',
+      'En forme. Continue : le bonus de constance reste plein.');
+  String healthRusty(String weight, int left) => _p(
+      'Arrugginita: oggi vale ×$weight (saltarla costa di più, farla rende di più) e mette in pausa parte del bonus costanza. Per togliere la ruggine: ~$left ${left == 1 ? 'completamento' : 'completamenti'} di fila.',
+      'Rusty: today it is worth ×$weight (skipping costs more, doing it pays more) and it pauses part of your consistency bonus. To remove the rust: ~$left ${left == 1 ? 'completion' : 'completions'} in a row.',
+      'Descuidada: hoy vale ×$weight (saltarla cuesta más, hacerla rinde más) y pausa parte del bono de constancia. Hace falta constancia para limpiarla: ~$left ${left == 1 ? 'completado' : 'completados'} seguidos.',
+      'Négligée : aujourd’hui elle vaut ×$weight (la sauter coûte plus, la faire rapporte plus) et met en pause une partie du bonus de constance. Il faut de la constance pour la nettoyer : ~$left ${left == 1 ? 'réussite' : 'réussites'} d’affilée.');
+  String get yourEnvironments => _p('I tuoi ambienti', 'Your places',
+      'Tus entornos', 'Tes lieux');
+  String get envExplain => _p(
+      'Un ambiente è un carico di lavoro che ha senso in un posto e in un periodo. Senza ambienti resta attiva solo la core session.',
+      'A place is a workload that makes sense in a location and a period. Without places only the core session stays active.',
+      'Un entorno es una carga de trabajo que tiene sentido en un lugar y un periodo. Sin entornos solo queda activa la core session.',
+      'Un lieu est une charge de travail qui a du sens à un endroit et à une période. Sans lieux, seule la core session reste active.');
+  String get hubEmpty => _p('Hub vuoto', 'Empty hub', 'Hub vacío', 'Hub vide');
+  String tasksLoaded(int n) => _p('$n task in carico', '$n tasks loaded',
+      '$n tareas cargadas', '$n tâches chargées');
+  String get frequencyCaps =>
+      _p('TIPOLOGIA', 'FREQUENCY', 'FRECUENCIA', 'FRÉQUENCE');
+  String get periodDaily =>
+      _p('Giornaliera', 'Daily', 'Diaria', 'Quotidienne');
+  String get periodWeekly =>
+      _p('Settimanale', 'Weekly', 'Semanal', 'Hebdomadaire');
+  String get periodDailyNote => _p('Va fatta in ogni giorno selezionato.',
+      'Do it on every selected day.', 'Hazla cada día seleccionado.',
+      'À faire chaque jour sélectionné.');
+  String get periodWeeklyNote => _p(
+      'Basta farla una volta, in uno dei giorni selezionati.',
+      'Once is enough, on any of the selected days.',
+      'Basta una vez, en uno de los días seleccionados.',
+      'Une fois suffit, l’un des jours sélectionnés.');
+  String get fromHour => _p('Dalle', 'From', 'Desde', 'De');
+  String get toHour => _p('Alle', 'To', 'Hasta', 'À');
+  String get dayPctCaps => _p('% GIORNO', '% DAY', '% DÍA', '% JOUR');
+  String get allDaysCaps => _p('TUTTI\nI GIORNI', 'EVERY\nDAY',
+      'TODOS\nLOS DÍAS', 'TOUS\nLES JOURS');
+  String get selectAllCaps => _p('SELEZIONA\nTUTTI', 'SELECT\nALL',
+      'SELECCIONAR\nTODOS', 'TOUT\nSÉLECTIONNER');
+  String rewardGoal(String name) => _p('Obiettivo: $name', 'Goal: $name',
+      'Objetivo: $name', 'Objectif : $name');
+  String get rewardGoalSub => _p('Traguardo del giorno', 'Today’s milestone',
+      'Meta del día', 'Étape du jour');
+  String rewardTaskDone(int level) => _p('Completata · LV$level',
+      'Done · LV$level', 'Hecha · LV$level', 'Faite · LV$level');
+  String get rewardDayDone => _p('Giornata completata', 'Day complete',
+      'Día completado', 'Journée réussie');
+  String get rewardAllClosed => _p('tutte le task chiuse', 'every task closed',
+      'todas las tareas cerradas', 'toutes les tâches bouclées');
+  String get rewardTodayTarget => _p('Target di oggi', 'Today’s target',
+      'Objetivo de hoy', 'Objectif du jour');
+  String rewardDoneOf(int done, int total) => _p('$done su $total task',
+      '$done of $total tasks', '$done de $total tareas',
+      '$done sur $total tâches');
+  String rewardStreak(int n) => _p('$n giorni di fila', '$n days in a row',
+      '$n días seguidos', '$n jours d’affilée');
+  String rewardLevelUp(String name, int level) => _p('$name sale a LV$level',
+      '$name reaches LV$level', '$name sube a LV$level',
+      '$name passe au LV$level');
+  String get rewardLevelUnlocked => _p('Nuovo livello sbloccato',
+      'New level unlocked', 'Nuevo nivel desbloqueado',
+      'Nouveau niveau débloqué');
+  String get rewardLevelPassage => _p('Passaggio di livello', 'Level up',
+      'Subida de nivel', 'Passage de niveau');
+  String get rewardAsksMore => _p('Ora la task chiede di più',
+      'Now the task asks for more', 'Ahora la tarea pide más',
+      'La tâche en demande plus maintenant');
+
   // --- generali ---
   String get ok => 'OK';
   String get cancel => _p('Annulla', 'Cancel', 'Cancelar', 'Annuler');
@@ -165,14 +299,14 @@ class S {
       'The bonus starts after 3 days in a row on a task.',
       'El bonus empieza tras 3 días seguidos en una tarea.',
       'Le bonus démarre après 3 jours d\'affilée sur une tâche.');
-  String bonusPausedFor(int pct, String task) => _p(
-      '+$pct% in pausa: cura $task',
-      '+$pct% paused: take care of $task',
-      '+$pct% en pausa: cuida $task',
-      '+$pct% en pause : prends soin de $task');
-  String get bonusFull => _p('Tutte le task in salute: bonus pieno.',
-      'All tasks healthy: full bonus.', 'Todas las tareas sanas: bonus completo.',
-      'Toutes les tâches en forme : bonus complet.');
+  String bonusPausedFor(int pct, String task, int left) => _p(
+      '+$pct% in pausa: $task è arrugginita. Completala ~$left volte di fila.',
+      '+$pct% paused: $task is rusty. Complete it ~$left times in a row.',
+      '+$pct% en pausa: $task está oxidada. Complétala ~$left veces seguidas.',
+      '+$pct% en pause : $task est rouillée. Fais-la ~$left fois d’affilée.');
+  String get bonusFull => _p('Nessuna ruggine: bonus pieno.',
+      'No rust: full bonus.', 'Sin óxido: bonus completo.',
+      'Pas de rouille : bonus complet.');
   String get levelUpNow => _p('Sali ora', 'Level up now', 'Sube ya', 'Monte maintenant');
   String get hintRaiseTarget => _p(
       'Superi spesso il target: alzalo.',
@@ -254,9 +388,10 @@ class S {
       'Fais tes tâches les bons jours : les séries grandissent ici.');
   String get habitsHealth => _p('Salute delle abitudini', 'Habits health',
       'Salud de los hábitos', 'Santé des habitudes');
-  String get healthy => _p('IN SALUTE', 'HEALTHY', 'SANAS', 'EN FORME');
+  String get healthy =>
+      _p('SENZA RUGGINE', 'NO RUST', 'SIN ÓXIDO', 'SANS ROUILLE');
   String get needsCare =>
-      _p('DA CURARE', 'NEEDS CARE', 'A CUIDAR', 'À SOIGNER');
+      _p('ARRUGGINITE', 'RUSTY', 'OXIDADAS', 'ROUILLÉES');
   String get analysis => _p('Analisi', 'Analysis', 'Análisis', 'Analyse');
   String get modeNumber => _p('Number', 'Numbers', 'Números', 'Nombres');
   String get modeAbstinence =>

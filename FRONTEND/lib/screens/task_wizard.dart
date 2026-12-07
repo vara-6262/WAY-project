@@ -466,7 +466,7 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
       children: [
         Row(
           children: [
-            Text('$count criteri',
+            Text(context.s.criteriaCount(count),
                 style: WayFonts.mono(size: 11, color: c.inkFaint)),
             const Spacer(),
             GestureDetector(
@@ -479,7 +479,7 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  _newestFirst ? '↓ RECENTI' : '↑ MENO RECENTI',
+                  _newestFirst ? context.s.newestFirst : context.s.oldestFirst,
                   style: WayFonts.mono(
                       size: 10, weight: FontWeight.w600, color: c.inkSoft),
                 ),
