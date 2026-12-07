@@ -7,6 +7,7 @@ import '../fx/fx_controller.dart';
 import '../l10n/strings.dart';
 import '../fx/reward.dart';
 import '../models/models.dart';
+import '../models/sabus_scoring.dart';
 import '../state/providers.dart';
 import '../theme/way_theme.dart';
 import '../widgets/common.dart';
@@ -45,6 +46,10 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
   bool _advanced = false;
   bool _init = false;
 
+  /// Suggerimento dei segnali per questo upgrade (solo in modalita' upgrade):
+  /// l'editor parte gia' precompilato, l'utente conferma o cambia.
+  UpgradeHint? _hint;
+
   static const _presetWindows = [30, 60, 120, 240, 0]; // 0 = libera (fino a sera)
 
   Task? get _task {
@@ -70,8 +75,44 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
     _triggerId = t.triggerId;
     _triggerAnchorKey = t.triggerAnchorKey;
     _windowMinutes = t.windowMinutes;
+    if (widget.mode == TaskEditMode.upgrade) _applyHint(t);
     _init = true;
   }
+
+  void _applyHint(Task t) {
+    _hint = ref.read(appProvider).upgradeHint(t);
+    switch (_hint) {
+      case UpgradeHint.raiseTarget:
+        // +20%, almeno +1 sui target interi.
+        final raised = t.target % 1 == 0
+            ? (t.target * 1.2).round().clamp(t.target.toInt() + 1, 1 << 30)
+                .toDouble()
+            : double.parse((t.target * 1.2).toStringAsFixed(1));
+        _target.text = raised % 1 == 0
+            ? raised.toStringAsFixed(0)
+            : raised.toStringAsFixed(1);
+        _advanced = true; // il target sta sotto "Altre opzioni"
+      case UpgradeHint.narrowWindow:
+        // Prossima finestra piu' stretta tra i preset (libera -> 4 ore).
+        if (_windowMinutes <= 0) {
+          _windowMinutes = 240;
+        } else {
+          final smaller = [for (final w in _presetWindows) if (w > 0 && w < _windowMinutes) w];
+          if (smaller.isNotEmpty) _windowMinutes = smaller.last;
+        }
+      case UpgradeHint.harderCriteria:
+        _reqs.add(TextEditingController()); // campo pronto per il nuovo requisito
+      case null:
+        break;
+    }
+  }
+
+  String? _hintText(BuildContext context) => switch (_hint) {
+        UpgradeHint.raiseTarget => context.s.hintRaiseTarget,
+        UpgradeHint.narrowWindow => context.s.hintNarrowWindow,
+        UpgradeHint.harderCriteria => context.s.hintHarderCriteria,
+        null => null,
+      };
 
   @override
   void dispose() {
@@ -145,6 +186,24 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
                 children: [
+                  if (_hintText(context) != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: c.easyTint,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(children: [
+                        Icon(Icons.trending_up, size: 16, color: c.easy),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(_hintText(context)!,
+                              style: WayFonts.ui(size: 12.5, color: c.ink)),
+                        ),
+                      ]),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
                   // ---- REQUISITI ----
                   Text('REQUISITI',
                       style: WayFonts.label(color: c.inkFaint, size: 9.5)),

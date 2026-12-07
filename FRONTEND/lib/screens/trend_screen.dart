@@ -38,7 +38,7 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
     final today = Dates.today();
 
     final pts = data.dayPoints(today);
-    final bonusPct = (data.dayBonusFraction(today) * 100).round();
+    final bonusPct = (data.dayBonusEffective(today) * 100).round();
     final percentToday = data.dayPercentSabus(today);
 
     // ---- streak in corso ----
@@ -269,7 +269,7 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
     final peak = present.isEmpty ? 0.0 : present.reduce((a, b) => a > b ? a : b);
     return _panel(context, [
       SmoothLineChart(
-          values: values, labels: labels, color: c.easy, format: (v) => _num(v)),
+          values: values, labels: labels, color: c.easy, format: (v) => '+${v.round()}%'),
       const SizedBox(height: 10),
       _footRow(context, context.s.today, _num(cur), context.s.peak, _num(peak)),
       const SizedBox(height: 4),
@@ -288,9 +288,9 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
     final peak = present.isEmpty ? 0.0 : present.reduce((a, b) => a > b ? a : b);
     return _panel(context, [
       SmoothLineChart(
-          values: values, labels: labels, color: c.easy, format: (v) => _num(v)),
+          values: values, labels: labels, color: c.easy, format: (v) => '+${v.round()}%'),
       const SizedBox(height: 10),
-      _footRow(context, context.s.avg, _num(avg), context.s.max, _num(peak)),
+      _footRow(context, context.s.avg, '+${avg.round()}%', context.s.max, '+${peak.round()}%'),
       const SizedBox(height: 4),
       Text(context.s.bonusTimeNote,
           style: WayFonts.mono(size: 9, color: c.inkFaint)),
@@ -318,7 +318,7 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
       _footRow(context, context.s.avg, '${avg.round()}%', 'minimo',
           '${low.round()}%'),
       const SizedBox(height: 4),
-      Text("Salute dell'ambiente nel tempo: 100% = nessuna ruggine.",
+      Text("Salute dell'ambiente: quota del bonus attiva (100% = nessuna ruggine).",
           style: WayFonts.mono(size: 9, color: c.inkFaint)),
     ]);
   }
@@ -326,9 +326,8 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
   /// Serie salute ambiente: 100 - ruggine%, ricostruita per ogni giorno.
   (List<double?>, List<String>) _healthSeries(
       AppData data, TrendRange range, DateTime today) {
-    // Salute = massimo % raggiungibile quel giorno (stessa definizione di
-    // reachPct: coincide con la tacca sull'anello e la barra salute).
-    double h(DateTime d) => data.reachPctOn(d);
+    // Salute = quota del bonus costanza attiva quel giorno (1 - ruggine).
+    double h(DateTime d) => data.bonusHealthOn(d) * 100;
 
     switch (range) {
       case TrendRange.week:
@@ -387,10 +386,10 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
       _domainSeries(task, range, today,
           (d) => data.abstinenceRewardOn(task, d), _taskFirstDay(data, task));
 
-  /// Serie bonus aggregato: punti bonus per giorno (tutti i giorni, nessun dominio).
+  /// Serie bonus aggregato: bonus costanza effettivo (%) per giorno (tutti i giorni, nessun dominio).
   (List<double?>, List<String>) _bonusSeries(
       AppData data, TrendRange range, DateTime today) {
-    double b(DateTime d) => data.dayBreakdown(d).bonus;
+    double b(DateTime d) => data.dayBonusEffective(d) * 100;
     switch (range) {
       case TrendRange.week:
         final days = _daysBack(7, today);

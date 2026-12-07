@@ -249,10 +249,7 @@ class AppController extends Notifier<AppData> {
       final day = Dates.parse(k);
       final b = ledger[k] ?? _basePoints(d, k);
       ledger[k] = b;
-      final exp = d.expectedPointsFor(day);
-      ledgerPct[k] = exp > 0
-          ? (b * (1 + d.dayBonusFraction(day)) / exp * 100).round()
-          : 0;
+      ledgerPct[k] = d.sealPct(day, b);
     }
     // Ciclo di vita: conta i fallimenti consecutivi sui giorni chiusi (< ieri).
     // I successi non si salvano: l'upgrade usa derivedStreak (dal log).
@@ -588,8 +585,8 @@ class AppController extends Notifier<AppData> {
       state.copyWith(hiddenDay: Dates.key(Dates.today()), hidden: const []));
 
   // ---- Review di ieri ----
-  /// Applica la review: delta dei punti DIMEZZATO; lo streak si puo' salvare
-  /// (gli "add" entrano nel log) ma non si spezza (le rimozioni non lo toccano).
+  /// Applica la review: le correzioni valgono come se fossero state fatte ieri,
+  /// a valore pieno. Lo streak si puo' salvare e anche spezzare.
   void applyReview(Map<String, double> proposed) {
     final y = Dates.addDays(Dates.today(), -1);
     final key = Dates.key(y);
@@ -604,16 +601,11 @@ class AppController extends Notifier<AppData> {
     propLog[key] = propDay;
     final proposedData = state.copyWith(log: propLog);
 
-    var originalBase = 0.0, proposedBase = 0.0;
-    for (final t in tasks) {
-      originalBase += state.taskPoints(t, y);
-      proposedBase += proposedData.taskPoints(t, y);
-    }
-    final sealedPts = originalBase + (proposedBase - originalBase) * 0.5;
+    // Valore pieno: i punti di ieri sono quelli del log corretto. Il log
+    // finale riscrive il valore rivisto di ogni task toccata, cosi' un
+    // fallimento segnalato spezza davvero lo streak (e un recupero lo salva).
+    final sealedPts = proposedData.dayPoints(y);
 
-    // log finale: scrivo il valore rivisto per ogni task toccata, cosi' un
-    // fallimento segnalato in review spezza davvero lo streak (e un recupero
-    // lo salva). I punti restano a meta' delta (vedi sealedPts).
     final finalLog = _deepLog(state);
     final finalDay = Map<String, double>.from(finalLog[key] ?? const {});
     for (final t in tasks) {
@@ -623,10 +615,7 @@ class AppController extends Notifier<AppData> {
 
     final ledger = Map<String, double>.from(state.ledger)..[key] = sealedPts;
     final ledgerPct = Map<String, int>.from(state.ledgerPct);
-    final expR = state.expectedPointsFor(y);
-    ledgerPct[key] = expR > 0
-        ? (sealedPts * (1 + state.dayBonusFraction(y)) / expR * 100).round()
-        : 0;
+    ledgerPct[key] = proposedData.sealPct(y, sealedPts);
     final reviewed = {...state.reviewed, key};
     _write(state.copyWith(
         log: finalLog,
@@ -642,10 +631,7 @@ class AppController extends Notifier<AppData> {
     final day = Dates.parse(key);
     final ledger = Map<String, double>.from(state.ledger)..[key] = b;
     final ledgerPct = Map<String, int>.from(state.ledgerPct);
-    final exp = state.expectedPointsFor(day);
-    ledgerPct[key] = exp > 0
-        ? (b * (1 + state.dayBonusFraction(day)) / exp * 100).round()
-        : 0;
+    ledgerPct[key] = state.sealPct(day, b);
     _write(state.copyWith(
         ledger: ledger,
         ledgerPct: ledgerPct,

@@ -77,4 +77,46 @@ void main() {
     final d = seed.copyWith(tasks: [t, ...seed.tasks.skip(1)]);
     expect(d.upgradeProgress(t), lessThan(1.0));
   });
+
+  test('esponenziale: esponente fisso, non punitivo salendo di livello', () {
+    final seed = buildProxyData();
+    final t = seed.tasks
+        .firstWhere((x) => x.kind == TaskKind.measure)
+        .copyWith(reward: RewardCurve.exponential);
+    // All'80% del target vale 0.8^2 = 64% del pieno, a qualunque livello.
+    for (final lv in [0, 5]) {
+      final ratio = numberCurvePoint(t, 0.8, lv) / numberCurvePoint(t, 1, lv);
+      expect(ratio, closeTo(0.64, 1e-9));
+    }
+  });
+
+  test('la soglia di upgrade e la base (niente sconti nascosti)', () {
+    final seed = buildProxyData();
+    for (final t in seed.tasks) {
+      if (t.level < t.peakLevel) {
+        expect(seed.upgradeThreshold(t), SabusScoring.upgradeFloor);
+      } else {
+        expect(seed.upgradeThreshold(t), seed.upgradeBase(t));
+      }
+    }
+  });
+
+  test('una task arrugginita pesa di piu nei punti attesi', () {
+    final seed = buildProxyData();
+    final t0 = seed.tasks.first.copyWith(rust: 0);
+    final t1 = t0.copyWith(rust: 0.5);
+    final y = Dates.addDays(Dates.today(), -1);
+    expect(seed.rustWeightOn(t0, y), 1.0);
+    expect(seed.rustWeightOn(t1, y), closeTo(1.5, 1e-9));
+  });
+
+  test('il bonus effettivo non supera il bonus pieno', () {
+    final seed = buildProxyData();
+    final today = Dates.today();
+    final full = seed.dayBonusFraction(today);
+    expect(seed.dayBonusEffective(today), lessThanOrEqualTo(full + 1e-9));
+    expect(seed.dayBonusEffective(today) + seed.dayBonusPaused(today),
+        closeTo(full, 1e-9));
+  });
 }
+
