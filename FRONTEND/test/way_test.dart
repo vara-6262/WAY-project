@@ -138,6 +138,37 @@ void main() {
     expect(r, lessThan(0.5)); // una task su molte non azzera il bonus
   });
 
+  test('sopra il target l extra satura verso +30%', () {
+    final seed = buildProxyData();
+    final task = seed.tasks.firstWhere((t) => t.kind == TaskKind.measure);
+    final at = seed.pointsAtValue(task, task.target);
+    // Fuori dalla giornata completa l'anteprima non mostra extra.
+    double pts(double v) {
+      final today = Dates.today();
+      final log = {for (final e in seed.log.entries) e.key: {...e.value}};
+      log[Dates.key(today)] = {task.id: v};
+      return seed.copyWith(log: log).taskPoints(task, today);
+    }
+    expect(pts(task.target * 2), greaterThan(at));
+    expect(pts(task.target * 10), lessThanOrEqualTo(at * 1.3 + 1e-9));
+  });
+
+  test('l extra sopra target conta solo a giornata completa', () {
+    final seed = buildProxyData();
+    final today = Dates.today();
+    final scheduled = seed
+        .tasksInScope()
+        .where((t) => seed.taskDayExpected(t, today) > 0)
+        .toList();
+    final measure = scheduled.firstWhere((t) => t.kind == TaskKind.measure);
+    final log = {for (final e in seed.log.entries) e.key: {...e.value}};
+    log[Dates.key(today)] = {measure.id: measure.target * 5};
+    final partial = seed.copyWith(log: log);
+    expect(partial.dayComplete(today), isFalse);
+    expect(partial.dayPoints(today),
+        lessThan(partial.expectedPointsFor(today)));
+  });
+
   group('ancore condivise risolte all applicazione del pack', () {
     Future<ProviderContainer> make() async {
       SharedPreferences.setMockInitialValues({});
