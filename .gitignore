@@ -7,3 +7,8 @@ FRONTEND/.dart_tool/
 hs_err_pid*.log
 replay_pid*.log
 local*.properties
+
+# Firma Android: credenziali e keystore non vanno mai nel repository
+key.properties
+*.jks
+*.keystore
