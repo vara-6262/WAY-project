@@ -14,6 +14,11 @@ val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
+// La firma release e' usabile solo se key.properties ha tutte le chiavi e il keystore esiste:
+// un file vuoto o incompleto altrimenti fa fallire signReleaseBundle con un NullPointerException.
+val hasReleaseSigning = listOf("keyAlias", "keyPassword", "storeFile", "storePassword")
+    .all { !(keystoreProperties.getProperty(it).isNullOrBlank()) } &&
+    file(keystoreProperties.getProperty("storeFile")).exists()
 
 android {
     namespace = "com.vara.tracker"
@@ -41,11 +46,13 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            keyAlias = keystoreProperties["keyAlias"] as String?
-            keyPassword = keystoreProperties["keyPassword"] as String?
-            storeFile = (keystoreProperties["storeFile"] as String?)?.let { file(it) }
-            storePassword = keystoreProperties["storePassword"] as String?
+        if (hasReleaseSigning) {
+            create("release") {
+                keyAlias = keystoreProperties["keyAlias"] as String?
+                keyPassword = keystoreProperties["keyPassword"] as String?
+                storeFile = (keystoreProperties["storeFile"] as String?)?.let { file(it) }
+                storePassword = keystoreProperties["storePassword"] as String?
+            }
         }
     }
 
@@ -55,7 +62,14 @@ android {
             resValue("string", "app_name", "WAY dev")
         }
         release {
-            signingConfig = signingConfigs.getByName("release")
+            // Senza un android/key.properties valido la release si firma con la chiave di debug:
+            // compila e si installa, ma NON e' pubblicabile sul Play Store.
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.warn("android/key.properties mancante, vuoto o incompleto (o keystore non trovato): release firmata con la chiave di debug")
+                signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = true
             isShrinkResources = false
             proguardFiles(
