@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/dates.dart';
 import '../models/models.dart';
+import '../l10n/strings.dart';
 import '../theme/way_theme.dart';
 import 'common.dart';
 
@@ -35,7 +36,7 @@ class DomainEditor extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('GIORNI', style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+        Text(context.s.codepDaysLabel, style: WayFonts.label(color: c.inkFaint, size: 9.5)),
         const SizedBox(height: 8),
         Row(
           children: [
@@ -68,29 +69,29 @@ class DomainEditor extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 18),
-        Text('TIPOLOGIA', style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+        Text(context.s.frequencyCaps, style: WayFonts.label(color: c.inkFaint, size: 9.5)),
         const SizedBox(height: 8),
         Segmented<DomainPeriod>(
           values: DomainPeriod.values,
-          labels: const ['Giornaliera', 'Settimanale'],
+          labels: [context.s.periodDaily, context.s.periodWeekly],
           selected: period,
           onChanged: onPeriod,
         ),
         const SizedBox(height: 6),
         Text(
           period == DomainPeriod.daily
-              ? 'Va fatta in ogni giorno selezionato.'
-              : 'Basta farla una volta, in uno dei giorni selezionati.',
+              ? context.s.periodDailyNote
+              : context.s.periodWeeklyNote,
           style: WayFonts.mono(size: 10, color: c.inkFaint),
         ),
         const SizedBox(height: 18),
-        Text('ORARIO', style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+        Text(context.s.hoursCaps, style: WayFonts.label(color: c.inkFaint, size: 9.5)),
         const SizedBox(height: 8),
         Row(
           children: [
-            Expanded(child: _HourStepper(label: 'Dalle', value: start, onChanged: onStart)),
+            Expanded(child: _HourStepper(label: context.s.fromHour, value: start, onChanged: onStart)),
             const SizedBox(width: 10),
-            Expanded(child: _HourStepper(label: 'Alle', value: end, onChanged: onEnd)),
+            Expanded(child: _HourStepper(label: context.s.toHour, value: end, onChanged: onEnd)),
           ],
         ),
       ],

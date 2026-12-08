@@ -543,8 +543,14 @@ class CheckButton extends StatelessWidget {
       label: label ?? context.s.markDone,
       excludeSemantics: true,
       onTap: onTap,
+      // Cerchio da 36 ma area di tocco da 48 (minimo consigliato).
       child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
+      child: SizedBox(
+      width: 48,
+      height: 48,
+      child: Center(
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         width: 36,
@@ -562,6 +568,8 @@ class CheckButton extends StatelessWidget {
           size: 19,
           color: on ? c.accentInk : Colors.transparent,
         ),
+      ),
+      ),
       ),
       ),
     );

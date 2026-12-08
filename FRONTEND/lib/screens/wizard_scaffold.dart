@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/strings.dart';
 import '../theme/way_theme.dart';
 import '../widgets/common.dart';
 
@@ -102,7 +103,7 @@ class WizardScaffold extends StatelessWidget {
                       GestureDetector(
                         onTap: () => Navigator.of(context).maybePop(),
                         child: Text(
-                          'Annulla',
+                          context.s.cancel,
                           style: WayFonts.ui(
                             size: 12,
                             weight: FontWeight.w700,

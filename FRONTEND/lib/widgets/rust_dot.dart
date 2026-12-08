@@ -5,6 +5,7 @@ import '../models/app_data.dart';
 import '../models/models.dart';
 import '../models/sabus_scoring.dart';
 import '../state/providers.dart';
+import '../l10n/strings.dart';
 import '../theme/way_theme.dart';
 
 /// Spia di "salute" dell'abitudine: un pallino che va dal verde (in forma) al
@@ -92,16 +93,16 @@ class RustDot extends ConsumerWidget {
               const SizedBox(height: 14),
               _bar(c, 1 - rust),
               const SizedBox(height: 8),
-              Text('Salute $health%',
+              Text(context.s.healthPct(health),
                   style: WayFonts.ui(
                       size: 13, weight: FontWeight.w700, color: c.ink)),
               const SizedBox(height: 10),
               Text(
                 rust <= 0.05
-                    ? 'In forma. Continua così: il bonus costanza resta pieno.'
-                    : 'Trascurata: oggi vale ×${(1 + SabusScoring.rustWeightK * rust).toStringAsFixed(1)} '
-                        '(saltarla costa di più, farla rende di più) e mette in pausa parte del bonus costanza. '
-                        'Serve costanza per ripulirla: ~$left ${left == 1 ? "completamento" : "completamenti"} di fila.',
+                    ? context.s.healthFine
+                    : context.s.healthRusty(
+                        (1 + SabusScoring.rustWeightK * rust).toStringAsFixed(1),
+                        left),
                 style: WayFonts.mono(size: 11, color: c.inkSoft, height: 1.5),
               ),
               const SizedBox(height: 14),
@@ -109,7 +110,7 @@ class RustDot extends ConsumerWidget {
                 alignment: Alignment.centerRight,
                 child: GestureDetector(
                   onTap: () => Navigator.of(context).maybePop(),
-                  child: Text('Chiudi',
+                  child: Text(context.s.close,
                       style: WayFonts.ui(
                           size: 13,
                           weight: FontWeight.w700,

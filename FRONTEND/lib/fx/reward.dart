@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 
+import '../l10n/strings.dart';
 import '../models/models.dart';
 import 'fx_controller.dart';
 
@@ -11,12 +12,12 @@ class Reward {
   const Reward._();
 
   /// Livello 1 · soglia minima superata.
-  static void threshold(FxController fx, Task task) {
+  static void threshold(S s, FxController fx, Task task) {
     HapticFeedback.selectionClick();
     fx.notify(
       FxNotification(
-        title: 'Obiettivo: ${task.name}',
-        sub: 'Traguardo del giorno',
+        title: s.rewardGoal(task.name),
+        sub: s.rewardGoalSub,
         iconKey: task.iconKey,
       ),
       hold: const Duration(milliseconds: 1700),
@@ -24,7 +25,7 @@ class Reward {
   }
 
   /// Livello 2 · task completata. Il premio nasce dove hai toccato.
-  static void taskDone(FxController fx, Task task, Offset? origin) {
+  static void taskDone(S s, FxController fx, Task task, Offset? origin) {
     HapticFeedback.mediumImpact();
     if (origin != null) {
       fx.burst(FxBurst(origin: origin, count: 12, power: 300, spread: 2.0));
@@ -32,7 +33,7 @@ class Reward {
     fx.notify(
       FxNotification(
         title: task.name,
-        sub: 'Completata · LV${task.level}',
+        sub: s.rewardTaskDone(task.level),
         iconKey: task.iconKey,
       ),
       hold: const Duration(milliseconds: 1800),
@@ -41,6 +42,7 @@ class Reward {
 
   /// Livello 3 · target del giorno. L'unico momento che prende il centro.
   static void dayDone(
+    S s,
     FxController fx, {
     required Offset? origin,
     required int percent,
@@ -51,9 +53,9 @@ class Reward {
   }) {
     HapticFeedback.heavyImpact();
     fx.notify(
-      const FxNotification(
-        title: 'Giornata completata',
-        sub: 'tutte le task chiuse',
+      FxNotification(
+        title: s.rewardDayDone,
+        sub: s.rewardAllClosed,
         hype: true,
       ),
       hold: const Duration(milliseconds: 2600),
@@ -65,13 +67,13 @@ class Reward {
       fx.showCard(
         FxCard(
           kind: FxCardKind.day,
-          eyebrow: 'Target di oggi',
-          title: 'Giornata completata',
+          eyebrow: s.rewardTodayTarget,
+          title: s.rewardDayDone,
           bigValue: '$percent',
           bigSuffix: '%',
           stats: [
-            '$done su $total task',
-            if (streak >= 2) '$streak giorni di fila' else placeName,
+            s.rewardDoneOf(done, total),
+            if (streak >= 2) s.rewardStreak(streak) else placeName,
           ],
         ),
         hold: const Duration(milliseconds: 2200),
@@ -82,6 +84,7 @@ class Reward {
   /// Passaggio di livello: i coriandoli scendono dalla capsula, perche'
   /// e' da li' che arriva la notizia.
   static void levelUp(
+    S s,
     FxController fx,
     Task task,
     int fromLevel,
@@ -90,8 +93,8 @@ class Reward {
     HapticFeedback.heavyImpact();
     fx.notify(
       FxNotification(
-        title: '${task.name} sale a LV${task.level}',
-        sub: 'Nuovo livello sbloccato',
+        title: s.rewardLevelUp(task.name, task.level),
+        sub: s.rewardLevelUnlocked,
         iconKey: task.iconKey,
         hype: true,
       ),
@@ -112,11 +115,11 @@ class Reward {
       fx.showCard(
         FxCard(
           kind: FxCardKind.level,
-          eyebrow: 'Passaggio di livello',
+          eyebrow: s.rewardLevelPassage,
           title: task.name,
           fromLevel: 'LV$fromLevel',
           toLevel: 'LV${task.level}',
-          stats: const ['Ora la task chiede di più'],
+          stats: [s.rewardAsksMore],
         ),
         hold: const Duration(milliseconds: 2500),
       );

@@ -174,7 +174,7 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
                   context.s.modeNumber,
                   context.s.modeAbstinence,
                   context.s.modeBonus,
-                  'Salute'
+                  context.s.healthLabel
                 ],
                 selected: _mode,
                 onChanged: (m) => setState(() => _mode = m),
@@ -315,10 +315,10 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
         format: (v) => '${v.round()}%',
       ),
       const SizedBox(height: 10),
-      _footRow(context, context.s.avg, '${avg.round()}%', 'minimo',
+      _footRow(context, context.s.avg, '${avg.round()}%', context.s.minLabel,
           '${low.round()}%'),
       const SizedBox(height: 4),
-      Text("Salute dell'ambiente: quota del bonus attiva (100% = nessuna ruggine).",
+      Text(context.s.healthExplain,
           style: WayFonts.mono(size: 9, color: c.inkFaint)),
     ]);
   }

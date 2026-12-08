@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../l10n/strings.dart';
 import '../theme/way_theme.dart';
 
 /// Anello della giornata. Oltre il 100% disegna un secondo arco sopra il
@@ -70,7 +71,7 @@ class ProgressRing extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '% GIORNO',
+                  context.s.dayPctCaps,
                   style: WayFonts.mono(
                       size: 9, color: c.inkFaint, letterSpacing: 1.2),
                 ),

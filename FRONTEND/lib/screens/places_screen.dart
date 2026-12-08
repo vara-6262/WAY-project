@@ -48,7 +48,7 @@ class PlacesScreen extends ConsumerWidget {
                 ),
               ],
               const SizedBox(height: 20),
-              const SectionLabel('I tuoi ambienti'),
+              SectionLabel(context.s.yourEnvironments),
               PrimaryButton(
                 label: context.s.createEnv,
                 icon: Icons.add_rounded,
@@ -63,8 +63,7 @@ class PlacesScreen extends ConsumerWidget {
                 EmptyStateBox(
                   icon: Icons.place_outlined,
                   title: context.s.noEnvironments,
-                  body:
-                      'Un ambiente e\' un carico di lavoro che ha senso in un posto e in un periodo. Senza ambienti resta attiva solo la core session.',
+                  body: context.s.envExplain,
                 ),
               for (final place in data.places)
                 Padding(
@@ -129,7 +128,7 @@ class _PlaceHub extends ConsumerWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            'Hub vuoto',
+                            context.s.hubEmpty,
                             style: WayFonts.display(size: 19, color: c.inkFaint),
                           ),
                           const SizedBox(height: 7),
@@ -158,7 +157,7 @@ class _PlaceHub extends ConsumerWidget {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            '${data.loadOf(active!)} task in carico',
+                            context.s.tasksLoaded(data.loadOf(active!)),
                             style: WayFonts.ui(size: 12, color: c.inkSoft),
                           ),
                           const SizedBox(height: 7),
