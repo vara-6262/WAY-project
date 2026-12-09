@@ -11,10 +11,11 @@ import '../state/providers.dart';
 import '../theme/way_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/line_chart.dart';
+import '../widgets/rust_bonus_card.dart';
 
 /// Trend: il monitoraggio lungo. Percentuale Sabus nel tempo, streak reali,
 /// e analisi separata di ogni task "number" con filtri (task + periodo).
-enum _AnalysisMode { number, abstinence, bonus, health }
+enum _AnalysisMode { number, abstinence, bonus }
 
 class TrendScreen extends ConsumerStatefulWidget {
   const TrendScreen({super.key});
@@ -50,20 +51,6 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
     }
     streaks.sort((a, b) => b.streak.compareTo(a.streak));
     final maxStreak = streaks.isEmpty ? 1 : (streaks.first.streak == 0 ? 1 : streaks.first.streak);
-
-    // ---- forti / da curare ----
-    // Stessa regola della Home: "da curare" = ruggine (rustyInScope), cosi'
-    // Trend e Home non si contraddicono. Il numero mostrato e' la salute %.
-    int health(Task t) => (data.taskHealth(t) * 100).round();
-    final weak = [
-      for (final t in data.rustyInScope()) (task: t, s: health(t))
-    ];
-    final weakIds = weak.map((e) => e.task.id).toSet();
-    final strong = [
-      for (final t in data.tasksInScope())
-        if (!t.archived && !weakIds.contains(t.id)) (task: t, s: health(t))
-    ]..sort((a, b) =>
-        data.derivedStreak(b.task).compareTo(data.derivedStreak(a.task)));
 
     // ---- analisi number ----
     final numberTasks = data.tasksInScope()
@@ -150,19 +137,10 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
                 ]),
               const SizedBox(height: 22),
 
-              // forti / da curare
-              SectionLabel(context.s.habitsHealth),
+              // bonus + ruggine: quanto bonus e' attivo e cosa lo frena
+              SectionLabel(context.s.bonusRustTitle),
               const SizedBox(height: 8),
-              _panel(context, [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: _rankCol(context, context.s.healthy, strong.take(4).toList())),
-                    const SizedBox(width: 16),
-                    Expanded(child: _rankCol(context, context.s.needsCare, weak.take(4).toList())),
-                  ],
-                ),
-              ]),
+              const RustBonusCard(),
               const SizedBox(height: 22),
 
               // analisi
@@ -174,7 +152,6 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
                   context.s.modeNumber,
                   context.s.modeAbstinence,
                   context.s.modeBonus,
-                  context.s.healthLabel
                 ],
                 selected: _mode,
                 onChanged: (m) => setState(() => _mode = m),
@@ -225,10 +202,8 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
                   const SizedBox(height: 10),
                   if (selAbs != null) _absPanel(context, data, selAbs),
                 ],
-              ] else if (_mode == _AnalysisMode.bonus) ...[
-                _bonusPanel(context, data),
               ] else ...[
-                _healthPanel(context, data),
+                _bonusPanel(context, data),
               ],
             ],
           ),
@@ -288,63 +263,13 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
     final peak = present.isEmpty ? 0.0 : present.reduce((a, b) => a > b ? a : b);
     return _panel(context, [
       SmoothLineChart(
-          values: values, labels: labels, color: c.easy, format: (v) => '+${v.round()}%'),
+          values: values, labels: labels, color: c.media, format: (v) => '+${v.round()}%'),
       const SizedBox(height: 10),
       _footRow(context, context.s.avg, '+${avg.round()}%', context.s.max, '+${peak.round()}%'),
       const SizedBox(height: 4),
       Text(context.s.bonusTimeNote,
           style: WayFonts.mono(size: 9, color: c.inkFaint)),
     ]);
-  }
-
-  Widget _healthPanel(BuildContext context, AppData data) {
-    final c = context.c;
-    final today = Dates.today();
-    final (values, labels) = _healthSeries(data, data.range, today);
-    final present = values.whereType<double>().toList();
-    final avg =
-        present.isEmpty ? 0.0 : present.reduce((a, b) => a + b) / present.length;
-    final low = present.isEmpty ? 100.0 : present.reduce((a, b) => a < b ? a : b);
-    return _panel(context, [
-      SmoothLineChart(
-        values: values,
-        labels: labels,
-        color: c.easy,
-        guide: 100,
-        guideLabel: '100%',
-        format: (v) => '${v.round()}%',
-      ),
-      const SizedBox(height: 10),
-      _footRow(context, context.s.avg, '${avg.round()}%', context.s.minLabel,
-          '${low.round()}%'),
-      const SizedBox(height: 4),
-      Text(context.s.healthExplain,
-          style: WayFonts.mono(size: 9, color: c.inkFaint)),
-    ]);
-  }
-
-  /// Serie salute ambiente: 100 - ruggine%, ricostruita per ogni giorno.
-  (List<double?>, List<String>) _healthSeries(
-      AppData data, TrendRange range, DateTime today) {
-    // Salute = quota del bonus costanza attiva quel giorno (1 - ruggine).
-    double h(DateTime d) => data.bonusHealthOn(d) * 100;
-
-    switch (range) {
-      case TrendRange.week:
-        final days = _daysBack(7, today);
-        return ([for (final d in days) h(d)],
-            [for (final d in days) context.s.daysShort[Dates.weekdayIndex(d)]]);
-      case TrendRange.month:
-        return _twoDaySeries(today, 30, (d) => h(d), monthLabels: false);
-      case TrendRange.year:
-        final hist = adaptiveHistory(
-          firstDay: data.firstLoggedDay,
-          today: today,
-          value: (d) => h(d),
-          months: context.s.months,
-        );
-        return (hist.values, hist.labels);
-    }
   }
 
   // ---------- helpers serie ----------
@@ -490,32 +415,6 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
           ]),
         ],
       ),
-    );
-  }
-
-  Widget _rankCol(BuildContext context, String title, List<({Task task, int s})> items) {
-    final c = context.c;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title, style: WayFonts.label(color: c.inkFaint, size: 9)),
-        const SizedBox(height: 6),
-        for (final e in items)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(e.task.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: WayFonts.ui(size: 12.5, color: c.ink)),
-                ),
-                Text('${e.s}', style: WayFonts.mono(size: 11, color: c.inkSoft)),
-              ],
-            ),
-          ),
-      ],
     );
   }
 

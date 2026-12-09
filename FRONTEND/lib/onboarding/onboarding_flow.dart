@@ -262,15 +262,8 @@ class _WelcomeFlowState extends ConsumerState<_WelcomeFlow> {
     );
   }
 
-  Widget _logo(WayColors c) => Container(
-        width: 84,
-        height: 84,
-        decoration: BoxDecoration(
-          color: c.accentTint,
-          shape: BoxShape.circle,
-        ),
-        child: Icon(Icons.auto_awesome_rounded, size: 40, color: c.accent),
-      );
+  Widget _logo(WayColors c) => Image.asset('assets/icon/logo_w.png',
+      width: 96, height: 96, excludeFromSemantics: true);
 }
 
 /// Impaginazione comune dei passi "a schermo": hero centrato in alto,

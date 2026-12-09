@@ -16,7 +16,12 @@ class SmoothLineChart extends StatefulWidget {
     this.format,
     this.color,
     this.marks,
+    this.pointColors,
   });
+
+  /// Colore per punto (stessa lunghezza di values): la linea sfuma da un
+  /// colore all'altro tra i punti. null = colore della linea.
+  final List<Color?>? pointColors;
 
   final List<double?> values;
   final List<String> labels;
@@ -89,6 +94,7 @@ class _SmoothLineChartState extends State<SmoothLineChart> {
                   painter: _LinePainter(
                     values: widget.values,
                     marks: widget.marks,
+                    pointColors: widget.pointColors,
                     yMin: yMin,
                     yMax: yMax,
                     guide: widget.guide,
@@ -129,6 +135,7 @@ class _LinePainter extends CustomPainter {
   _LinePainter({
     required this.values,
     required this.marks,
+    this.pointColors,
     required this.yMin,
     required this.yMax,
     required this.guide,
@@ -145,6 +152,7 @@ class _LinePainter extends CustomPainter {
 
   final List<double?> values;
   final List<double?>? marks;
+  final List<Color?>? pointColors;
   final double yMin;
   final double yMax;
   final double? guide;
@@ -207,13 +215,34 @@ class _LinePainter extends CustomPainter {
     }
     if (cur.isNotEmpty) segments.add(cur);
 
+    Color colorAt(int i) {
+      final pc = pointColors;
+      return (pc != null && i < pc.length ? pc[i] : null) ?? line;
+    }
+
+    // Sfumatura orizzontale tra i colori dei punti (se dati).
+    Shader? shaderFor(double alpha) {
+      final pc = pointColors;
+      if (pc == null || n < 2) return null;
+      return LinearGradient(
+        colors: [
+          for (var i = 0; i < n; i++) colorAt(i).withValues(alpha: alpha)
+        ],
+        stops: [for (var i = 0; i < n; i++) i / (n - 1)],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    }
+
     final linePaint = Paint()
+      ..shader = shaderFor(1)
       ..color = line
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.4
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    final fillPaint = Paint()..color = fill..style = PaintingStyle.fill;
+    final fillPaint = Paint()
+      ..shader = shaderFor(0.12)
+      ..color = fill
+      ..style = PaintingStyle.fill;
 
     for (final s in segments) {
       final p = Path();
@@ -225,8 +254,9 @@ class _LinePainter extends CustomPainter {
       canvas.drawPath(f, fillPaint);
       canvas.drawPath(p, linePaint);
     }
-    for (final p in pts) {
-      if (p != null) canvas.drawCircle(p, 2.2, Paint()..color = line);
+    for (var pi = 0; pi < n; pi++) {
+      final p = pts[pi];
+      if (p != null) canvas.drawCircle(p, 2.2, Paint()..color = colorAt(pi));
     }
 
     // Ghost del "potenziale": linea sbiadita (tutti i giorni) del trend senza
@@ -293,7 +323,7 @@ class _LinePainter extends CustomPainter {
           Paint()..color = faint..strokeWidth = 1);
       canvas.drawCircle(Offset(px, py), 4, Paint()..color = surface);
       canvas.drawCircle(Offset(px, py), 4,
-          Paint()..color = line..style = PaintingStyle.stroke..strokeWidth = 2);
+          Paint()..color = colorAt(i)..style = PaintingStyle.stroke..strokeWidth = 2);
       final tp = TextPainter(
         text: TextSpan(
           text: fmt(values[i]!),
@@ -334,6 +364,7 @@ class _LinePainter extends CustomPainter {
   bool shouldRepaint(_LinePainter old) =>
       old.values != values ||
       old.marks != marks ||
+      old.pointColors != pointColors ||
       old.sel != sel ||
       old.yMin != yMin ||
       old.yMax != yMax;

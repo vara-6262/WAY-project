@@ -127,10 +127,6 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                   const SizedBox(height: 20),
                   _accountCard(c, s),
                   const SizedBox(height: 22),
-                  SectionLabel(s.appearance),
-                  const SizedBox(height: 10),
-                  _themeRow(c),
-                  const SizedBox(height: 22),
                   SectionLabel(s.language),
                   const SizedBox(height: 10),
                   OptionList<AppLang>(
@@ -229,48 +225,6 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         ),
       ]),
     );
-  }
-
-  Widget _themeRow(WayColors c) {
-    return Row(children: [
-      for (final preset in WayColors.presets)
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: GestureDetector(
-              onTap: () => ref.read(themeProvider.notifier).setId(preset.$1),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: preset.$3.surface2,
-                  border: Border.all(
-                    color: identical(preset.$3, ref.watch(themeProvider))
-                        ? preset.$3.accent
-                        : c.line,
-                    width: identical(preset.$3, ref.watch(themeProvider)) ? 2 : 1,
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Column(children: [
-                  Container(
-                    width: 16,
-                    height: 16,
-                    decoration: BoxDecoration(
-                        color: preset.$3.accent, shape: BoxShape.circle),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(preset.$2,
-                      style: WayFonts.mono(
-                          size: 9.5,
-                          weight: FontWeight.w700,
-                          color: c.inkSoft)),
-                ]),
-              ),
-            ),
-          ),
-        ),
-    ]);
   }
 
   Widget _backupButtons(WayColors c, S s) {

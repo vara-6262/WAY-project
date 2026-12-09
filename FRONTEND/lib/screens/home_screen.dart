@@ -16,12 +16,12 @@ import '../fx/fx_controller.dart';
 import '../fx/reward.dart';
 import '../models/app_data.dart';
 import '../models/models.dart';
-import '../sheets/sheets.dart';
 import '../state/providers.dart';
 import '../theme/way_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/progress_ring.dart';
 import '../widgets/line_chart.dart';
+import '../widgets/rust_bonus_card.dart';
 import '../widgets/rust_dot.dart';
 
 /// Home: dove si esegue. Le task non si creano qui, si registrano.
@@ -155,6 +155,9 @@ class HomeScreen extends ConsumerWidget {
         ? scheduled.where((t) => data.hidden.contains(t.id)).length
         : 0;
     final score = data.dayPercentSabus(today) ?? 0; // allineato al Sabus (come i grafici e il Trend)
+    // Quota dell'anello che viene dal bonus (colore reward).
+    final basePct = data.dayBasePct(today) ?? score.toDouble();
+    final bonusPts = (score - basePct).round().clamp(0, score);
     final done =
         scheduled.where((t) => data.percentOf(t, today) >= 100).length;
     final place = data.activePlace;
@@ -186,11 +189,6 @@ class HomeScreen extends ConsumerWidget {
                       name,
                       style: WayFonts.display(size: 24, color: c.accent),
                     ),
-                  const SizedBox(height: 4),
-                  Text(
-                    context.s.whatToStart,
-                    style: WayFonts.ui(size: 12.5, color: c.inkFaint),
-                  ),
                 ],
               ),
             ),
@@ -248,13 +246,12 @@ class HomeScreen extends ConsumerWidget {
         const SizedBox(height: 18),
         _TodayCard(
           score: score,
+          bonus: bonusPts,
           done: done,
           total: scheduled.length,
           place: place,
           onOpenPlaces: onOpenPlaces,
         ),
-        const SizedBox(height: 12),
-        const _BonusBar(),
         const SizedBox(height: 12),
         // Il grafico e' il rinforzo principale: sempre visibile, niente flip.
         _ChartGlance(data: data),
@@ -330,6 +327,7 @@ class HomeScreen extends ConsumerWidget {
 class _TodayCard extends StatelessWidget {
   const _TodayCard({
     required this.score,
+    required this.bonus,
     required this.done,
     required this.total,
     required this.place,
@@ -337,6 +335,7 @@ class _TodayCard extends StatelessWidget {
   });
 
   final int score;
+  final int bonus;
   final int done;
   final int total;
   final Place? place;
@@ -359,7 +358,7 @@ class _TodayCard extends StatelessWidget {
         children: [
           Row(
         children: [
-          ProgressRing(key: ringKey, percent: score),
+          ProgressRing(key: ringKey, percent: score, bonus: bonus),
           const SizedBox(width: 18),
           Expanded(
             child: Column(
@@ -377,132 +376,56 @@ class _TodayCard extends StatelessWidget {
                   style: WayFonts.display(size: 16, color: c.ink),
                 ),
                 const SizedBox(height: 9),
-                GestureDetector(
-                  onTap: onOpenPlaces,
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 14, 9),
-                    decoration: BoxDecoration(
-                      color: c.surface3,
-                      border: Border.all(color: c.line),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          place == null
-                              ? Icons.hub_outlined
-                              : placeGlyph(place!.glyphKey),
-                          size: 14,
-                          color: c.accent,
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    GestureDetector(
+                      onTap: onOpenPlaces,
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 14, 9),
+                        decoration: BoxDecoration(
+                          color: c.surface3,
+                          border: Border.all(color: c.line),
+                          borderRadius: BorderRadius.circular(999),
                         ),
-                        const SizedBox(width: 7),
-                        Flexible(
-                          child: Text(
-                            place?.name ?? 'Core Session',
-                            overflow: TextOverflow.ellipsis,
-                            style: WayFonts.ui(
-                              size: 12,
-                              weight: FontWeight.w700,
-                              color: c.ink,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              place == null
+                                  ? Icons.hub_outlined
+                                  : placeGlyph(place!.glyphKey),
+                              size: 14,
+                              color: c.accent,
                             ),
-                          ),
+                            const SizedBox(width: 7),
+                            Flexible(
+                              child: Text(
+                                place?.name ?? 'Core Session',
+                                overflow: TextOverflow.ellipsis,
+                                style: WayFonts.ui(
+                                  size: 12,
+                                  weight: FontWeight.w700,
+                                  color: c.ink,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
-                  ),
+                    const BonusPill(),
+                  ],
                 ),
               ],
             ),
           ),
         ],
           ),
-          const SizedBox(height: 14),
-          const _ToCure(),
         ],
       ),
-    );
-  }
-}
-
-/// Sotto la card: cosa curare per ripristinare la salute dell'ambiente. Elenca
-/// le task in scope piu' arrugginite (peggiori prima), toccabili per aprirle.
-/// Se l'ambiente e' sano, lo dice e basta.
-class _ToCure extends ConsumerWidget {
-  const _ToCure();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
-    final data = ref.watch(appProvider);
-    final rusty = data.rustyInScope();
-    if (rusty.isEmpty) {
-      return Row(children: [
-        Icon(Icons.eco_outlined, size: 13, color: c.easy),
-        const SizedBox(width: 6),
-        Text(context.s.envHealthy,
-            style: WayFonts.mono(
-                size: 10, weight: FontWeight.w600, color: c.inkFaint)),
-      ]);
-    }
-    final shown = rusty.take(6).toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(context.s.toCureCaps, style: WayFonts.label(size: 9, color: c.inkFaint)),
-        const SizedBox(height: 3),
-        Text(context.s.rustyAction,
-            style: WayFonts.mono(size: 10, color: c.inkSoft)),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final t in shown)
-              Semantics(
-                button: true,
-                label: context.s.rustyChipLabel(
-                    t.name, ((1 - data.derivedRust(t).clamp(0.0, 1.0)) * 100).round()),
-                excludeSemantics: true,
-                onTap: () => showTaskDetailSheet(context, ref, t),
-                child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => showTaskDetailSheet(context, ref, t),
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(8, 6, 11, 6),
-                  decoration: BoxDecoration(
-                    color: c.surface3,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: c.line),
-                  ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: RustDot.colorFor(
-                            context, data.derivedRust(t).clamp(0.0, 1.0)),
-                      ),
-                    ),
-                    const SizedBox(width: 7),
-                    Text(t.name,
-                        style: WayFonts.ui(
-                            size: 12, weight: FontWeight.w600, color: c.ink)),
-                  ]),
-                ),
-              ),
-              ),
-            if (rusty.length > shown.length)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                child: Text('+${rusty.length - shown.length}',
-                    style: WayFonts.mono(
-                        size: 11, weight: FontWeight.w700, color: c.inkFaint)),
-              ),
-          ],
-        ),
-      ],
     );
   }
 }
@@ -519,10 +442,6 @@ class _ChartGlance extends ConsumerStatefulWidget {
 }
 
 class _ChartGlanceState extends ConsumerState<_ChartGlance> {
-  /// Mostra la linea di base (% senza bonus): la distanza dalla linea piena
-  /// e' la quota del bonus costanza.
-  bool _showBase = false;
-
   @override
   Widget build(BuildContext context) {
     final data = widget.data;
@@ -573,7 +492,16 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
         base.addAll(histBase.values);
         labels.addAll(hist.labels);
     }
-    final marks = _showBase ? base : null;
+    // Colore per punto: quanta parte del punteggio viene dal bonus.
+    final colors = <Color?>[
+      for (var i = 0; i < values.length; i++)
+        () {
+          final v = values[i];
+          final b = i < base.length ? base[i] : null;
+          if (v == null || b == null || v <= 0) return null;
+          return bonusShareColor(c, ((v - b) / v).clamp(0.0, 1.0));
+        }(),
+    ];
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
       decoration: BoxDecoration(
@@ -582,9 +510,18 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
         borderRadius: BorderRadius.circular(28),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(context.s.trend,
-            style: WayFonts.label(color: c.inkFaint, size: 9.5)),
-        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(
+            child: Text(context.s.trend,
+                style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+          ),
+          InfoButton(
+            title: context.s.chartLegendTitle,
+            body: context.s.chartLegendBody,
+            extra: const ChartLegend(),
+          ),
+        ]),
+        const SizedBox(height: 2),
         Segmented<TrendRange>(
           values: TrendRange.values,
           labels: TrendRange.values
@@ -597,27 +534,7 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
           selected: data.range,
           onChanged: (r) => ref.read(appProvider.notifier).setRange(r),
         ),
-        const SizedBox(height: 10),
-        Align(
-          alignment: Alignment.centerRight,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _showBase = !_showBase),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(
-                  _showBase ? Icons.visibility : Icons.visibility_outlined,
-                  size: 13,
-                  color: _showBase ? c.accent : c.inkFaint),
-              const SizedBox(width: 5),
-              Text(context.s.chartWithoutBonus,
-                  style: WayFonts.mono(
-                      size: 9.5,
-                      weight: FontWeight.w700,
-                      color: _showBase ? c.accent : c.inkFaint)),
-            ]),
-          ),
-        ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 14),
         AnimatedSwitcher(
           duration: MediaQuery.of(context).disableAnimations
               ? Duration.zero
@@ -625,7 +542,7 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
           child: SmoothLineChart(
             key: ValueKey(data.range),
             values: values,
-            marks: marks,
+            pointColors: colors,
             labels: labels,
             // Stessa unita' dell'anello: la % del giorno, guida a 100%.
             guide: 100,
@@ -1124,91 +1041,6 @@ Widget _lockedWrap(bool locked, Widget child) => locked
 /// Bonus costanza di oggi, ben visibile: e' il rinforzo della costanza.
 /// Mostra il bonus attivo e, se la ruggine ne mette in pausa una parte,
 /// quanto e quale task curare per sbloccarlo.
-class _BonusBar extends ConsumerWidget {
-  const _BonusBar();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
-    final data = ref.watch(appProvider);
-    final today = Dates.today();
-    final full = data.dayBonusFraction(today);
-    final active = (data.dayBonusEffective(today) * 100).round();
-    final paused = (data.dayBonusPaused(today) * 100).round();
-    final rusty = data.rustyInScope();
-    final String note;
-    final Color noteColor;
-    if (full <= 0.001) {
-      note = context.s.bonusNone;
-      noteColor = c.inkFaint;
-    } else if (paused >= 1 && rusty.isNotEmpty) {
-      note = context.s.bonusPausedFor(
-          paused, rusty.first.name, data.rustRepairsLeft(rusty.first));
-      noteColor = c.hard;
-    } else {
-      note = context.s.bonusFull;
-      noteColor = c.easy;
-    }
-    return Semantics(
-      container: true,
-      label: '${context.s.bonusLabel} +$active%. $note',
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: paused >= 1 && rusty.isNotEmpty
-            ? () => showTaskDetailSheet(context, ref, rusty.first)
-            : null,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          decoration: BoxDecoration(
-            color: c.surface2,
-            border: Border.all(
-                color: paused >= 1 ? c.hard.withValues(alpha: 0.5) : c.lineSoft),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(children: [
-            Container(
-              width: 38,
-              height: 38,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                  color: active > 0 ? c.easyTint : c.surface3,
-                  shape: BoxShape.circle),
-              child: Icon(Icons.bolt,
-                  size: 20, color: active > 0 ? c.easy : c.inkFaint),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(context.s.bonusLabel,
-                      style: WayFonts.label(color: c.inkFaint, size: 9)),
-                  const SizedBox(height: 4),
-                  Text(note,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: WayFonts.ui(size: 12, color: noteColor)),
-                ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text('+$active%',
-                  style: WayFonts.display(
-                      size: 22, color: active > 0 ? c.easy : c.inkFaint)),
-              if (paused >= 1)
-                Text('+$paused%',
-                    style: WayFonts.mono(size: 11, color: c.hard).copyWith(
-                        decoration: TextDecoration.lineThrough)),
-            ]),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
 /// Icona quadrata arrotondata, stile unico per tutte le card.
 Widget _cardIcon(BuildContext context, Task task, {Color? fg}) {
   final colors = difficultyColors(context, task.difficulty);
@@ -1328,17 +1160,29 @@ Widget? _upgradeLine(BuildContext context, AppData data, Task task) {
   final early = data.earlyUpgradeAvailable(task);
   final hint = data.upgradeHint(task);
   final suggested = early && hint != null;
-  // Il tempo di upgrade e' quasi fisso: basta dire quanto manca, senza barra.
+  final base = data.upgradeThreshold(task);
+  final f = base <= 0 ? 0.0 : ((base - rem) / base).clamp(0.0, 1.0);
+  // Barra verso il prossimo livello, con le riuscite che mancano.
   final bar = Row(children: [
-    Icon(Icons.trending_up, size: 12, color: c.inkSoft),
-    const SizedBox(width: 4),
-    Flexible(
-      child: Text(context.s.upgradeIn(task.level + 1, rem),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: WayFonts.mono(
-              size: 10, weight: FontWeight.w700, color: c.inkSoft)),
+    Expanded(
+      child: Semantics(
+        label: context.s.upgradeIn(task.level + 1, rem),
+        excludeSemantics: true,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: f,
+            minHeight: 6,
+            backgroundColor: c.inkFaint.withValues(alpha: 0.18),
+            valueColor: AlwaysStoppedAnimation(c.accent),
+          ),
+        ),
+      ),
     ),
+    const SizedBox(width: 8),
+    Text('\u2191$rem',
+        style:
+            WayFonts.mono(size: 10, weight: FontWeight.w700, color: c.accent)),
     if (early) ...[
       const SizedBox(width: 8),
       _EarlyUpgradeChip(task: task, highlighted: suggested),
