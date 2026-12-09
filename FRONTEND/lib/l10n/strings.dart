@@ -188,6 +188,12 @@ class S {
   String get todayRefreshed =>
       _p('Aggiornato', 'Updated', 'Actualizado', 'Actualisé');
 
+  String upgradeIn(int level, int left) => _p(
+      'LV$level tra $left ${left == 1 ? 'riuscita' : 'riuscite'}',
+      'LV$level in $left ${left == 1 ? 'success' : 'successes'}',
+      'LV$level en $left ${left == 1 ? 'logro' : 'logros'}',
+      'LV$level dans $left ${left == 1 ? 'réussite' : 'réussites'}');
+
   // --- generali ---
   String get ok => 'OK';
   String get cancel => _p('Annulla', 'Cancel', 'Cancelar', 'Annuler');

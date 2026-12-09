@@ -1324,25 +1324,21 @@ Widget? _upgradeLine(BuildContext context, AppData data, Task task) {
   final upgradeable =
       task.kind != TaskKind.abstinence && !task.archived && !task.locked;
   if (!upgradeable || data.upgradeReady(task)) return null;
-  final base = data.upgradeThreshold(task);
   final rem = data.upgradeRemaining(task);
-  final streak = data.derivedStreak(task);
   final early = data.earlyUpgradeAvailable(task);
   final hint = data.upgradeHint(task);
   final suggested = early && hint != null;
+  // Il tempo di upgrade e' quasi fisso: basta dire quanto manca, senza barra.
   final bar = Row(children: [
-    Expanded(
-      child: _GiftBar(
-          succ: streak,
-          effective: base,
-          base: base,
-          color: c.accent,
-          gift: c.easy),
+    Icon(Icons.trending_up, size: 12, color: c.inkSoft),
+    const SizedBox(width: 4),
+    Flexible(
+      child: Text(context.s.upgradeIn(task.level + 1, rem),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: WayFonts.mono(
+              size: 10, weight: FontWeight.w700, color: c.inkSoft)),
     ),
-    const SizedBox(width: 8),
-    Text('↑$rem',
-        style:
-            WayFonts.mono(size: 10, weight: FontWeight.w700, color: c.accent)),
     if (early) ...[
       const SizedBox(width: 8),
       _EarlyUpgradeChip(task: task, highlighted: suggested),
@@ -1413,54 +1409,6 @@ class _EarlyUpgradeChip extends StatelessWidget {
     );
   }
 }
-
-/// Barra a lunghezza fissa (0 -> soglia): track sempre visibile, progresso
-/// reale da sinistra.
-class _GiftBar extends StatelessWidget {
-  const _GiftBar({
-    required this.succ,
-    required this.effective,
-    required this.base,
-    required this.color,
-    required this.gift,
-  });
-  final int succ, effective, base;
-  final Color color, gift;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    final b = base <= 0 ? 1 : base;
-    final realF = (succ / b).clamp(0.0, 1.0);
-    final giftF = ((base - effective) / b).clamp(0.0, 1.0);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(4),
-      child: SizedBox(
-        height: 6,
-        child: LayoutBuilder(builder: (ctx, cons) {
-          final w = cons.maxWidth;
-          return Stack(children: [
-            Positioned.fill(
-                child: ColoredBox(color: c.inkFaint.withValues(alpha: 0.18))),
-            if (giftF > 0)
-              Positioned(
-                right: 0, top: 0, bottom: 0,
-                width: w * giftF,
-                child: ColoredBox(color: gift.withValues(alpha: 0.6)),
-              ),
-            if (realF > 0)
-              Positioned(
-                left: 0, top: 0, bottom: 0,
-                width: w * realF,
-                child: ColoredBox(color: color),
-              ),
-          ]);
-        }),
-      ),
-    );
-  }
-}
-
 
 /// Ordine di raggruppamento delle card per tipo in Home.
 int _kindOrder(TaskKind k) => switch (k) {
