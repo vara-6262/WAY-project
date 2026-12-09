@@ -5,19 +5,24 @@ import 'package:flutter/material.dart';
 import '../l10n/strings.dart';
 import '../theme/way_theme.dart';
 
-/// Anello della giornata. Oltre il 100% disegna un secondo arco sopra il
-/// primo, cosi' il superamento si vede invece di essere tagliato.
+/// Anello della giornata: l'arco neon e' la base (abitudini fatte), il
+/// pezzo che segue, in colore reward, e' la quota del bonus. Oltre il 100%
+/// il bonus fa un secondo giro sopra il primo invece di essere tagliato.
 /// L'arco e il numero si animano fino al nuovo valore.
 class ProgressRing extends StatelessWidget {
   const ProgressRing(
       {super.key,
       required this.percent,
       this.size = 104,
+      this.bonus = 0,
       this.ghost,
       this.mark,
       this.markColor});
 
   final int percent;
+
+  /// Punti percentuali di [percent] che vengono dal bonus.
+  final int bonus;
   final double size;
 
   /// "Potenziale": punteggio classico senza ruggine. Se > percent, l'anello
@@ -47,9 +52,12 @@ class ProgressRing extends StatelessWidget {
               size: Size(size, size),
               painter: _RingPainter(
                 percent: val,
+                bonus: percent <= 0
+                    ? 0
+                    : val * bonus.clamp(0, percent) / percent,
                 track: c.surface3,
                 base: c.accent,
-                overflow: c.easy,
+                overflow: c.media,
                 ghost: (ghost != null && ghost! > percent)
                     ? ghost!.toDouble()
                     : null,
@@ -87,6 +95,7 @@ class ProgressRing extends StatelessWidget {
 class _RingPainter extends CustomPainter {
   const _RingPainter({
     required this.percent,
+    this.bonus = 0,
     required this.track,
     required this.base,
     required this.overflow,
@@ -96,6 +105,7 @@ class _RingPainter extends CustomPainter {
   });
 
   final double percent;
+  final double bonus;
   final Color track;
   final Color base;
   final Color overflow;
@@ -124,17 +134,26 @@ class _RingPainter extends CustomPainter {
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.round;
 
-    final baseSweep = (percent.clamp(0, 100) / 100) * 2 * math.pi;
+    final basePct = (percent - bonus).clamp(0, 100).toDouble();
+    final bonusPaint = Paint()
+      ..color = overflow
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    // Bonus sul primo giro (dietro la base, cosi' il cap tondo della base
+    // resta sopra la giunzione).
+    final firstEnd = percent.clamp(0, 100).toDouble();
+    if (firstEnd > basePct) {
+      canvas.drawArc(rect, start + basePct / 100 * 2 * math.pi,
+          (firstEnd - basePct) / 100 * 2 * math.pi, false, bonusPaint);
+    }
+    final baseSweep = (basePct / 100) * 2 * math.pi;
     if (baseSweep > 0) canvas.drawArc(rect, start, baseSweep, false, basePaint);
 
+    // Oltre il 100%: secondo giro, solo bonus.
     final extra = (percent - 100).clamp(0, 100);
     if (extra > 0) {
-      final overPaint = Paint()
-        ..color = overflow
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke
-        ..strokeCap = StrokeCap.round;
-      canvas.drawArc(rect, start, (extra / 100) * 2 * math.pi, false, overPaint);
+      canvas.drawArc(rect, start, (extra / 100) * 2 * math.pi, false, bonusPaint);
     }
 
     // "Potenziale": l'anello continua, sbiadito, dal punteggio reale fino al
@@ -182,6 +201,7 @@ class _RingPainter extends CustomPainter {
   @override
   bool shouldRepaint(_RingPainter old) =>
       old.percent != percent ||
+      old.bonus != bonus ||
       old.base != base ||
       old.track != track ||
       old.ghost != ghost ||

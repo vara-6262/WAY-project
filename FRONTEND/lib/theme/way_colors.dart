@@ -52,27 +52,37 @@ class WayColors extends ThemeExtension<WayColors> {
   /// Colore dei suggerimenti e degli occhielli del tutorial.
   final Color advice;
 
+  /// Unico tema: neon del design system (giallo #EFFF00 su nero neutro).
+  /// Revisione dei semantici: i 500 del design system (#22C55E, #A855F7,
+  /// #EF4444, #3B82F6) sono saturi quanto l'accento e accanto al neon
+  /// vibrano; scuri come sono, sul nero si leggono anche peggio. Qui sono
+  /// toni piu' chiari e meno saturi: si leggono meglio sul nero e lasciano
+  /// il neon unico colore "forte" dell'interfaccia.
   static const dark = WayColors(
-    canvas: Color(0xFF0B0A08),
-    surface: Color(0xFF121009),
-    surface2: Color(0xFF17150F),
-    surface3: Color(0xFF2C2820),
-    ink: Color(0xFFF6F2E8),
-    inkSoft: Color(0xFFD9D2C2),
-    inkFaint: Color(0xFFA79C87),
-    line: Color(0xFF332E22),
-    lineSoft: Color(0xFF231F17),
-    accent: Color(0xFFCFFF5C),
-    accentInk: Color(0xFF17210A),
-    accentTint: Color(0xFF263014),
-    accentSoft: Color(0xFF8FAE3E),
-    easy: Color(0xFF72D6A0),
-    easyTint: Color(0xFF132B21),
-    media: Color(0xFF8484FF),
-    mediaTint: Color(0xFF1D1D3C),
-    hard: Color(0xFFFF5A36),
-    hardTint: Color(0xFF351811),
-    advice: Color(0xFF9296FF),
+    canvas: Color(0xFF0B0B0B),
+    surface: Color(0xFF141414),
+    surface2: Color(0xFF1A1A1A),
+    surface3: Color(0xFF262626),
+    ink: Color(0xFFF5F5F5),
+    inkSoft: Color(0xFFC8C8CC),
+    inkFaint: Color(0xFF8E8E93),
+    line: Color(0xFF262626),
+    lineSoft: Color(0xFF1C1C1C),
+    accent: Color(0xFFEFFF00),
+    accentInk: Color(0xFF0B0B0B),
+    accentTint: Color(0xFF24260A),
+    accentSoft: Color(0xFFA9B22A),
+    // Success: menta chiara, non il verde pieno.
+    easy: Color(0xFF7DD8A6),
+    easyTint: Color(0xFF14241B),
+    // Reward: lilla chiaro. E' anche il colore del bonus.
+    media: Color(0xFFB59CFF),
+    mediaTint: Color(0xFF1F1A30),
+    // Alert: corallo, si legge senza urlare.
+    hard: Color(0xFFFF7B6E),
+    hardTint: Color(0xFF2B1614),
+    // Info: azzurro polvere.
+    advice: Color(0xFF8AB4FF),
   );
 
   @override
@@ -150,92 +160,4 @@ class WayColors extends ThemeExtension<WayColors> {
     );
   }
 
-  // ---- Palette alternative (coerenti: cambia la famiglia dell'accento) ----
-  static const indigo = WayColors(
-    canvas: Color(0xFF0B0A08), surface: Color(0xFF121009), surface2: Color(0xFF17150F),
-    surface3: Color(0xFF2C2820), ink: Color(0xFFF6F2E8), inkSoft: Color(0xFFD9D2C2),
-    inkFaint: Color(0xFFA79C87), line: Color(0xFF332E22), lineSoft: Color(0xFF231F17),
-    accent: Color(0xFF8FA0FF), accentInk: Color(0xFF0A0E28), accentTint: Color(0xFF1A2050),
-    accentSoft: Color(0xFF6070C8),
-    easy: Color(0xFF72D6A0), easyTint: Color(0xFF132B21), media: Color(0xFF8484FF),
-    mediaTint: Color(0xFF1D1D3C), hard: Color(0xFFFF5A36), hardTint: Color(0xFF351811),
-    advice: Color(0xFF9296FF),
-  );
-
-  static const ember = WayColors(
-    canvas: Color(0xFF0B0A08), surface: Color(0xFF121009), surface2: Color(0xFF17150F),
-    surface3: Color(0xFF2C2820), ink: Color(0xFFF6F2E8), inkSoft: Color(0xFFD9D2C2),
-    inkFaint: Color(0xFFA79C87), line: Color(0xFF332E22), lineSoft: Color(0xFF231F17),
-    accent: Color(0xFFFFB454), accentInk: Color(0xFF2A1705), accentTint: Color(0xFF3A2610),
-    accentSoft: Color(0xFFB88540),
-    easy: Color(0xFF72D6A0), easyTint: Color(0xFF132B21), media: Color(0xFF8484FF),
-    mediaTint: Color(0xFF1D1D3C), hard: Color(0xFFFF5A36), hardTint: Color(0xFF351811),
-    advice: Color(0xFFFFC98A),
-  );
-
-  /// Tema "Campo Base": piu' pulito, le card si leggono dal riempimento
-  /// invece che dal bordo (line ~ surface2).
-  static const campo = WayColors(
-    canvas: Color(0xFF12140F),
-    surface: Color(0xFF171A12),
-    surface2: Color(0xFF20241A),
-    surface3: Color(0xFF2C3123),
-    ink: Color(0xFFEDEFE4),
-    inkSoft: Color(0xFFCBCEBC),
-    inkFaint: Color(0xFF8E927E),
-    line: Color(0xFF20241A),
-    lineSoft: Color(0xFF1B1E15),
-    accent: Color(0xFFB6D46A),
-    accentInk: Color(0xFF17200A),
-    accentTint: Color(0xFF29331A),
-    accentSoft: Color(0xFF7E9648),
-    easy: Color(0xFF72D6A0),
-    easyTint: Color(0xFF14291F),
-    media: Color(0xFF8FB0FF),
-    mediaTint: Color(0xFF1B2438),
-    hard: Color(0xFFFF6A48),
-    hardTint: Color(0xFF33180F),
-    advice: Color(0xFFB9C39A),
-  );
-
-  /// Tema "Neon": giallo neon su nero puro. Nuova direzione brand (design
-  /// system del grafico). Accento secondario viola, semantici standard.
-  static const neon = WayColors(
-    canvas: Color(0xFF0B0B0B),
-    surface: Color(0xFF141414),
-    surface2: Color(0xFF1A1A1A),
-    surface3: Color(0xFF262626),
-    ink: Color(0xFFF5F5F5),
-    inkSoft: Color(0xFFC8C8CC),
-    inkFaint: Color(0xFF8E8E93),
-    line: Color(0xFF262626),
-    lineSoft: Color(0xFF1C1C1C),
-    accent: Color(0xFFEFFF00),
-    accentInk: Color(0xFF0B0B0B),
-    accentTint: Color(0xFF26270A),
-    accentSoft: Color(0xFFB4BC2E),
-    easy: Color(0xFF22C55E),
-    easyTint: Color(0xFF0E2A1A),
-    media: Color(0xFFA855F7),
-    mediaTint: Color(0xFF2A123F),
-    hard: Color(0xFFEF4444),
-    hardTint: Color(0xFF331111),
-    advice: Color(0xFF3B82F6),
-  );
-
-  /// Temi disponibili: (id, etichetta, palette).
-  static const List<(String, String, WayColors)> presets = [
-    ('lime', 'Lime', dark),
-    ('neon', 'Neon', neon),
-    ('indaco', 'Indaco', indigo),
-    ('brace', 'Brace', ember),
-    ('campo', 'Campo Base', campo),
-  ];
-
-  static WayColors byId(String id) {
-    for (final p in presets) {
-      if (p.$1 == id) return p.$3;
-    }
-    return dark;
-  }
 }

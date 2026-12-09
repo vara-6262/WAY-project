@@ -953,24 +953,8 @@ class AppController extends Notifier<AppData> {
 }
 
 
-/// Tema selezionato (palette WayColors), persistito.
-final themeProvider =
-    NotifierProvider<ThemeController, WayColors>(ThemeController.new);
-
-class ThemeController extends Notifier<WayColors> {
-  static const _key = 'way_theme_id';
-
-  @override
-  WayColors build() {
-    final id = ref.read(prefsProvider).getString(_key) ?? 'neon'; // brand: come la landing
-    return WayColors.byId(id);
-  }
-
-  void setId(String id) {
-    ref.read(prefsProvider).setString(_key, id);
-    state = WayColors.byId(id);
-  }
-}
+/// Palette dell'app: un solo tema (neon), niente piu' cambio tema.
+final themeProvider = Provider<WayColors>((ref) => WayColors.dark);
 
 /// Servizio notifiche (istanza inizializzata in main).
 final notificationsProvider = Provider<NotificationService>(

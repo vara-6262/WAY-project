@@ -21,9 +21,11 @@ class RustDot extends ConsumerWidget {
   static Color colorFor(BuildContext context, double rust) {
     final c = context.c;
     final r = rust.clamp(0.0, 1.0);
+    // Ambra a meta' strada (il lilla e' il colore del bonus).
+    const amber = Color(0xFFF2C46B);
     return r < 0.5
-        ? Color.lerp(c.easy, c.media, r * 2)!
-        : Color.lerp(c.media, c.hard, (r - 0.5) * 2)!;
+        ? Color.lerp(c.easy, amber, r * 2)!
+        : Color.lerp(amber, c.hard, (r - 0.5) * 2)!;
   }
 
   @override
