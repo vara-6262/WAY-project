@@ -11,7 +11,13 @@ import 'models.dart';
 /// e streak DERIVATO dal log. Non tocca percentOf/dayScore esistenti.
 // ---- Costanti number (tarabili) ----
 const double _numBase = 2.0;       // un number a target vale 2x una checklist
-const double _expK = 2.0;          // esponente FISSO della curva esponenziale (non cresce col livello)
+const double _expK = 2.0;          // esponente della curva esponenziale al valore base (livello 0)
+
+/// Esponente effettivo dell'esponenziale per un moltiplicatore [mult].
+/// Quando il valore della singola occorrenza raddoppia, la parte di
+/// accelerazione si dimezza: la task vale di piu' ma cresce in modo simile
+/// (l'extra di pendenza al target resta costante, non si moltiplica).
+double _expExponent(double mult) => 1 + (_expK - 1) / (mult <= 0 ? 1 : mult);
 /// Extra massimo di una number sopra il target (+30%) e scala della saturazione:
 /// a 2x il target l'extra e' ~+26%, a 3x ~+29%. Oltre non sale piu'.
 const double _overCap = 0.3;
@@ -31,7 +37,7 @@ const double _absPeak = 3.0;    // reward massimo al picco della campana
 /// disegnare la curva di crescita nel dettaglio (si ferma a target, p<=1).
 double numberCurvePoint(Task t, double p, int level) {
   final mult = 1 + _levelK * level;
-  final k = t.reward == RewardCurve.exponential ? _expK : 1.0;
+  final k = t.reward == RewardCurve.exponential ? _expExponent(mult) : 1.0;
   final pc = p < 0 ? 0.0 : (p > 1 ? 1.0 : p);
   return _numBase * mult * math.pow(pc, k).toDouble();
 }
@@ -45,12 +51,13 @@ double _numberPoints(double v, double target, double mult, RewardCurve curve) {
     final extra = _overCap * (1 - math.exp(-(p - 1) / _overScale));
     return _numBase * mult * (1 + extra);
   }
-  // L'esponenziale (p^2) premia le ultime unita': per le task che pesano di
-  // piu' a ogni ripetizione (la settima sessione di studio costa piu' della
-  // prima). L'esponente e' fisso: salire di livello alza il moltiplicatore,
-  // non rende piu' punitiva la parte sotto target.
-  final factor =
-      curve == RewardCurve.exponential ? math.pow(p, _expK).toDouble() : p;
+  // L'esponenziale premia le ultime unita': per le task che pesano di piu' a
+  // ogni ripetizione (la settima sessione di studio costa piu' della prima).
+  // Salendo di livello il valore cresce ma l'esponente si ammorbidisce
+  // ([_expExponent]): p^2 a livello 0, p^1.5 quando il valore e' doppio.
+  final factor = curve == RewardCurve.exponential
+      ? math.pow(p, _expExponent(mult)).toDouble()
+      : p;
   return _numBase * mult * factor;
 }
 

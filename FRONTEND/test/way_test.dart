@@ -82,16 +82,25 @@ void main() {
     expect(d.upgradeProgress(t), lessThan(1.0));
   });
 
-  test('esponenziale: esponente fisso, non punitivo salendo di livello', () {
+  test('esponenziale: se il valore raddoppia l accelerazione si dimezza', () {
     final seed = buildProxyData();
     final t = seed.tasks
         .firstWhere((x) => x.kind == TaskKind.measure)
         .copyWith(reward: RewardCurve.exponential);
-    // All'80% del target vale 0.8^2 = 64% del pieno, a qualunque livello.
-    for (final lv in [0, 5]) {
-      final ratio = numberCurvePoint(t, 0.8, lv) / numberCurvePoint(t, 1, lv);
-      expect(ratio, closeTo(0.64, 1e-9));
+    // Livello 0: p^2, all'80% del target il 64% del pieno.
+    final r0 = numberCurvePoint(t, 0.8, 0) / numberCurvePoint(t, 1, 0);
+    expect(r0, closeTo(0.64, 1e-9));
+    // Salendo di livello non diventa piu' punitiva: la curva si ammorbidisce.
+    final r5 = numberCurvePoint(t, 0.8, 5) / numberCurvePoint(t, 1, 5);
+    expect(r5, greaterThan(r0));
+    // L'extra di pendenza al target (oltre la lineare) resta lo stesso.
+    double extraSlope(int lv) {
+      const h = 1e-6;
+      final full = numberCurvePoint(t, 1, lv);
+      final slope = (full - numberCurvePoint(t, 1 - h, lv)) / h;
+      return slope - full; // la lineare ha pendenza pari al valore pieno
     }
+    expect(extraSlope(5), closeTo(extraSlope(0), 1e-3));
   });
 
   test('la soglia di upgrade e la base (niente sconti nascosti)', () {
