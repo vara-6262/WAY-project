@@ -878,14 +878,27 @@ class _ExecutionRow extends ConsumerWidget {
         ? (data.taskById(task.triggerId ?? '')?.name ?? '')
         : '';
     String two(int n) => n.toString().padLeft(2, '0');
+    // Finestra aperta: timer compatto ("21m · 08:46") che entra anche nelle
+    // card strette delle number; diventa rosso negli ultimi 15 minuti.
+    final nowMin = DateTime.now().hour * 60 + DateTime.now().minute;
+    final left = win.open && win.closesAt != null
+        ? (win.closesAt! - nowMin).clamp(0, 24 * 60)
+        : null;
+    final closeTime = win.closesAt == null
+        ? ''
+        : '${two((win.closesAt! ~/ 60) % 24)}:${two(win.closesAt! % 60)}';
+    final urgent = left != null && left <= 15;
     final codepStatus = !task.isCodependent || alreadyDone
         ? null
         : (!win.open
             ? context.s.codepWaiting(trigName)
-            : (win.closesAt != null
-                ? context.s.codepOpenUntil(
-                    '${two((win.closesAt! ~/ 60) % 24)}:${two(win.closesAt! % 60)}')
+            : (left != null
+                ? context.s.codepTimer(fmtLeft(left), closeTime)
                 : context.s.codepUnlocked));
+    final codepSemantics = left != null
+        ? context.s.codepOpenUntil(closeTime)
+        : codepStatus;
+    final codepColor = gated ? c.inkFaint : (urgent ? c.hard : c.accent);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -924,19 +937,24 @@ class _ExecutionRow extends ConsumerWidget {
                   ]),
                 ] else if (codepStatus != null) ...[
                   const SizedBox(height: 5),
-                  Row(children: [
-                    Icon(gated ? Icons.lock_clock : Icons.hourglass_bottom,
-                        size: 11, color: gated ? c.inkFaint : c.accent),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(codepStatus,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: WayFonts.mono(
-                              size: 9.5,
-                              color: gated ? c.inkFaint : c.accent)),
-                    ),
-                  ]),
+                  Semantics(
+                    label: codepSemantics,
+                    excludeSemantics: true,
+                    child: Row(children: [
+                      Icon(gated ? Icons.lock_clock : Icons.hourglass_bottom,
+                          size: 11, color: codepColor),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(codepStatus,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: WayFonts.mono(
+                                size: 9.5,
+                                weight: urgent ? FontWeight.w700 : FontWeight.w400,
+                                color: codepColor)),
+                      ),
+                    ]),
+                  ),
                 ],
                 AnimatedSize(
                   duration: MediaQuery.of(context).disableAnimations
@@ -1451,3 +1469,11 @@ int _kindOrder(TaskKind k) => switch (k) {
       TaskKind.maintenance => 2,
       TaskKind.abstinence => 3,
     };
+
+/// Minuti rimasti in forma compatta: "21m", "1h 05m".
+String fmtLeft(int minutes) {
+  if (minutes < 60) return '${minutes}m';
+  final h = minutes ~/ 60;
+  final m = minutes % 60;
+  return m == 0 ? '${h}h' : '${h}h ${m.toString().padLeft(2, '0')}m';
+}

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:way/data/packs.dart';
 import 'package:way/state/providers.dart';
+import 'package:way/screens/home_screen.dart' show fmtLeft;
 import 'package:way/data/dates.dart';
 import 'package:way/data/seed.dart';
 import 'package:way/models/app_data.dart';
@@ -201,6 +202,12 @@ void main() {
     final after = seed.copyWith(log: done);
     expect(after.derivedRust(everyDay),
         closeTo(0.5 - SabusScoring.rustRepairK, 1e-9));
+  });
+
+  test('il timer della finestra e compatto', () {
+    expect(fmtLeft(21), '21m');
+    expect(fmtLeft(60), '1h');
+    expect(fmtLeft(65), '1h 05m');
   });
 
   group('ancore condivise risolte all applicazione del pack', () {

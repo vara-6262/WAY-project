@@ -624,6 +624,8 @@ class S {
       'Window open · closes $time',
       'Ventana abierta · cierra $time',
       'Fenêtre ouverte · ferme $time');
+  /// Timer compatto della finestra aperta (entra anche nelle card strette).
+  String codepTimer(String left, String time) => '$left · $time';
   String get codepUnlocked => _p('Sbloccata oggi', 'Unlocked today',
       'Desbloqueada hoy', 'Débloquée aujourd’hui');
   String get winNoLimit =>
