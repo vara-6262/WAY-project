@@ -586,45 +586,121 @@ Future<void> showTaskDetailSheet(
   );
 }
 
-Future<void> showCorePickerSheet(BuildContext context, WidgetRef ref) async {
-  await showAppSheet<void>(
-    context,
-    builder: (ctx) {
-      return Consumer(
-        builder: (ctx2, ref2, _) {
-          final data = ref2.watch(appProvider);
-          // Gestore del nucleo: tocca per aggiungere o togliere. Resta aperto
-          // per gestire piu' task; i pack non sono spostabili a mano.
-          final all =
-              data.tasks.where((t) => !t.isPackTask && !t.archived).toList();
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SheetTitle(
-                context.s.addToCore,
-                subtitle: context.s.coreNote,
+/// Gestione della Core Session con la stessa sheet degli ambienti: header con
+/// icona, task del nucleo rimovibili, "Aggiungi task" in fondo. Niente
+/// attiva/elimina: il nucleo vale in ogni ambiente che lo tiene acceso.
+Future<void> showCorePickerSheet(BuildContext context, WidgetRef ref) =>
+    showAppSheet<void>(context, builder: (ctx) => const _CoreDetailSheet());
+
+class _CoreDetailSheet extends ConsumerWidget {
+  const _CoreDetailSheet();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final s = context.s;
+    final data = ref.watch(appProvider);
+    final ctrl = ref.read(appProvider.notifier);
+    final core = [
+      for (final id in data.coreIds)
+        if (data.taskById(id) != null) data.taskById(id)!,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: c.accentTint,
+                borderRadius: BorderRadius.circular(14),
               ),
-              const SizedBox(height: 14),
-              if (all.isEmpty)
-                Text(
-                  context.s.allInCore,
-                  style: WayFonts.ui(size: 12.5, color: ctx2.c.inkFaint),
-                )
-              else
-                for (final t in all)
-                  PickRow(
-                    task: t,
-                    selected: data.isCore(t.id),
-                    onTap: () =>
-                        ref2.read(appProvider.notifier).toggleCore(t.id),
-                  ),
-            ],
-          );
-        },
-      );
-    },
-  );
+              child:
+                  Icon(Icons.all_inclusive_rounded, size: 23, color: c.accent),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(s.myCoreSession,
+                  style: WayFonts.display(size: 18, color: c.ink)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Text(s.coreNote,
+            style: WayFonts.ui(size: 12.5, color: c.inkFaint, height: 1.4)),
+        const SizedBox(height: 16),
+        Text('${s.tasksInCore} (${core.length})',
+            style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+        const SizedBox(height: 8),
+        if (core.isEmpty)
+          Text(s.noTasks, style: WayFonts.ui(size: 12.5, color: c.inkFaint))
+        else
+          for (final t in core)
+            _PlaceTaskRow(
+              task: t,
+              trailing: t.isPackTask
+                  ? const SizedBox(width: 48)
+                  : IconButton(
+                      icon: Icon(Icons.close_rounded,
+                          size: 18, color: c.inkFaint),
+                      onPressed: () => ctrl.toggleCore(t.id),
+                    ),
+            ),
+        const SizedBox(height: 8),
+        GhostButton(
+          label: s.addTaskToEnv,
+          onPressed: () => _showAddTaskToCore(context, ref),
+        ),
+      ],
+    );
+  }
+}
+
+/// Picker delle task aggiungibili al nucleo (non gia' dentro, niente pack).
+Future<void> _showAddTaskToCore(BuildContext context, WidgetRef ref) {
+  return showAppSheet<void>(context, builder: (ctx) {
+    final c = context.c;
+    final s = context.s;
+    final data = ref.read(appProvider);
+    final addable = data.tasks
+        .where((t) => !t.isPackTask && !t.archived && !data.isCore(t.id))
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SheetTitle(s.addToCore),
+        const SizedBox(height: 12),
+        if (addable.isEmpty)
+          Text(s.allInCore, style: WayFonts.ui(size: 13, color: c.inkFaint))
+        else
+          for (final t in addable)
+            InkWell(
+              onTap: () {
+                ref.read(appProvider.notifier).toggleCore(t.id);
+                Navigator.of(ctx).pop();
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Row(
+                  children: [
+                    Icon(taskIcon(t.iconKey), size: 20, color: c.inkSoft),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(t.name,
+                          style: WayFonts.ui(size: 14, color: c.ink)),
+                    ),
+                    Icon(Icons.add_rounded, size: 20, color: c.accent),
+                  ],
+                ),
+              ),
+            ),
+      ],
+    );
+  });
 }
 
 /// Editor del singolo criterio. Torna il testo, o null se si annulla.
