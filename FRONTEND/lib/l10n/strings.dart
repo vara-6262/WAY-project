@@ -194,6 +194,12 @@ class S {
       'LV$level en $left ${left == 1 ? 'logro' : 'logros'}',
       'LV$level dans $left ${left == 1 ? 'réussite' : 'réussites'}');
 
+  String coreCardSub(int n) => _p(
+      '$n task · attive in ogni ambiente che la tiene accesa',
+      '$n tasks · active in every place that keeps it on',
+      '$n tareas · activas en cada entorno que la mantiene',
+      '$n tâches · actives dans chaque lieu qui la garde');
+
   // --- generali ---
   String get ok => 'OK';
   String get cancel => _p('Annulla', 'Cancel', 'Cancelar', 'Annuler');
@@ -896,11 +902,6 @@ class S {
       _p('Le tue task', 'Your tasks', 'Tus tareas', 'Tes tâches');
   String get createNewTask => _p('Crea una nuova task', 'Create a new task',
       'Crear una nueva tarea', 'Créer une nouvelle tâche');
-  String get taskDragHint => _p(
-      'Trascina una task nell\'hub per metterla nel nucleo, trascinala fuori per toglierla. Tieni premuto per le opzioni.',
-      'Drag a task into the hub to add it to the core, drag it out to remove it. Hold for options.',
-      'Arrastra una tarea al hub para ponerla en el núcleo, arrástrala fuera para quitarla. Mantén pulsado para las opciones.',
-      'Fais glisser une tâche dans le hub pour l’ajouter au noyau, hors du hub pour la retirer. Appuie longuement pour les options.');
   String get nothingYet =>
       _p('Ancora niente', 'Nothing yet', 'Todavía nada', 'Rien pour l’instant');
   String get noTasksBody => _p(
@@ -917,29 +918,12 @@ class S {
       'The core that stays active in every environment. It unlocks as soon as you create your first task.',
       'El núcleo que permanece activo en cada entorno. Se desbloquea al crear tu primera tarea.',
       'Le noyau qui reste actif dans chaque environnement. Il se débloque dès ta première tâche.');
-  String get coreEverywhereDesc => _p(
-      'Restano attive ovunque, qualunque ambiente sia inserito nell\'hub.',
-      'They stay active everywhere, whatever environment is in the hub.',
-      'Permanecen activas en todas partes, sea cual sea el entorno del hub.',
-      'Elles restent actives partout, quel que soit l’environnement du hub.');
-  String get dropToAddCore => _p(
-      '↓ RILASCIA QUI PER AGGIUNGERE AL NUCLEO',
-      '↓ DROP HERE TO ADD TO THE CORE',
-      '↓ SUELTA AQUÍ PARA AÑADIR AL NÚCLEO',
-      '↓ DÉPOSE ICI POUR AJOUTER AU NOYAU');
   String get dropToRemoveCore => _p(
       '↑ RILASCIA QUI PER TOGLIERE DAL NUCLEO',
       '↑ DROP HERE TO REMOVE FROM THE CORE',
       '↑ SUELTA AQUÍ PARA QUITAR DEL NÚCLEO',
       '↑ DÉPOSE ICI POUR RETIRER DU NOYAU');
   String get addShort => _p('Aggiungi', 'Add', 'Añadir', 'Ajouter');
-  String taskOutOfCore(String name) => _p('$name fuori dal nucleo',
-      '$name out of the core', '$name fuera del núcleo', '$name retirée du noyau');
-  String taskAlreadyCore(String name) => _p('$name è già nel nucleo',
-      '$name is already in the core', '$name ya está en el núcleo',
-      '$name est déjà dans le noyau');
-  String taskNowCore(String name) => _p('$name è nel nucleo',
-      '$name is in the core', '$name está en el núcleo', '$name est dans le noyau');
 
   // --- sheets (dettaglio task / elimina / criterio / place) ---
   String get inCore =>
