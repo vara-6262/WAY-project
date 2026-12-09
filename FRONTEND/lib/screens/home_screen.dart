@@ -138,6 +138,7 @@ class HomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(clockProvider); // ridisegna al passare dei minuti
     final c = context.c;
     final data = ref.watch(appProvider);
     final today = Dates.today();
@@ -163,7 +164,10 @@ class HomeScreen extends ConsumerWidget {
     final name =
         ref.read(prefsProvider).getString('way.profile.name')?.trim() ?? '';
 
-    return ListView(
+    return RefreshIndicator(
+      onRefresh: () async => ref.read(appProvider.notifier).refresh(),
+      child: ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 30),
       children: [
         Row(
@@ -190,6 +194,26 @@ class HomeScreen extends ConsumerWidget {
                 ],
               ),
             ),
+            Semantics(
+              button: true,
+              label: context.s.refreshToday,
+              excludeSemantics: true,
+              onTap: () => ref.read(appProvider.notifier).refresh(),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  ref.read(appProvider.notifier).refresh();
+                  showToast(context, context.s.todayRefreshed);
+                },
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Icon(Icons.refresh_rounded,
+                      size: 22, color: c.inkSoft),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
             Semantics(
               button: true,
               label: context.s.account,
@@ -298,6 +322,7 @@ class HomeScreen extends ConsumerWidget {
           ..._groupedAll(context, ref, data, tasks, today),
         const SizedBox(height: 22),
       ],
+    ),
     );
   }
 }
@@ -853,14 +878,27 @@ class _ExecutionRow extends ConsumerWidget {
         ? (data.taskById(task.triggerId ?? '')?.name ?? '')
         : '';
     String two(int n) => n.toString().padLeft(2, '0');
+    // Finestra aperta: timer compatto ("21m · 08:46") che entra anche nelle
+    // card strette delle number; diventa rosso negli ultimi 15 minuti.
+    final nowMin = DateTime.now().hour * 60 + DateTime.now().minute;
+    final left = win.open && win.closesAt != null
+        ? (win.closesAt! - nowMin).clamp(0, 24 * 60)
+        : null;
+    final closeTime = win.closesAt == null
+        ? ''
+        : '${two((win.closesAt! ~/ 60) % 24)}:${two(win.closesAt! % 60)}';
+    final urgent = left != null && left <= 15;
     final codepStatus = !task.isCodependent || alreadyDone
         ? null
         : (!win.open
             ? context.s.codepWaiting(trigName)
-            : (win.closesAt != null
-                ? context.s.codepOpenUntil(
-                    '${two((win.closesAt! ~/ 60) % 24)}:${two(win.closesAt! % 60)}')
+            : (left != null
+                ? context.s.codepTimer(fmtLeft(left), closeTime)
                 : context.s.codepUnlocked));
+    final codepSemantics = left != null
+        ? context.s.codepOpenUntil(closeTime)
+        : codepStatus;
+    final codepColor = gated ? c.inkFaint : (urgent ? c.hard : c.accent);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -899,19 +937,24 @@ class _ExecutionRow extends ConsumerWidget {
                   ]),
                 ] else if (codepStatus != null) ...[
                   const SizedBox(height: 5),
-                  Row(children: [
-                    Icon(gated ? Icons.lock_clock : Icons.hourglass_bottom,
-                        size: 11, color: gated ? c.inkFaint : c.accent),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(codepStatus,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: WayFonts.mono(
-                              size: 9.5,
-                              color: gated ? c.inkFaint : c.accent)),
-                    ),
-                  ]),
+                  Semantics(
+                    label: codepSemantics,
+                    excludeSemantics: true,
+                    child: Row(children: [
+                      Icon(gated ? Icons.lock_clock : Icons.hourglass_bottom,
+                          size: 11, color: codepColor),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(codepStatus,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: WayFonts.mono(
+                                size: 9.5,
+                                weight: urgent ? FontWeight.w700 : FontWeight.w400,
+                                color: codepColor)),
+                      ),
+                    ]),
+                  ),
                 ],
                 AnimatedSize(
                   duration: MediaQuery.of(context).disableAnimations
@@ -1281,25 +1324,21 @@ Widget? _upgradeLine(BuildContext context, AppData data, Task task) {
   final upgradeable =
       task.kind != TaskKind.abstinence && !task.archived && !task.locked;
   if (!upgradeable || data.upgradeReady(task)) return null;
-  final base = data.upgradeThreshold(task);
   final rem = data.upgradeRemaining(task);
-  final streak = data.derivedStreak(task);
   final early = data.earlyUpgradeAvailable(task);
   final hint = data.upgradeHint(task);
   final suggested = early && hint != null;
+  // Il tempo di upgrade e' quasi fisso: basta dire quanto manca, senza barra.
   final bar = Row(children: [
-    Expanded(
-      child: _GiftBar(
-          succ: streak,
-          effective: base,
-          base: base,
-          color: c.accent,
-          gift: c.easy),
+    Icon(Icons.trending_up, size: 12, color: c.inkSoft),
+    const SizedBox(width: 4),
+    Flexible(
+      child: Text(context.s.upgradeIn(task.level + 1, rem),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: WayFonts.mono(
+              size: 10, weight: FontWeight.w700, color: c.inkSoft)),
     ),
-    const SizedBox(width: 8),
-    Text('↑$rem',
-        style:
-            WayFonts.mono(size: 10, weight: FontWeight.w700, color: c.accent)),
     if (early) ...[
       const SizedBox(width: 8),
       _EarlyUpgradeChip(task: task, highlighted: suggested),
@@ -1371,54 +1410,6 @@ class _EarlyUpgradeChip extends StatelessWidget {
   }
 }
 
-/// Barra a lunghezza fissa (0 -> soglia): track sempre visibile, progresso
-/// reale da sinistra.
-class _GiftBar extends StatelessWidget {
-  const _GiftBar({
-    required this.succ,
-    required this.effective,
-    required this.base,
-    required this.color,
-    required this.gift,
-  });
-  final int succ, effective, base;
-  final Color color, gift;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    final b = base <= 0 ? 1 : base;
-    final realF = (succ / b).clamp(0.0, 1.0);
-    final giftF = ((base - effective) / b).clamp(0.0, 1.0);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(4),
-      child: SizedBox(
-        height: 6,
-        child: LayoutBuilder(builder: (ctx, cons) {
-          final w = cons.maxWidth;
-          return Stack(children: [
-            Positioned.fill(
-                child: ColoredBox(color: c.inkFaint.withValues(alpha: 0.18))),
-            if (giftF > 0)
-              Positioned(
-                right: 0, top: 0, bottom: 0,
-                width: w * giftF,
-                child: ColoredBox(color: gift.withValues(alpha: 0.6)),
-              ),
-            if (realF > 0)
-              Positioned(
-                left: 0, top: 0, bottom: 0,
-                width: w * realF,
-                child: ColoredBox(color: color),
-              ),
-          ]);
-        }),
-      ),
-    );
-  }
-}
-
-
 /// Ordine di raggruppamento delle card per tipo in Home.
 int _kindOrder(TaskKind k) => switch (k) {
       TaskKind.complete => 0,
@@ -1426,3 +1417,11 @@ int _kindOrder(TaskKind k) => switch (k) {
       TaskKind.maintenance => 2,
       TaskKind.abstinence => 3,
     };
+
+/// Minuti rimasti in forma compatta: "21m", "1h 05m".
+String fmtLeft(int minutes) {
+  if (minutes < 60) return '${minutes}m';
+  final h = minutes ~/ 60;
+  final m = minutes % 60;
+  return m == 0 ? '${h}h' : '${h}h ${m.toString().padLeft(2, '0')}m';
+}

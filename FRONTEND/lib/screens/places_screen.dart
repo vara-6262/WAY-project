@@ -59,6 +59,10 @@ class PlacesScreen extends ConsumerWidget {
                 },
               ),
               const SizedBox(height: 10),
+              // La Core Session e' lo strato sempre acceso sotto ogni ambiente:
+              // sta qui, compatta, in testa alla lista invece che come hub.
+              const _CoreSessionCard(),
+              const SizedBox(height: 8),
               if (data.places.isEmpty)
                 EmptyStateBox(
                   icon: Icons.place_outlined,
@@ -380,6 +384,81 @@ class _PlaceCard extends StatelessWidget {
   }
 }
 
+
+/// Core Session in forma di riga, come un ambiente: nome, quante task e dove
+/// valgono. Il tocco apre il gestore del nucleo.
+class _CoreSessionCard extends ConsumerWidget {
+  const _CoreSessionCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final data = ref.watch(appProvider);
+    final hasTasks = data.tasks.isNotEmpty;
+    final n = data.coreIds.where((id) => data.taskById(id) != null).length;
+    void open() => hasTasks ? showCorePickerSheet(context, ref) : null;
+    return Semantics(
+      button: hasTasks,
+      label: '${context.s.myCoreSession}, ${context.s.coreCardSub(n)}',
+      excludeSemantics: true,
+      onTap: hasTasks ? open : null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: open,
+        child: Opacity(
+          opacity: hasTasks ? 1 : 0.6,
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: c.surface,
+              border: Border.all(color: c.line),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(children: [
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: c.accentTint,
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(Icons.all_inclusive_rounded,
+                    size: 20, color: c.accent),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(context.s.myCoreSession,
+                        style: WayFonts.ui(
+                            size: 14,
+                            weight: FontWeight.w600,
+                            color: c.ink,
+                            height: 1.2)),
+                    const SizedBox(height: 4),
+                    Text(
+                      hasTasks
+                          ? context.s.coreCardSub(n)
+                          : context.s.coreLockedDesc,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: WayFonts.mono(size: 10.5, color: c.inkFaint),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(hasTasks ? Icons.chevron_right_rounded : Icons.lock_outline,
+                  size: 20, color: c.inkFaint),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// Sezione "Pacchetti" nella schermata Places: i pack applicati (con toggle di
 /// sospensione e rimozione) e quelli disponibili (anteprima + aggiungi). I pack

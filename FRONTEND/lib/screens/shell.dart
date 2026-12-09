@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -90,12 +92,43 @@ class Shell extends ConsumerStatefulWidget {
   ConsumerState<Shell> createState() => ShellState();
 }
 
-class ShellState extends ConsumerState<Shell> {
+class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
   final _controller = PageController();
   int _index = 0;
 
+  /// Today dipende dall'ora (finestre che si chiudono, mezzanotte): senza un
+  /// cambio di stato non si ridisegnava. Un battito al minuto e il ritorno
+  /// in primo piano lo tengono aggiornato da solo.
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _tick = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (!mounted) return;
+      final before = ref.read(clockProvider);
+      final now = DateTime.now();
+      ref.read(clockProvider.notifier).state = now;
+      // Passata la mezzanotte: chiudi il giorno come all'avvio.
+      if (Dates.key(before) != Dates.key(now)) {
+        ref.read(appProvider.notifier).refresh();
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(clockProvider.notifier).state = DateTime.now();
+      ref.read(appProvider.notifier).refresh();
+    }
+  }
+
   @override
   void dispose() {
+    _tick?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
     super.dispose();
   }

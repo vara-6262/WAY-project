@@ -11,7 +11,17 @@ import 'models.dart';
 /// e streak DERIVATO dal log. Non tocca percentOf/dayScore esistenti.
 // ---- Costanti number (tarabili) ----
 const double _numBase = 2.0;       // un number a target vale 2x una checklist
-const double _expK = 2.0;          // esponente FISSO della curva esponenziale (non cresce col livello)
+const double _expK = 2.0;          // esponente della curva esponenziale al valore base (livello 0)
+
+/// Esponente effettivo dell'esponenziale per un moltiplicatore [mult].
+/// Quando il valore della singola occorrenza raddoppia, la parte di
+/// accelerazione si dimezza: la task vale di piu' ma cresce in modo simile
+/// (l'extra di pendenza al target resta costante, non si moltiplica).
+double _expExponent(double mult) => 1 + (_expK - 1) / (mult <= 0 ? 1 : mult);
+/// Extra massimo di una number sopra il target (+30%) e scala della saturazione:
+/// a 2x il target l'extra e' ~+26%, a 3x ~+29%. Oltre non sale piu'.
+const double _overCap = 0.3;
+const double _overScale = 0.5;
 const double _levelK = 0.7;        // pendenza del moltiplicatore di livello (m = 1 + _levelK*livello)
 // ---- Costanti astinenza ----
 const double _absFloor = 0.3;   // reward minimo di mantenimento
@@ -27,7 +37,7 @@ const double _absPeak = 3.0;    // reward massimo al picco della campana
 /// disegnare la curva di crescita nel dettaglio (si ferma a target, p<=1).
 double numberCurvePoint(Task t, double p, int level) {
   final mult = 1 + _levelK * level;
-  final k = t.reward == RewardCurve.exponential ? _expK : 1.0;
+  final k = t.reward == RewardCurve.exponential ? _expExponent(mult) : 1.0;
   final pc = p < 0 ? 0.0 : (p > 1 ? 1.0 : p);
   return _numBase * mult * math.pow(pc, k).toDouble();
 }
@@ -35,12 +45,19 @@ double numberCurvePoint(Task t, double p, int level) {
 double _numberPoints(double v, double target, double mult, RewardCurve curve) {
   if (target <= 0) return 0.0;
   final p = v / target;
-  // L'esponenziale (p^2) premia le ultime unita': per le task che pesano di
-  // piu' a ogni ripetizione (la settima sessione di studio costa piu' della
-  // prima). L'esponente e' fisso: salire di livello alza il moltiplicatore,
-  // non rende piu' punitiva la parte sotto target.
-  final factor =
-      curve == RewardCurve.exponential ? math.pow(p, _expK).toDouble() : p;
+  if (p > 1) {
+    // Sopra il target l'extra satura verso [_overCap]: il superamento conta,
+    // ma non puo' gonfiare la giornata (prima cresceva col quadrato).
+    final extra = _overCap * (1 - math.exp(-(p - 1) / _overScale));
+    return _numBase * mult * (1 + extra);
+  }
+  // L'esponenziale premia le ultime unita': per le task che pesano di piu' a
+  // ogni ripetizione (la settima sessione di studio costa piu' della prima).
+  // Salendo di livello il valore cresce ma l'esponente si ammorbidisce
+  // ([_expExponent]): p^2 a livello 0, p^1.5 quando il valore e' doppio.
+  final factor = curve == RewardCurve.exponential
+      ? math.pow(p, _expExponent(mult)).toDouble()
+      : p;
   return _numBase * mult * factor;
 }
 
@@ -120,10 +137,16 @@ extension SabusScoring on AppData {
   }
 
   /// Punti effettivi di una task in un giorno (solo l'occorrenza, niente eco).
-  double taskDayEarned(Task t, DateTime day) {
+  /// Con [allowOver] falso l'extra sopra target delle number non conta:
+  /// vale finche' la giornata non e' completa (vedi [dayPoints]).
+  double taskDayEarned(Task t, DateTime day, {bool allowOver = true}) {
     if (!appliesOn(t, day)) return 0;
     if (isWeekly(t) && !taskCounts(t, day)) return 0;
-    return taskPoints(t, day) * rustWeightOn(t, day);
+    var pts = taskPoints(t, day);
+    if (!allowOver && t.kind == TaskKind.measure) {
+      pts = math.min(pts, _numBase * sabusMult(t));
+    }
+    return pts * rustWeightOn(t, day);
   }
 
   /// Punti attesi di una task in un giorno (denominatore della percentuale).
@@ -477,8 +500,8 @@ extension SabusScoring on AppData {
     return _numBase * m; // number a target: buffato rispetto alla checklist
   }
 
-  /// Punti effettivi del giorno. Sotto soglia = 0; al target = numK*target;
-  /// oltre, l'esponenziale accelera. Premia ogni unità (base lineare).
+  /// Punti effettivi del giorno. Sotto target crescono con la curva scelta;
+  /// oltre, un extra che satura verso +30% (sbloccato a giornata completa).
   double taskPoints(Task t, DateTime day) {
     if (!existsOn(t, day)) return 0.0;
     final m = sabusMult(t);
@@ -550,12 +573,25 @@ extension SabusScoring on AppData {
     return streak;
   }
 
+  /// Punti del giorno. L'extra sopra target delle number si sblocca solo a
+  /// giornata completa: finche' manca una task prevista, il superamento non
+  /// puo' compensarla e la base resta sotto il 100%.
   double dayPoints(DateTime day) {
+    final scope = tasksInScope();
+    final complete = dayComplete(day);
     var sum = 0.0;
-    for (final t in tasksInScope()) {
-      sum += taskDayEarned(t, day);
+    for (final t in scope) {
+      sum += taskDayEarned(t, day, allowOver: complete);
     }
     return sum;
+  }
+
+  /// Tutte le task previste nel giorno sono a target?
+  bool dayComplete(DateTime day) {
+    for (final t in tasksInScope()) {
+      if (taskDayExpected(t, day) > 0 && !taskCounts(t, day)) return false;
+    }
+    return true;
   }
 
   double expectedPointsFor(DateTime day) {
@@ -675,7 +711,21 @@ extension SabusScoring on AppData {
   double pointsAtValue(Task t, double v) {
     if (t.kind != TaskKind.measure || t.target <= 0 || v < 0) return 0;
     final m = sabusMult(t);
-    return _numberPoints(v, t.target, m, t.reward);
+    final pts = _numberPoints(v, t.target, m, t.reward);
+    // Anteprima onesta: l'extra sopra target conta solo se il resto della
+    // giornata e' gia' chiuso.
+    if (v > t.target && !_othersComplete(t, Dates.today())) {
+      return math.min(pts, _numBase * m);
+    }
+    return pts;
+  }
+
+  bool _othersComplete(Task self, DateTime day) {
+    for (final t in tasksInScope()) {
+      if (t.id == self.id) continue;
+      if (taskDayExpected(t, day) > 0 && !taskCounts(t, day)) return false;
+    }
+    return true;
   }
 
   /// Valore della campana dell'astinenza in un dato giorno (quanto paga stare puliti).
@@ -755,18 +805,37 @@ extension SabusScoring on AppData {
 
   /// Ruggine effettiva di oggi: la base salvata (foldata fino a ieri dal
   /// lifecycle) piu' l'aggiustamento del giorno vivo. Una finestra passata a
-  /// vuoto oggi la fa gia' salire; un completamento isolato oggi NON la ripara
-  /// (serve consistenza: ci pensa il fold alla chiusura del giorno).
+  /// vuoto oggi la fa gia' salire. Un completamento di oggi che chiude una
+  /// serie di [rustRepairRun] la ripara SUBITO (lo stesso passo che il fold
+  /// farebbe a fine giornata): la ruggine scende mentre spunti la task.
   double derivedRust(Task t) {
     var r = t.rust;
     final today = Dates.today();
-    if (wasPresent(today) &&
+    if (wasPresent(today) && _rustOutcome(t, today) == true) {
+      if (_runBefore(t, today) + 1 >= rustRepairRun) {
+        r = r - rustRepairK;
+      }
+    } else if (wasPresent(today) &&
         appliesOn(t, today) &&
         !taskCounts(t, today) &&
         windowPassedToday(t)) {
       r = r + (1 - r) * rustGrowK;
     }
     return r.clamp(0.0, 1.0);
+  }
+
+  /// Riuscite consecutive che finiscono il giorno prima di [day] (i giorni
+  /// neutri non spezzano la serie).
+  int _runBefore(Task t, DateTime day) {
+    var run = 0;
+    var d = Dates.addDays(day, -1);
+    for (var i = 0; i < rustWindowDays; i++) {
+      final o = _rustOutcome(t, d);
+      if (o == false) break;
+      if (o == true) run++;
+      d = Dates.addDays(d, -1);
+    }
+    return run;
   }
 
   double taskHealth(Task t) => 1 - derivedRust(t);
@@ -809,8 +878,12 @@ extension SabusScoring on AppData {
     final r = derivedRust(t);
     if (r <= 0) return 0;
     // La riparazione parte solo dopo [rustRepairRun] riuscite di fila: conta
-    // anche i completamenti di "innesco" che non riparano ancora.
-    return (rustRepairRun - 1) + (r / rustRepairK).ceil();
+    // i completamenti di "innesco" che mancano ancora alla serie in corso.
+    final today = Dates.today();
+    final run = _runBefore(t, today) +
+        (wasPresent(today) && _rustOutcome(t, today) == true ? 1 : 0);
+    final trigger = (rustRepairRun - 1 - run).clamp(0, rustRepairRun - 1);
+    return trigger + (r / rustRepairK).ceil();
   }
 
   /// Task in scope arrugginite, dalla piu' marcia. [min] = soglia per comparire.

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:way/data/packs.dart';
 import 'package:way/state/providers.dart';
+import 'package:way/screens/home_screen.dart' show fmtLeft;
 import 'package:way/data/dates.dart';
 import 'package:way/data/seed.dart';
 import 'package:way/models/app_data.dart';
@@ -82,16 +83,25 @@ void main() {
     expect(d.upgradeProgress(t), lessThan(1.0));
   });
 
-  test('esponenziale: esponente fisso, non punitivo salendo di livello', () {
+  test('esponenziale: se il valore raddoppia l accelerazione si dimezza', () {
     final seed = buildProxyData();
     final t = seed.tasks
         .firstWhere((x) => x.kind == TaskKind.measure)
         .copyWith(reward: RewardCurve.exponential);
-    // All'80% del target vale 0.8^2 = 64% del pieno, a qualunque livello.
-    for (final lv in [0, 5]) {
-      final ratio = numberCurvePoint(t, 0.8, lv) / numberCurvePoint(t, 1, lv);
-      expect(ratio, closeTo(0.64, 1e-9));
+    // Livello 0: p^2, all'80% del target il 64% del pieno.
+    final r0 = numberCurvePoint(t, 0.8, 0) / numberCurvePoint(t, 1, 0);
+    expect(r0, closeTo(0.64, 1e-9));
+    // Salendo di livello non diventa piu' punitiva: la curva si ammorbidisce.
+    final r5 = numberCurvePoint(t, 0.8, 5) / numberCurvePoint(t, 1, 5);
+    expect(r5, greaterThan(r0));
+    // L'extra di pendenza al target (oltre la lineare) resta lo stesso.
+    double extraSlope(int lv) {
+      const h = 1e-6;
+      final full = numberCurvePoint(t, 1, lv);
+      final slope = (full - numberCurvePoint(t, 1 - h, lv)) / h;
+      return slope - full; // la lineare ha pendenza pari al valore pieno
     }
+    expect(extraSlope(5), closeTo(extraSlope(0), 1e-3));
   });
 
   test('la soglia di upgrade e la base (niente sconti nascosti)', () {
@@ -136,6 +146,68 @@ void main() {
     final r = d.environmentRust();
     expect(r, greaterThan(0.0));
     expect(r, lessThan(0.5)); // una task su molte non azzera il bonus
+  });
+
+  test('sopra il target l extra satura verso +30%', () {
+    final seed = buildProxyData();
+    final task = seed.tasks.firstWhere((t) => t.kind == TaskKind.measure);
+    final at = seed.pointsAtValue(task, task.target);
+    // Fuori dalla giornata completa l'anteprima non mostra extra.
+    double pts(double v) {
+      final today = Dates.today();
+      final log = {for (final e in seed.log.entries) e.key: {...e.value}};
+      log[Dates.key(today)] = {task.id: v};
+      return seed.copyWith(log: log).taskPoints(task, today);
+    }
+    expect(pts(task.target * 2), greaterThan(at));
+    expect(pts(task.target * 10), lessThanOrEqualTo(at * 1.3 + 1e-9));
+  });
+
+  test('l extra sopra target conta solo a giornata completa', () {
+    final seed = buildProxyData();
+    final today = Dates.today();
+    final scheduled = seed
+        .tasksInScope()
+        .where((t) => seed.taskDayExpected(t, today) > 0)
+        .toList();
+    final measure = scheduled.firstWhere((t) => t.kind == TaskKind.measure);
+    final log = {for (final e in seed.log.entries) e.key: {...e.value}};
+    log[Dates.key(today)] = {measure.id: measure.target * 5};
+    final partial = seed.copyWith(log: log);
+    expect(partial.dayComplete(today), isFalse);
+    expect(partial.dayPoints(today),
+        lessThan(partial.expectedPointsFor(today)));
+  });
+
+  test('la ruggine scende subito quando il completamento chiude la serie', () {
+    var seed = buildProxyData();
+    final today = Dates.today();
+    final y = Dates.addDays(today, -1);
+    final task = seed.tasks.firstWhere((t) =>
+        t.kind == TaskKind.complete &&
+        t.triggerId == null &&
+        t.period == DomainPeriod.daily &&
+        seed.tasksInScope().any((x) => x.id == t.id));
+    final everyDay = task.copyWith(days: const [0, 1, 2, 3, 4, 5, 6], rust: 0.5);
+    final log = {for (final e in seed.log.entries) e.key: {...e.value}};
+    log[Dates.key(y)] = {...?log[Dates.key(y)], task.id: 1};
+    log[Dates.key(today)] = {...?log[Dates.key(today)], task.id: 0};
+    seed = seed.copyWith(
+      tasks: [for (final t in seed.tasks) t.id == task.id ? everyDay : t],
+      log: log,
+    );
+    expect(seed.derivedRust(everyDay), closeTo(0.5, 1e-9));
+    final done = {for (final e in log.entries) e.key: {...e.value}};
+    done[Dates.key(today)]![task.id] = 1;
+    final after = seed.copyWith(log: done);
+    expect(after.derivedRust(everyDay),
+        closeTo(0.5 - SabusScoring.rustRepairK, 1e-9));
+  });
+
+  test('il timer della finestra e compatto', () {
+    expect(fmtLeft(21), '21m');
+    expect(fmtLeft(60), '1h');
+    expect(fmtLeft(65), '1h 05m');
   });
 
   group('ancore condivise risolte all applicazione del pack', () {
