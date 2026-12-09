@@ -16,9 +16,13 @@ if (keystorePropertiesFile.exists()) {
 }
 // La firma release e' usabile solo se key.properties ha tutte le chiavi e il keystore esiste:
 // un file vuoto o incompleto altrimenti fa fallire signReleaseBundle con un NullPointerException.
-val hasReleaseSigning = listOf("keyAlias", "keyPassword", "storeFile", "storePassword")
-    .all { !(keystoreProperties.getProperty(it).isNullOrBlank()) } &&
-    file(keystoreProperties.getProperty("storeFile")).exists()
+val storeFilePath = keystoreProperties.getProperty("storeFile")?.trim()
+val resolvedStoreFile = storeFilePath?.takeIf { it.isNotBlank() }?.let { rootProject.file(it) }
+
+val hasReleaseSigning = listOf("keyAlias", "keyPassword", "storePassword")
+    .all { !keystoreProperties.getProperty(it).isNullOrBlank() } &&
+    resolvedStoreFile != null &&
+    resolvedStoreFile.exists()
 
 android {
     namespace = "com.vara.tracker"
@@ -46,12 +50,12 @@ android {
     }
 
     signingConfigs {
-        if (hasReleaseSigning) {
+        if (hasReleaseSigning && resolvedStoreFile != null) {
             create("release") {
-                keyAlias = keystoreProperties["keyAlias"] as String?
-                keyPassword = keystoreProperties["keyPassword"] as String?
-                storeFile = (keystoreProperties["storeFile"] as String?)?.let { file(it) }
-                storePassword = keystoreProperties["storePassword"] as String?
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storeFile = resolvedStoreFile
+                storePassword = keystoreProperties.getProperty("storePassword")
             }
         }
     }
