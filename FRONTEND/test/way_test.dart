@@ -169,6 +169,31 @@ void main() {
         lessThan(partial.expectedPointsFor(today)));
   });
 
+  test('la ruggine scende subito quando il completamento chiude la serie', () {
+    var seed = buildProxyData();
+    final today = Dates.today();
+    final y = Dates.addDays(today, -1);
+    final task = seed.tasks.firstWhere((t) =>
+        t.kind == TaskKind.complete &&
+        t.triggerId == null &&
+        t.period == DomainPeriod.daily &&
+        seed.tasksInScope().any((x) => x.id == t.id));
+    final everyDay = task.copyWith(days: const [0, 1, 2, 3, 4, 5, 6], rust: 0.5);
+    final log = {for (final e in seed.log.entries) e.key: {...e.value}};
+    log[Dates.key(y)] = {...?log[Dates.key(y)], task.id: 1};
+    log[Dates.key(today)] = {...?log[Dates.key(today)], task.id: 0};
+    seed = seed.copyWith(
+      tasks: [for (final t in seed.tasks) t.id == task.id ? everyDay : t],
+      log: log,
+    );
+    expect(seed.derivedRust(everyDay), closeTo(0.5, 1e-9));
+    final done = {for (final e in log.entries) e.key: {...e.value}};
+    done[Dates.key(today)]![task.id] = 1;
+    final after = seed.copyWith(log: done);
+    expect(after.derivedRust(everyDay),
+        closeTo(0.5 - SabusScoring.rustRepairK, 1e-9));
+  });
+
   group('ancore condivise risolte all applicazione del pack', () {
     Future<ProviderContainer> make() async {
       SharedPreferences.setMockInitialValues({});

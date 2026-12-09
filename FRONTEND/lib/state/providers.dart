@@ -76,6 +76,10 @@ final modeProvider =
 
 final appProvider = NotifierProvider<AppController, AppData>(AppController.new);
 
+/// Orologio della UI, aggiornato ogni minuto dalla Shell: chi dipende
+/// dall'ora (finestre, scadenze di oggi) lo guarda per ridisegnarsi.
+final clockProvider = StateProvider<DateTime>((ref) => DateTime.now());
+
 /// Selettori: i widget guardano solo la fetta che li riguarda.
 final activePlaceProvider = Provider<Place?>(
   (ref) => ref.watch(appProvider).activePlace,
@@ -912,6 +916,17 @@ class AppController extends Notifier<AppData> {
   }
 
   // --- Livelli e vista ------------------------------------------------------
+
+  /// Aggiorna Today senza cambiare pagina: consolida i giorni chiusi (se e'
+  /// passata la mezzanotte) e ricalcola finestre e ruggine dell'ora attuale.
+  void refresh() {
+    final next = _consolidate(state);
+    if (!identical(next, state)) {
+      _write(next);
+    } else {
+      state = state.copyWith(); // stesso contenuto, ma ridisegna
+    }
+  }
 
   /// Conferma la presenza di oggi senza spuntare task (per chi ha solo
   /// mantenimenti): segna il giorno come presente cosi' lo scoring lo valuta.

@@ -11,11 +11,11 @@ import 'models.dart';
 /// e streak DERIVATO dal log. Non tocca percentOf/dayScore esistenti.
 // ---- Costanti number (tarabili) ----
 const double _numBase = 2.0;       // un number a target vale 2x una checklist
-const double _expK = 2.0;
+const double _expK = 2.0;          // esponente FISSO della curva esponenziale (non cresce col livello)
 /// Extra massimo di una number sopra il target (+30%) e scala della saturazione:
 /// a 2x il target l'extra e' ~+26%, a 3x ~+29%. Oltre non sale piu'.
 const double _overCap = 0.3;
-const double _overScale = 0.5;          // esponente FISSO della curva esponenziale (non cresce col livello)
+const double _overScale = 0.5;
 const double _levelK = 0.7;        // pendenza del moltiplicatore di livello (m = 1 + _levelK*livello)
 // ---- Costanti astinenza ----
 const double _absFloor = 0.3;   // reward minimo di mantenimento
@@ -798,18 +798,37 @@ extension SabusScoring on AppData {
 
   /// Ruggine effettiva di oggi: la base salvata (foldata fino a ieri dal
   /// lifecycle) piu' l'aggiustamento del giorno vivo. Una finestra passata a
-  /// vuoto oggi la fa gia' salire; un completamento isolato oggi NON la ripara
-  /// (serve consistenza: ci pensa il fold alla chiusura del giorno).
+  /// vuoto oggi la fa gia' salire. Un completamento di oggi che chiude una
+  /// serie di [rustRepairRun] la ripara SUBITO (lo stesso passo che il fold
+  /// farebbe a fine giornata): la ruggine scende mentre spunti la task.
   double derivedRust(Task t) {
     var r = t.rust;
     final today = Dates.today();
-    if (wasPresent(today) &&
+    if (wasPresent(today) && _rustOutcome(t, today) == true) {
+      if (_runBefore(t, today) + 1 >= rustRepairRun) {
+        r = r - rustRepairK;
+      }
+    } else if (wasPresent(today) &&
         appliesOn(t, today) &&
         !taskCounts(t, today) &&
         windowPassedToday(t)) {
       r = r + (1 - r) * rustGrowK;
     }
     return r.clamp(0.0, 1.0);
+  }
+
+  /// Riuscite consecutive che finiscono il giorno prima di [day] (i giorni
+  /// neutri non spezzano la serie).
+  int _runBefore(Task t, DateTime day) {
+    var run = 0;
+    var d = Dates.addDays(day, -1);
+    for (var i = 0; i < rustWindowDays; i++) {
+      final o = _rustOutcome(t, d);
+      if (o == false) break;
+      if (o == true) run++;
+      d = Dates.addDays(d, -1);
+    }
+    return run;
   }
 
   double taskHealth(Task t) => 1 - derivedRust(t);
@@ -852,8 +871,12 @@ extension SabusScoring on AppData {
     final r = derivedRust(t);
     if (r <= 0) return 0;
     // La riparazione parte solo dopo [rustRepairRun] riuscite di fila: conta
-    // anche i completamenti di "innesco" che non riparano ancora.
-    return (rustRepairRun - 1) + (r / rustRepairK).ceil();
+    // i completamenti di "innesco" che mancano ancora alla serie in corso.
+    final today = Dates.today();
+    final run = _runBefore(t, today) +
+        (wasPresent(today) && _rustOutcome(t, today) == true ? 1 : 0);
+    final trigger = (rustRepairRun - 1 - run).clamp(0, rustRepairRun - 1);
+    return trigger + (r / rustRepairK).ceil();
   }
 
   /// Task in scope arrugginite, dalla piu' marcia. [min] = soglia per comparire.

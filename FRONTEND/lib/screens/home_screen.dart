@@ -138,6 +138,7 @@ class HomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(clockProvider); // ridisegna al passare dei minuti
     final c = context.c;
     final data = ref.watch(appProvider);
     final today = Dates.today();
@@ -163,7 +164,10 @@ class HomeScreen extends ConsumerWidget {
     final name =
         ref.read(prefsProvider).getString('way.profile.name')?.trim() ?? '';
 
-    return ListView(
+    return RefreshIndicator(
+      onRefresh: () async => ref.read(appProvider.notifier).refresh(),
+      child: ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 30),
       children: [
         Row(
@@ -190,6 +194,26 @@ class HomeScreen extends ConsumerWidget {
                 ],
               ),
             ),
+            Semantics(
+              button: true,
+              label: context.s.refreshToday,
+              excludeSemantics: true,
+              onTap: () => ref.read(appProvider.notifier).refresh(),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  ref.read(appProvider.notifier).refresh();
+                  showToast(context, context.s.todayRefreshed);
+                },
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Icon(Icons.refresh_rounded,
+                      size: 22, color: c.inkSoft),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
             Semantics(
               button: true,
               label: context.s.account,
@@ -298,6 +322,7 @@ class HomeScreen extends ConsumerWidget {
           ..._groupedAll(context, ref, data, tasks, today),
         const SizedBox(height: 22),
       ],
+    ),
     );
   }
 }

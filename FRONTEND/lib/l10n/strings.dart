@@ -183,6 +183,11 @@ class S {
       '$name, oxidada, salud $health%. Abrir detalles',
       '$name, rouillée, santé $health %. Ouvrir les détails');
 
+  String get refreshToday => _p('Aggiorna Oggi', 'Refresh Today',
+      'Actualizar Hoy', 'Actualiser Aujourd’hui');
+  String get todayRefreshed =>
+      _p('Aggiornato', 'Updated', 'Actualizado', 'Actualisé');
+
   // --- generali ---
   String get ok => 'OK';
   String get cancel => _p('Annulla', 'Cancel', 'Cancelar', 'Annuler');
