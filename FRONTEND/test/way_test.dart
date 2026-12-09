@@ -149,6 +149,18 @@ void main() {
     final two = withRusty({scope[0].id, scope[1].id}, 0.9).environmentRust();
     expect(one, greaterThanOrEqualTo(0.5)); // una sola ne pausa piu' di meta'
     expect(two, greaterThan(0.95)); // due quasi lo azzerano
+    // Ruggine leggera diffusa (tutte all'80% di salute): bonus intatto.
+    final light = withRusty({for (final t in scope) t.id}, 0.2).environmentRust();
+    expect(light, closeTo(0.0, 1e-9));
+  });
+
+  test('peso della ruggine: zero sopra l 80%, ripido sotto il 30%', () {
+    double w(double health) => SabusScoring.rustPressure(1 - health);
+    expect(w(0.9), 0.0);
+    expect(w(0.8), 0.0);
+    expect(w(0.5), closeTo(0.2296, 1e-3));
+    expect(w(0.3), closeTo(0.4941, 1e-3));
+    expect(w(0.0), closeTo(1.0, 1e-9));
   });
 
   test('le number sono libere: l eccedenza va nel bonus, non nella base', () {

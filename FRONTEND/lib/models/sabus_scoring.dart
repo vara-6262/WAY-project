@@ -98,7 +98,9 @@ extension SabusScoring on AppData {
   static const int rustRepairRun = 2; // completamenti CONSECUTIVI prima che la riparazione parta
   static const int rustWindowDays = 60; // finestra di fold dello storico
   static const double rustWeightK = 1.0; // peso extra max di una task arrugginita (1 + K)
-  static const double rustBonusSpan = 1.5; // ruggine pesata che azzera il bonus
+  static const double rustBonusSpan = 1.5; // somma dei pesi che azzera il bonus
+  static const double rustFreeHealth = 0.8; // sopra questa salute la ruggine non pesa sul bonus
+  static const double rustPolarization = 1.5; // p: quanto pesano di piu' le task molto arrugginite
   static const double repairOverK = 0.5; // derust extra a 2x il target
   static const double repairPromptK = 0.5; // derust extra se fatta subito dopo il trigger
   static const double repairBoostCap = 0.5; // tetto dell'accelerazione (+50%)
@@ -867,10 +869,11 @@ extension SabusScoring on AppData {
 
   double taskHealth(Task t) => 1 - derivedRust(t);
 
-  /// Ruggine dell'ambiente attivo [0,1]: SOMMA della ruggine delle task in
-  /// scope, pesata per difficolta', su [rustBonusSpan]. Non e' una media:
-  /// non si diluisce col numero di task. Una task molto arrugginita mette in
-  /// pausa circa meta' del bonus, due lo azzerano.
+  /// Ruggine dell'ambiente attivo [0,1]: SOMMA dei pesi [rustPressure] delle
+  /// task in scope, per difficolta', su [rustBonusSpan]. Non e' una media:
+  /// non si diluisce col numero di task. La ruggine leggera (salute > 80%)
+  /// non conta; una task quasi del tutto arrugginita pausa oltre meta' del
+  /// bonus, due lo azzerano.
   double environmentRust() => _weightedRust(
       tasksInScope().where((t) => !t.archived), derivedRust);
 
@@ -883,9 +886,19 @@ extension SabusScoring on AppData {
   double _weightedRust(Iterable<Task> tasks, double Function(Task) rustOf) {
     var sum = 0.0;
     for (final t in tasks) {
-      sum += _rustWeight(t) * rustOf(t).clamp(0.0, 1.0);
+      sum += _rustWeight(t) * rustPressure(rustOf(t));
     }
     return (sum / rustBonusSpan).clamp(0.0, 1.0);
+  }
+
+  /// Peso di una task sul bonus in base alla sua salute h = 1 - ruggine:
+  /// ((0.8 - h) / 0.8)^p, zero sopra l'80%. Con p = 1.5 parte piatta (niente
+  /// scalino), cresce in modo regolare in mezzo e accelera sotto il 30%.
+  static double rustPressure(double rust) {
+    final h = 1 - rust.clamp(0.0, 1.0);
+    if (h >= rustFreeHealth) return 0;
+    final x = (rustFreeHealth - h) / rustFreeHealth;
+    return math.pow(x, rustPolarization).toDouble();
   }
 
   /// Salute dell'ambiente [0,1] = quota del bonus costanza attiva in [d].
