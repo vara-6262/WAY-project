@@ -22,9 +22,13 @@
 <style>
 @font-face{font-family:'Manrope';src:url('/assets/fonts/manrope-var.woff2') format('woff2');font-weight:200 800;font-display:swap}
 :root{
-  --neon:#EFFF00; --black:#000; --carbon:#151515; --carbon2:#1f1f1f;
-  --bone:#F4F4EF; --ash:#A3A39C; --rust:#D2632C;
-  --easy:#22C55E; --mid:#B37BF7; --hard:#F05A4A;
+  /* token dell'app (FRONTEND/lib/theme/way_colors.dart): neon su nero neutro,
+     semantici chiari e poco saturi, cosi' il neon resta l'unico colore forte */
+  --neon:#EFFF00; --black:#0B0B0B; --carbon:#141414; --carbon2:#1A1A1A; --carbon3:#262626;
+  --bone:#F5F5F5; --soft:#C8C8CC; --ash:#8E8E93; --line:#262626;
+  --easy:#7DD8A6; --mid:#B59CFF; --hard:#FF7B6E; --rust:var(--hard);
+  /* raggi della scala 4/8/12/16/24/32 */
+  --r-sm:8px; --r-md:16px; --r-lg:24px; --r-xl:32px;
   --f:'Manrope',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   /* scala tipografica ~1.333 */
   --t-sm:.875rem; --t-base:1.0625rem; --t-md:1.25rem; --t-lg:1.625rem;
@@ -41,24 +45,24 @@ img{display:block}
 :focus-visible{outline:3px solid var(--neon);outline-offset:3px}
 .hero :focus-visible,.final :focus-visible{outline-color:var(--black)}
 .wrap{max-width:1200px;margin:0 auto;padding-inline:max(22px,env(safe-area-inset-left,0px)) max(22px,env(safe-area-inset-right,0px))}
-.skip{position:absolute;left:12px;top:-80px;z-index:9;background:var(--black);color:var(--neon);padding:12px 16px;font-weight:700;border-radius:8px}
+.skip{position:absolute;left:12px;top:-80px;z-index:9;background:var(--black);color:var(--neon);padding:12px 16px;font-weight:700;border-radius:var(--r-sm)}
 .skip:focus{top:12px}
 
 /* ---------- bottoni e form ---------- */
-.btn{font:inherit;font-weight:800;font-size:1rem;border:0;border-radius:14px;min-height:54px;padding:0 24px;cursor:pointer;white-space:nowrap;transition:transform .12s}
+.btn{font:inherit;font-weight:800;font-size:1rem;border:0;border-radius:var(--r-md);min-height:54px;padding:0 24px;cursor:pointer;white-space:nowrap;transition:transform .12s}
 .btn:active{transform:translateY(1px)}
 .join{max-width:520px}
 .join label{display:block;font-weight:700;font-size:var(--t-sm);margin-bottom:8px}
 .join-row{display:flex;gap:8px;flex-wrap:wrap}
-.join input{flex:1 1 230px;min-width:0;min-height:54px;border-radius:14px;padding:0 18px;font:inherit;font-size:1rem}
+.join input{flex:1 1 230px;min-width:0;min-height:54px;border-radius:var(--r-md);padding:0 18px;font:inherit;font-size:1rem}
 .on-yellow input{background:var(--black);color:var(--bone);border:2px solid var(--black)}
-.on-yellow input::placeholder{color:#8d8d86}
+.on-yellow input::placeholder{color:var(--ash)}
 .on-yellow input:focus{outline:3px solid var(--black);outline-offset:3px}
 .on-yellow .btn{background:var(--black);color:var(--neon)}
 .on-yellow .btn:hover{background:#262626}
 .ck-err{list-style:none;margin:0 0 8px;padding:0;color:#7a0000;font-weight:700;font-size:var(--t-sm)}
 .ck-err:empty{display:none}
-.formkit-alert-success{margin-top:10px;background:var(--black);color:var(--neon);border-radius:14px;padding:16px 18px;font-weight:700}
+.formkit-alert-success{margin-top:10px;background:var(--black);color:var(--neon);border-radius:var(--r-md);padding:16px 18px;font-weight:700}
 
 /* ---------- hero giallo ---------- */
 .hero{background:var(--neon);color:var(--black);padding-top:env(safe-area-inset-top,0px)}
@@ -77,7 +81,7 @@ img{display:block}
 .micro{font-size:var(--t-sm);margin-top:12px;font-weight:600;color:#3b3f00}
 
 /* demo: la cosa da ricordare */
-.demo{background:var(--black);color:var(--bone);border-radius:28px;padding:22px;box-shadow:12px 12px 0 rgba(0,0,0,.18)}
+.demo{background:var(--black);color:var(--bone);border-radius:var(--r-xl);padding:22px;box-shadow:12px 12px 0 rgba(0,0,0,.18)}
 .demo-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .demo-title{font-weight:800;font-size:var(--t-md);letter-spacing:-.03em}
 .mode{display:flex;background:var(--carbon2);border-radius:999px;padding:3px}
@@ -93,9 +97,9 @@ img{display:block}
 .ring-num span{font-size:1.1rem;font-weight:800;margin-top:4px}
 .ring-num small{flex-basis:100%;font-size:.8125rem;color:var(--ash);margin-top:6px;font-weight:600}
 .habits{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.habit{width:100%;display:grid;grid-template-columns:22px 1fr auto;grid-template-areas:"c n p" "c b b";column-gap:10px;row-gap:6px;align-items:center;text-align:left;font:inherit;color:inherit;background:var(--carbon);border:1.5px solid transparent;border-radius:16px;padding:12px 14px;cursor:pointer;min-height:56px}
-.habit:hover{border-color:#333}
-.h-check{grid-area:c;width:22px;height:22px;border-radius:50%;border:2px solid #4a4a46;position:relative}
+.habit{width:100%;display:grid;grid-template-columns:22px 1fr auto;grid-template-areas:"c n p" "c b b";column-gap:10px;row-gap:6px;align-items:center;text-align:left;font:inherit;color:inherit;background:var(--carbon);border:1.5px solid transparent;border-radius:var(--r-md);padding:12px 14px;cursor:pointer;min-height:56px}
+.habit:hover{border-color:var(--carbon3)}
+.h-check{grid-area:c;width:22px;height:22px;border-radius:50%;border:2px solid #4a4a4a;position:relative}
 .h-name{grid-area:n;font-weight:700;font-size:.95rem}
 .h-diff{display:none}
 .h-pts{grid-area:p;font-weight:800;font-variant-numeric:tabular-nums;color:var(--ash)}
@@ -114,8 +118,8 @@ img{display:block}
 .rust{padding-block:120px}
 .rust-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:72px;align-items:center}
 .rust h2{font-size:var(--t-xl);max-width:13ch}
-.rust-copy p{font-size:var(--t-md);line-height:1.55;color:#d6d6cf;margin-top:24px;max-width:42ch}
-.rust-demo{background:var(--carbon);border-radius:28px;padding:28px}
+.rust-copy p{font-size:var(--t-md);line-height:1.55;color:var(--soft);margin-top:24px;max-width:42ch}
+.rust-demo{background:var(--carbon);border-radius:var(--r-xl);padding:28px}
 .rring{width:min(240px,100%);display:block;margin:0 auto}
 .rtrack{fill:none;stroke:var(--carbon2);stroke-width:18}
 .rpot{fill:none;stroke:var(--rust);stroke-width:18;stroke-dasharray:502.65;stroke-dashoffset:75.4}
@@ -135,27 +139,27 @@ img{display:block}
 .more{padding-block:40px 120px}
 .more h2{font-size:var(--t-xl);max-width:16ch}
 .feats{display:grid;grid-template-columns:repeat(4,1fr);gap:40px;margin-top:56px}
-.feat{border-top:2px solid #2e2e2b;padding-top:20px}
+.feat{border-top:2px solid var(--line);padding-top:20px}
 .feat h3{font-size:var(--t-md);font-weight:800;letter-spacing:-.02em}
-.feat p{color:#cfcfc8;margin-top:10px;font-size:1rem}
+.feat p{color:var(--soft);margin-top:10px;font-size:1rem}
 
 /* ---------- privacy ---------- */
 .privacy{background:var(--carbon);padding-block:112px}
 .statement{font-size:var(--t-xl);font-weight:800;letter-spacing:-.045em;line-height:1.05;max-width:20ch;text-wrap:balance}
-.pv-sub{margin-top:28px;font-size:var(--t-md);color:#d6d6cf;max-width:46ch;line-height:1.55}
+.pv-sub{margin-top:28px;font-size:var(--t-md);color:var(--soft);max-width:46ch;line-height:1.55}
 .pv-sub a{color:var(--neon);font-weight:700;text-underline-offset:4px}
 
 /* ---------- FAQ ---------- */
 .faq{padding-block:112px}
 .faq-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:48px}
 .faq h2{font-size:var(--t-xl)}
-details{border-bottom:1px solid #2e2e2b}
-details:first-child{border-top:1px solid #2e2e2b}
+details{border-bottom:1px solid var(--line)}
+details:first-child{border-top:1px solid var(--line)}
 summary{cursor:pointer;list-style:none;font-weight:700;font-size:var(--t-md);padding:22px 44px 22px 0;position:relative;min-height:64px}
 summary::-webkit-details-marker{display:none}
 summary::after{content:"";position:absolute;right:6px;top:30px;width:12px;height:12px;border:solid var(--neon);border-width:0 3px 3px 0;transform:rotate(45deg);transition:transform .2s}
 details[open] summary::after{transform:rotate(-135deg);top:36px}
-details p{padding:0 0 24px;color:#d6d6cf;max-width:60ch}
+details p{padding:0 0 24px;color:var(--soft);max-width:60ch}
 
 /* ---------- CTA finale ---------- */
 .final{background:var(--neon);color:var(--black);padding-block:96px}
@@ -182,7 +186,7 @@ footer{padding-block:40px 56px;font-size:var(--t-sm);color:var(--ash)}
   .rust-grid{gap:48px}
 }
 @media (max-width:560px){
-  .demo{padding:16px;border-radius:22px}
+  .demo{padding:16px;border-radius:var(--r-lg)}
   .demo-body{grid-template-columns:1fr;justify-items:center}
   .habits{width:100%}
   .feats{grid-template-columns:1fr;gap:28px}
@@ -200,7 +204,7 @@ footer{padding-block:40px 56px;font-size:var(--t-sm);color:var(--ash)}
 
 <header class="hero">
   <nav class="wrap top" aria-label="WAY">
-    <a class="brand" href="/"><img src="/assets/wy_yellow.png" alt="" width="40" height="26"><span>WAY</span></a>
+    <a class="brand" href="/"><img src="/assets/logo_w.png" alt="" width="52" height="26"><span>WAY</span></a>
     <a class="lang" href="/en/" hreflang="en" lang="en">English</a>
     <a class="nav-join" href="#join">Lista d'attesa</a>
   </nav>
@@ -295,7 +299,7 @@ footer{padding-block:40px 56px;font-size:var(--t-sm);color:var(--ash)}
 </main>
 
 <footer><div class="wrap foot">
-  <span class="brand small"><img src="/assets/wy_yellow.png" alt="" width="31" height="20"><span>WAY</span></span>
+  <span class="brand small"><img src="/assets/logo_w.png" alt="" width="40" height="20"><span>WAY</span></span>
   <a href="/privacy/">Privacy</a>
   <a href="mailto:release@way-app.it">release@way-app.it</a>
   <a href="/en/" hreflang="en" lang="en">English</a>
@@ -311,7 +315,7 @@ const T={"d_share": "{name} vale il {pct}% della giornata.", "d_share_flat": "Og
   const C=2*Math.PI*50, segs=document.getElementById('segs'), pct=document.getElementById('pct'),
         share=document.getElementById('share'), habits=[...demo.querySelectorAll('.habit')];
   const W=habits.map(h=>+h.dataset.w), TOT=W.reduce((a,b)=>a+b,0);
-  const COL={3:'#22C55E',8:'#B37BF7',14:'#F05A4A'};
+  const COL={3:'#7DD8A6',8:'#B59CFF',14:'#FF7B6E'};
   let mode='way', last=-1;
   segs.innerHTML=habits.map((h,i)=>'<circle class="seg" cx="60" cy="60" r="50" stroke="'+COL[W[i]]+'" stroke-dasharray="0 '+C+'"/>').join('');
   const arcs=[...segs.children];
