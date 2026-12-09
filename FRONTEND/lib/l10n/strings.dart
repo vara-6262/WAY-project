@@ -200,6 +200,10 @@ class S {
       '$n tareas · activas en cada entorno que la mantiene',
       '$n tâches · actives dans chaque lieu qui la garde');
 
+  String get tasksInCore => _p('Task nella Core Session',
+      'Tasks in the Core Session', 'Tareas de la Core Session',
+      'Tâches de la Core Session');
+
   // --- generali ---
   String get ok => 'OK';
   String get cancel => _p('Annulla', 'Cancel', 'Cancelar', 'Annuler');

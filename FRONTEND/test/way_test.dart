@@ -133,50 +133,63 @@ void main() {
         closeTo(full, 1e-9));
   });
 
-  test('la pausa del bonus e graduale: media della ruggine, non prodotto', () {
+  test('una o due task molto arrugginite pesano forte sul bonus', () {
     final seed = buildProxyData();
-    final scope = seed.tasksInScope().where((t) => !t.archived).toList();
-    // Una sola task al massimo della ruggine, le altre sane.
-    final rusty = {scope.first.id};
-    final tasks = [
-      for (final t in seed.tasks)
-        t.copyWith(rust: rusty.contains(t.id) ? 1.0 : 0.0)
-    ];
-    final d = seed.copyWith(tasks: tasks);
-    final r = d.environmentRust();
-    expect(r, greaterThan(0.0));
-    expect(r, lessThan(0.5)); // una task su molte non azzera il bonus
+    // Task la cui ruggine non viene toccata dal giorno vivo.
+    final scope = seed
+        .tasksInScope()
+        .where((t) =>
+            !t.archived && seed.derivedRust(t.copyWith(rust: 1.0)) == 1.0)
+        .toList();
+    AppData withRusty(Set<String> ids, double r) => seed.copyWith(tasks: [
+          for (final t in seed.tasks)
+            t.copyWith(rust: ids.contains(t.id) ? r : 0.0)
+        ]);
+    final one = withRusty({scope.first.id}, 1.0).environmentRust();
+    final two = withRusty({scope[0].id, scope[1].id}, 0.9).environmentRust();
+    expect(one, greaterThanOrEqualTo(0.5)); // una sola ne pausa piu' di meta'
+    expect(two, greaterThan(0.95)); // due quasi lo azzerano
   });
 
-  test('sopra il target l extra satura verso +30%', () {
-    final seed = buildProxyData();
-    final task = seed.tasks.firstWhere((t) => t.kind == TaskKind.measure);
-    final at = seed.pointsAtValue(task, task.target);
-    // Fuori dalla giornata completa l'anteprima non mostra extra.
-    double pts(double v) {
-      final today = Dates.today();
-      final log = {for (final e in seed.log.entries) e.key: {...e.value}};
-      log[Dates.key(today)] = {task.id: v};
-      return seed.copyWith(log: log).taskPoints(task, today);
-    }
-    expect(pts(task.target * 2), greaterThan(at));
-    expect(pts(task.target * 10), lessThanOrEqualTo(at * 1.3 + 1e-9));
-  });
-
-  test('l extra sopra target conta solo a giornata completa', () {
+  test('le number sono libere: l eccedenza va nel bonus, non nella base', () {
     final seed = buildProxyData();
     final today = Dates.today();
-    final scheduled = seed
-        .tasksInScope()
-        .where((t) => seed.taskDayExpected(t, today) > 0)
-        .toList();
-    final measure = scheduled.firstWhere((t) => t.kind == TaskKind.measure);
-    final log = {for (final e in seed.log.entries) e.key: {...e.value}};
-    log[Dates.key(today)] = {measure.id: measure.target * 5};
-    final partial = seed.copyWith(log: log);
-    expect(partial.dayComplete(today), isFalse);
-    expect(partial.dayPoints(today),
-        lessThan(partial.expectedPointsFor(today)));
+    final measure = seed.tasksInScope().firstWhere((t) =>
+        t.kind == TaskKind.measure && seed.taskDayExpected(t, today) > 0);
+    AppData at(double v) {
+      final log = {for (final e in seed.log.entries) e.key: {...e.value}};
+      log[Dates.key(today)] = {measure.id: v};
+      return seed.copyWith(log: log);
+    }
+    final atTarget = at(measure.target);
+    final big = at(measure.target * 5);
+    // La curva non satura piu'.
+    expect(big.taskPoints(measure, today),
+        greaterThan(atTarget.taskPoints(measure, today) * 2));
+    // La base non cambia: conta al massimo il target.
+    expect(big.dayPoints(today), closeTo(atTarget.dayPoints(today), 1e-9));
+    expect(big.dayPoints(today), lessThan(big.expectedPointsFor(today)));
+    // L'eccedenza entra nel bonus, che resta sotto il tetto.
+    expect(big.daySurplusFraction(today), greaterThan(0));
+    expect(big.dayBonusFraction(today),
+        greaterThan(atTarget.dayBonusFraction(today)));
+    expect(big.dayBonusFraction(today),
+        lessThan(SabusScoring.bonusCap));
+  });
+
+  test('superare il target accelera il derust, con un tetto', () {
+    final seed = buildProxyData();
+    final today = Dates.today();
+    final measure = seed.tasks.firstWhere((t) => t.kind == TaskKind.measure);
+    AppData at(double v) {
+      final log = {for (final e in seed.log.entries) e.key: {...e.value}};
+      log[Dates.key(today)] = {...?log[Dates.key(today)], measure.id: v};
+      return seed.copyWith(log: log);
+    }
+    expect(at(measure.target).repairBoost(measure, today), closeTo(1.0, 1e-9));
+    expect(at(measure.target * 2).repairBoost(measure, today), greaterThan(1.0));
+    expect(at(measure.target * 10).repairBoost(measure, today),
+        lessThanOrEqualTo(1 + SabusScoring.repairBoostCap + 1e-9));
   });
 
   test('la ruggine scende subito quando il completamento chiude la serie', () {

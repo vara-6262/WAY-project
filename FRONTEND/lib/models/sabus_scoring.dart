@@ -18,10 +18,6 @@ const double _expK = 2.0;          // esponente della curva esponenziale al valo
 /// accelerazione si dimezza: la task vale di piu' ma cresce in modo simile
 /// (l'extra di pendenza al target resta costante, non si moltiplica).
 double _expExponent(double mult) => 1 + (_expK - 1) / (mult <= 0 ? 1 : mult);
-/// Extra massimo di una number sopra il target (+30%) e scala della saturazione:
-/// a 2x il target l'extra e' ~+26%, a 3x ~+29%. Oltre non sale piu'.
-const double _overCap = 0.3;
-const double _overScale = 0.5;
 const double _levelK = 0.7;        // pendenza del moltiplicatore di livello (m = 1 + _levelK*livello)
 // ---- Costanti astinenza ----
 const double _absFloor = 0.3;   // reward minimo di mantenimento
@@ -32,7 +28,9 @@ const double _absPeak = 3.0;    // reward massimo al picco della campana
 /// - sotto target: lineare (m*p) oppure polarizzata (m*p^k, k=1+alpha*level)
 ///   per l'esponenziale -> salendo di livello i valori bassi rendono sempre meno
 ///   e il grosso del reward si concentra vicino al target;
-/// - sopra target: piccolo extra cappato (il superamento non e' il focus).
+/// - sopra target: la curva continua libera; l'eccedenza pero' non va nella
+///   base del giorno ma nel bonus (vedi [daySurplusFraction]), dove la
+///   ruggine se la mangia e il tetto del bonus la limita.
 /// Punti di un number al progresso [p] (0..1) a un dato [level]. Usata per
 /// disegnare la curva di crescita nel dettaglio (si ferma a target, p<=1).
 double numberCurvePoint(Task t, double p, int level) {
@@ -45,12 +43,6 @@ double numberCurvePoint(Task t, double p, int level) {
 double _numberPoints(double v, double target, double mult, RewardCurve curve) {
   if (target <= 0) return 0.0;
   final p = v / target;
-  if (p > 1) {
-    // Sopra il target l'extra satura verso [_overCap]: il superamento conta,
-    // ma non puo' gonfiare la giornata (prima cresceva col quadrato).
-    final extra = _overCap * (1 - math.exp(-(p - 1) / _overScale));
-    return _numBase * mult * (1 + extra);
-  }
   // L'esponenziale premia le ultime unita': per le task che pesano di piu' a
   // ogni ripetizione (la settima sessione di studio costa piu' della prima).
   // Salendo di livello il valore cresce ma l'esponente si ammorbidisce
@@ -106,6 +98,10 @@ extension SabusScoring on AppData {
   static const int rustRepairRun = 2; // completamenti CONSECUTIVI prima che la riparazione parta
   static const int rustWindowDays = 60; // finestra di fold dello storico
   static const double rustWeightK = 1.0; // peso extra max di una task arrugginita (1 + K)
+  static const double rustBonusSpan = 1.5; // ruggine pesata che azzera il bonus
+  static const double repairOverK = 0.5; // derust extra a 2x il target
+  static const double repairPromptK = 0.5; // derust extra se fatta subito dopo il trigger
+  static const double repairBoostCap = 0.5; // tetto dell'accelerazione (+50%)
 
   // Settimanale + mantenimento
 
@@ -137,16 +133,37 @@ extension SabusScoring on AppData {
   }
 
   /// Punti effettivi di una task in un giorno (solo l'occorrenza, niente eco).
-  /// Con [allowOver] falso l'extra sopra target delle number non conta:
-  /// vale finche' la giornata non e' completa (vedi [dayPoints]).
-  double taskDayEarned(Task t, DateTime day, {bool allowOver = true}) {
+  /// Le number contano al massimo il target: l'eccedenza va nel bonus
+  /// ([taskDaySurplus]), cosi' la base del giorno non supera mai il 100%.
+  double taskDayEarned(Task t, DateTime day) {
     if (!appliesOn(t, day)) return 0;
     if (isWeekly(t) && !taskCounts(t, day)) return 0;
     var pts = taskPoints(t, day);
-    if (!allowOver && t.kind == TaskKind.measure) {
+    if (t.kind == TaskKind.measure) {
       pts = math.min(pts, _numBase * sabusMult(t));
     }
     return pts * rustWeightOn(t, day);
+  }
+
+  /// Eccedenza di una number sopra il target (punti, pesati dalla ruggine).
+  /// Non entra nella base: alimenta il bonus del giorno.
+  double taskDaySurplus(Task t, DateTime day) {
+    if (t.kind != TaskKind.measure) return 0;
+    if (!appliesOn(t, day)) return 0;
+    if (isWeekly(t) && !taskCounts(t, day)) return 0;
+    final over = taskPoints(t, day) - _numBase * sabusMult(t);
+    return over <= 0 ? 0 : over * rustWeightOn(t, day);
+  }
+
+  /// Eccedenza delle number del giorno come frazione dei punti previsti.
+  double daySurplusFraction(DateTime day) {
+    final exp = expectedPointsFor(day);
+    if (exp <= 0) return 0;
+    var sum = 0.0;
+    for (final t in tasksInScope()) {
+      sum += taskDaySurplus(t, day);
+    }
+    return sum / exp;
   }
 
   /// Punti attesi di una task in un giorno (denominatore della percentuale).
@@ -217,23 +234,30 @@ extension SabusScoring on AppData {
     for (var i = 0; i < 400 && n < window; i++) {
       if (floor != null && day.isBefore(Dates.dayOf(floor))) break;
       if (appliesOn(t, day) && taskCounts(t, day)) {
-        final trigId = t.triggerId;
-        final done = doneMinute(t.id, day);
-        final trigDone = trigId != null ? doneMinute(trigId, day) : null;
-        if (done != null && trigDone != null) {
-          final len =
-              t.windowMinutes > 0 ? t.windowMinutes : (24 * 60 - trigDone);
-          if (len > 0) {
-            final f = ((done - trigDone) / len).clamp(0.0, 1.0);
-            // Satura vicino al trigger (f piccolo -> ~1), cala dopo. Monotòna.
-            sum += 1 - f * f;
-            n++;
-          }
+        final s = promptnessOn(t, day);
+        if (s != null) {
+          sum += s;
+          n++;
         }
       }
       day = Dates.addDays(day, -1);
     }
     return n == 0 ? 0.0 : sum / n;
+  }
+
+  /// Tempestivita' di una codipendente in [day], in [0,1]; null se non c'e'
+  /// il dato (non codipendente, o orari mancanti). Satura vicino al trigger
+  /// (f piccolo -> ~1), cala dopo. Monotona.
+  double? promptnessOn(Task t, DateTime day) {
+    if (!t.isCodependent) return null;
+    final trigId = t.triggerId;
+    final done = doneMinute(t.id, day);
+    final trigDone = trigId != null ? doneMinute(trigId, day) : null;
+    if (done == null || trigDone == null) return null;
+    final len = t.windowMinutes > 0 ? t.windowMinutes : (24 * 60 - trigDone);
+    if (len <= 0) return null;
+    final f = ((done - trigDone) / len).clamp(0.0, 1.0);
+    return 1 - f * f;
   }
 
   /// Soglia BASE (senza sconti), per famiglia.
@@ -573,25 +597,14 @@ extension SabusScoring on AppData {
     return streak;
   }
 
-  /// Punti del giorno. L'extra sopra target delle number si sblocca solo a
-  /// giornata completa: finche' manca una task prevista, il superamento non
-  /// puo' compensarla e la base resta sotto il 100%.
+  /// Punti BASE del giorno: ogni task conta al massimo il suo target, quindi
+  /// la base non supera il 100%. Il superamento delle number va nel bonus.
   double dayPoints(DateTime day) {
-    final scope = tasksInScope();
-    final complete = dayComplete(day);
     var sum = 0.0;
-    for (final t in scope) {
-      sum += taskDayEarned(t, day, allowOver: complete);
+    for (final t in tasksInScope()) {
+      sum += taskDayEarned(t, day);
     }
     return sum;
-  }
-
-  /// Tutte le task previste nel giorno sono a target?
-  bool dayComplete(DateTime day) {
-    for (final t in tasksInScope()) {
-      if (taskDayExpected(t, day) > 0 && !taskCounts(t, day)) return false;
-    }
-    return true;
   }
 
   double expectedPointsFor(DateTime day) {
@@ -623,13 +636,16 @@ extension SabusScoring on AppData {
       rows.add((name: t.name, streak: s, level: t.level, freq: bonusFreq(t), contrib: contrib));
     }
     rows.sort((a, b) => b.contrib.compareTo(a.contrib));
-    final applied = bonusCap * raw / (raw + bonusHalf);
+    final surplus = daySurplusFraction(day);
+    final all = raw + surplus;
+    final applied = bonusCap * all / (all + bonusHalf);
     final buf = StringBuffer()
       ..writeln('Formula per task:')
       ..writeln('  per task: min(streak,30) x (LV+1) x $bonusK x (occorrenze/7)')
-      ..writeln('  totale: cap x grezzo / (grezzo + mezza-sat)')
+      ..writeln('  totale: cap x (grezzo + eccedenza) / (grezzo + eccedenza + mezza-sat)')
       ..writeln('')
-      ..writeln('Grezzo:            ${(raw * 100).toStringAsFixed(0)}%')
+      ..writeln('Grezzo costanza:   ${(raw * 100).toStringAsFixed(0)}%')
+      ..writeln('Eccedenza number:  ${(surplus * 100).toStringAsFixed(0)}%')
       ..writeln('Tetto (asintoto):  ${(bonusCap * 100).toStringAsFixed(0)}%')
       ..writeln('Mezza-saturazione: a grezzo ${(bonusHalf * 100).toStringAsFixed(0)}%')
       ..writeln('Applicato:         ${(applied * 100).toStringAsFixed(0)}%  (saturazione dolce)')
@@ -648,7 +664,18 @@ extension SabusScoring on AppData {
   /// Settimanale = 1/7; giornaliera su N giorni = N/7.
   double bonusFreq(Task t) => (isWeekly(t) ? 1 : t.days.length) / 7.0;
 
+  /// Bonus PIENO del giorno (frazione, prima della ruggine): costanza
+  /// (streak) piu' l'eccedenza delle number, sommati nel grezzo e saturati
+  /// insieme verso [bonusCap]. Cosi' il superamento conta ma non sfonda: piu'
+  /// bonus hai gia', meno aggiunge.
   double dayBonusFraction(DateTime day) {
+    final raw = dayConsistencyRaw(day) + daySurplusFraction(day);
+    // Rendimenti decrescenti: saturazione dolce verso bonusCap, mai piatta.
+    return bonusCap * raw / (raw + bonusHalf);
+  }
+
+  /// Grezzo della costanza: somma di min(streak,30)*(LV+1)*K*freq.
+  double dayConsistencyRaw(DateTime day) {
     var raw = 0.0;
     for (final t in tasksFor(day)) {
       final s = derivedStreak(t, asOf: day);
@@ -657,14 +684,13 @@ extension SabusScoring on AppData {
         raw += capped * (t.level + 1) * bonusK * bonusFreq(t);
       }
     }
-    // Rendimenti decrescenti: saturazione dolce verso bonusCap, mai piatta.
-    return bonusCap * raw / (raw + bonusHalf);
+    return raw;
   }
 
-  /// Bonus costanza EFFETTIVO del giorno (frazione): il bonus pieno
-  /// moltiplicato per la salute dell'ambiente. La ruggine lo mette in pausa:
-  /// si ottiene solo tenendo in salute tutte le task, quindi nessuna altra
-  /// task lo compensa.
+  /// Bonus EFFETTIVO del giorno (frazione): il bonus pieno (costanza +
+  /// eccedenza number) moltiplicato per la salute dell'ambiente. La ruggine
+  /// lo mette in pausa, eccedenza compresa: superare il target su una task
+  /// non compensa le altre lasciate andare.
   double dayBonusEffective(DateTime day) =>
       dayBonusFraction(day) * bonusHealthOn(day);
 
@@ -711,21 +737,7 @@ extension SabusScoring on AppData {
   double pointsAtValue(Task t, double v) {
     if (t.kind != TaskKind.measure || t.target <= 0 || v < 0) return 0;
     final m = sabusMult(t);
-    final pts = _numberPoints(v, t.target, m, t.reward);
-    // Anteprima onesta: l'extra sopra target conta solo se il resto della
-    // giornata e' gia' chiuso.
-    if (v > t.target && !_othersComplete(t, Dates.today())) {
-      return math.min(pts, _numBase * m);
-    }
-    return pts;
-  }
-
-  bool _othersComplete(Task self, DateTime day) {
-    for (final t in tasksInScope()) {
-      if (t.id == self.id) continue;
-      if (taskDayExpected(t, day) > 0 && !taskCounts(t, day)) return false;
-    }
-    return true;
+    return _numberPoints(v, t.target, m, t.reward);
   }
 
   /// Valore della campana dell'astinenza in un dato giorno (quanto paga stare puliti).
@@ -792,7 +804,9 @@ extension SabusScoring on AppData {
       if (o != null) {
         if (o) {
           run++;
-          if (run >= rustRepairRun) r = (r - rustRepairK).clamp(0.0, 1.0);
+          if (run >= rustRepairRun) {
+            r = (r - rustRepairK * repairBoost(t, day)).clamp(0.0, 1.0);
+          }
         } else {
           run = 0;
           r = (r + (1 - r) * rustGrowK).clamp(0.0, 1.0);
@@ -813,7 +827,7 @@ extension SabusScoring on AppData {
     final today = Dates.today();
     if (wasPresent(today) && _rustOutcome(t, today) == true) {
       if (_runBefore(t, today) + 1 >= rustRepairRun) {
-        r = r - rustRepairK;
+        r = r - rustRepairK * repairBoost(t, today);
       }
     } else if (wasPresent(today) &&
         appliesOn(t, today) &&
@@ -822,6 +836,19 @@ extension SabusScoring on AppData {
       r = r + (1 - r) * rustGrowK;
     }
     return r.clamp(0.0, 1.0);
+  }
+
+  /// Moltiplicatore della riparazione per un'occorrenza riuscita in [day]:
+  /// gli stessi segnali degli upgrade (superamento del target per le number,
+  /// tempestivita' per le codipendenti) la accelerano, fino a +50%.
+  double repairBoost(Task t, DateTime day) {
+    var b = 0.0;
+    if (t.kind == TaskKind.measure && t.target > 0) {
+      b += (valueOf(t, day) / t.target - 1).clamp(0.0, 1.0) * repairOverK;
+    }
+    final pr = promptnessOn(t, day);
+    if (pr != null) b += pr * repairPromptK;
+    return 1 + b.clamp(0.0, repairBoostCap);
   }
 
   /// Riuscite consecutive che finiscono il giorno prima di [day] (i giorni
@@ -840,10 +867,10 @@ extension SabusScoring on AppData {
 
   double taskHealth(Task t) => 1 - derivedRust(t);
 
-  /// Ruggine dell'ambiente attivo [0,1]: MEDIA della ruggine delle task in
-  /// scope, pesata per difficolta' (una dura trascurata pesa di piu'). Il
-  /// bonus costanza scala linearmente con questa media: graduale e leggibile
-  /// (con 1 task su 10 trascurata perdi circa un decimo del bonus, non tutto).
+  /// Ruggine dell'ambiente attivo [0,1]: SOMMA della ruggine delle task in
+  /// scope, pesata per difficolta', su [rustBonusSpan]. Non e' una media:
+  /// non si diluisce col numero di task. Una task molto arrugginita mette in
+  /// pausa circa meta' del bonus, due lo azzerano.
   double environmentRust() => _weightedRust(
       tasksInScope().where((t) => !t.archived), derivedRust);
 
@@ -854,13 +881,11 @@ extension SabusScoring on AppData {
       (t) => foldRustUpTo(t, d));
 
   double _weightedRust(Iterable<Task> tasks, double Function(Task) rustOf) {
-    var sum = 0.0, weights = 0.0;
+    var sum = 0.0;
     for (final t in tasks) {
-      final w = _rustWeight(t);
-      sum += w * rustOf(t).clamp(0.0, 1.0);
-      weights += w;
+      sum += _rustWeight(t) * rustOf(t).clamp(0.0, 1.0);
     }
-    return weights <= 0 ? 0.0 : (sum / weights).clamp(0.0, 1.0);
+    return (sum / rustBonusSpan).clamp(0.0, 1.0);
   }
 
   /// Salute dell'ambiente [0,1] = quota del bonus costanza attiva in [d].
