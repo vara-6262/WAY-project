@@ -5,6 +5,9 @@ import '../data/glyphs.dart';
 import '../l10n/strings.dart';
 import '../models/app_data.dart';
 import '../models/models.dart';
+import '../premium/limits.dart';
+import '../premium/paywall_screen.dart';
+import '../premium/premium_controller.dart';
 import '../sheets/sheets.dart';
 import '../state/providers.dart';
 import '../theme/way_theme.dart';
@@ -55,6 +58,12 @@ class _PlaceWizardState extends ConsumerState<PlaceWizard> {
     final controller = ref.read(appProvider.notifier);
     final existing = widget.existing;
     if (existing == null) {
+      if (Limits.addPlace(ref.read(appProvider),
+              premium: ref.read(isPremiumProvider)) !=
+          null) {
+        showPaywall(context, ref, reason: PaywallReason.places);
+        return;
+      }
       final place = Place(
         id: newId(),
         name: _name.text.trim(),
@@ -143,7 +152,7 @@ class _PlaceWizardState extends ConsumerState<PlaceWizard> {
             PickRow(
               task: task,
               selected: _taskIds.contains(task.id),
-              onTap: () {
+              onTap: () async {
                 if (_taskIds.contains(task.id)) {
                   // Rimozione: se e' il trigger di una codipendente gia'
                   // inclusa, blocca (altrimenti la dipendente non si sblocca).
@@ -160,6 +169,14 @@ class _PlaceWizardState extends ConsumerState<PlaceWizard> {
                   final pullTrigger = trig != null &&
                       !_taskIds.contains(trig) &&
                       !data.isCore(trig);
+                  final ok = await passLimit(
+                      context,
+                      ref,
+                      Limits.placeSelection(
+                          _taskIds.length + (pullTrigger ? 2 : 1),
+                          premium: ref.read(isPremiumProvider),
+                          before: widget.existing?.taskIds.length ?? 0));
+                  if (!ok || !mounted) return;
                   setState(() {
                     _taskIds.add(task.id);
                     if (pullTrigger) _taskIds.add(trig);

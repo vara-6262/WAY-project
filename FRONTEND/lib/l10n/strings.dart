@@ -1256,6 +1256,113 @@ class S {
         return const ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
     }
   }
+
+  // --- Premium / paywall ----------------------------------------------------
+  String get premiumEyebrow => 'WAY PREMIUM';
+  String get premiumTitle => _p('Costruisci senza limiti',
+      'Build without limits', 'Construye sin límites', 'Construis sans limites');
+  String get premiumSub => _p(
+      'Il ciclo completo resta gratis: task, check-in, salute, ruggine, level up e pacchetti. Premium aggiunge spazio e profondità.',
+      'The full loop stays free: tasks, check-ins, health, rust, level ups and packs. Premium adds room and depth.',
+      'El ciclo completo sigue gratis: tareas, check-in, salud, óxido, subidas de nivel y packs. Premium añade espacio y profundidad.',
+      'La boucle complète reste gratuite : tâches, check-in, santé, rouille, montées de niveau et packs. Premium ajoute de l’espace et de la profondeur.');
+  String limitPlaces(int n) => _p(
+      'Il piano gratuito include $n ambienti.',
+      'The free plan includes $n environments.',
+      'El plan gratuito incluye $n entornos.',
+      'L’offre gratuite inclut $n environnements.');
+  String limitTasksPerPlace(int n) => _p(
+      'Il piano gratuito include $n task per ambiente.',
+      'The free plan includes $n tasks per environment.',
+      'El plan gratuito incluye $n tareas por entorno.',
+      'L’offre gratuite inclut $n tâches par environnement.');
+  String limitCore(int n) => _p(
+      'Il piano gratuito include $n task nella Core Session.',
+      'The free plan includes $n tasks in the Core Session.',
+      'El plan gratuito incluye $n tareas en la Core Session.',
+      'L’offre gratuite inclut $n tâches dans la Core Session.');
+  String limitAbstinences(int n) => _p(
+      'Il piano gratuito include $n astinenze. Quelle dei pacchetti non contano.',
+      'The free plan includes $n abstinences. Those from packs don’t count.',
+      'El plan gratuito incluye $n abstinencias. Las de los packs no cuentan.',
+      'L’offre gratuite inclut $n abstinences. Celles des packs ne comptent pas.');
+  String get limitFeature => _p('Questa funzione fa parte di Premium.',
+      'This feature is part of Premium.', 'Esta función es parte de Premium.',
+      'Cette fonction fait partie de Premium.');
+  String get perkPlaces => _p('Ambienti illimitati', 'Unlimited environments',
+      'Entornos ilimitados', 'Environnements illimités');
+  String get perkTasks => _p('Task illimitate per ambiente e nel Core',
+      'Unlimited tasks per environment and in the Core',
+      'Tareas ilimitadas por entorno y en el Core',
+      'Tâches illimitées par environnement et dans le Core');
+  String get perkAbstinences => _p('Astinenze illimitate', 'Unlimited abstinences',
+      'Abstinencias ilimitadas', 'Abstinences illimitées');
+  String get perkTrends => _p('Storico completo e statistiche avanzate',
+      'Full history and advanced stats', 'Historial completo y estadísticas avanzadas',
+      'Historique complet et statistiques avancées');
+  String get perkInsights => _p('Scoperte sui tuoi dati', 'Insights from your data',
+      'Descubrimientos sobre tus datos', 'Découvertes sur tes données');
+  String get perkSync => _p('Backup automatico e sincronizzazione',
+      'Automatic backup and sync', 'Copia automática y sincronización',
+      'Sauvegarde automatique et synchronisation');
+  String get perkWidgets => _p('Widget e temi', 'Widgets and themes',
+      'Widgets y temas', 'Widgets et thèmes');
+  String get comingSoon => _p('IN ARRIVO', 'COMING SOON', 'PRÓXIMAMENTE', 'BIENTÔT');
+  String get planYearly => _p('Annuale', 'Yearly', 'Anual', 'Annuel');
+  String get planMonthly => _p('Mensile', 'Monthly', 'Mensual', 'Mensuel');
+  String get planLifetime => _p('A vita', 'Lifetime', 'De por vida', 'À vie');
+  String get planLifetimeSub => _p('Paghi una volta, tuo per sempre',
+      'Pay once, yours forever', 'Pagas una vez, tuyo para siempre',
+      'Tu paies une fois, à toi pour toujours');
+  String perMonth(String price) => _p('$price al mese', '$price per month',
+      '$price al mes', '$price par mois');
+  String get bestValue => _p('PIÙ CONVENIENTE', 'BEST VALUE', 'MEJOR PRECIO',
+      'MEILLEUR PRIX');
+  String get premiumContinue => _p('Continua', 'Continue', 'Continuar', 'Continuer');
+  String get restorePurchases => _p('Ripristina acquisti', 'Restore purchases',
+      'Restaurar compras', 'Restaurer les achats');
+  String get storeUnavailable => _p(
+      'Gli acquisti non sono disponibili in questo momento. Riprova più tardi.',
+      'Purchases aren’t available right now. Try again later.',
+      'Las compras no están disponibles ahora. Inténtalo más tarde.',
+      'Les achats ne sont pas disponibles pour le moment. Réessaie plus tard.');
+  String get premiumThanks => _p('Benvenuto in Premium', 'Welcome to Premium',
+      'Bienvenido a Premium', 'Bienvenue dans Premium');
+  String get purchasePending => _p(
+      'Pagamento in attesa: Premium si attiva appena viene confermato.',
+      'Payment pending: Premium turns on as soon as it’s confirmed.',
+      'Pago pendiente: Premium se activa en cuanto se confirme.',
+      'Paiement en attente : Premium s’active dès qu’il est confirmé.');
+  String get purchaseFailed => _p('Acquisto non riuscito', 'Purchase failed',
+      'La compra no se completó', 'Achat échoué');
+  String get nothingToRestore => _p('Nessun acquisto da ripristinare',
+      'No purchases to restore', 'No hay compras que restaurar',
+      'Aucun achat à restaurer');
+  String get premiumLegal => _p(
+      'Gli abbonamenti si rinnovano da soli finché non li disdici da Google Play. Puoi disdire quando vuoi.',
+      'Subscriptions renew automatically until you cancel them in Google Play. You can cancel anytime.',
+      'Las suscripciones se renuevan solas hasta que las canceles en Google Play. Puedes cancelar cuando quieras.',
+      'Les abonnements se renouvellent automatiquement jusqu’à résiliation dans Google Play. Tu peux résilier à tout moment.');
+  String get premiumSection => 'Premium';
+  String get premiumActive => _p('Premium attivo', 'Premium active',
+      'Premium activo', 'Premium actif');
+  String get premiumActiveSub => _p('Grazie: tutto sbloccato, senza limiti.',
+      'Thank you: everything unlocked, no limits.',
+      'Gracias: todo desbloqueado, sin límites.',
+      'Merci : tout est débloqué, sans limites.');
+  String get freePlan => _p('Piano gratuito', 'Free plan', 'Plan gratuito',
+      'Offre gratuite');
+  String freePlanSub(int places, int tasks) => _p(
+      '$places ambienti, $tasks task per ambiente. Il ciclo base è tutto incluso.',
+      '$places environments, $tasks tasks per environment. The core loop is all included.',
+      '$places entornos, $tasks tareas por entorno. El ciclo básico está incluido.',
+      '$places environnements, $tasks tâches par environnement. La boucle de base est incluse.');
+  String get discoverPremium => _p('Scopri Premium', 'Discover Premium',
+      'Descubre Premium', 'Découvrir Premium');
+  String get devPaywall => _p('Paywall attivo', 'Paywall on', 'Paywall activo',
+      'Paywall actif');
+  String get devSimulatePremium => _p('Simula Premium', 'Simulate Premium',
+      'Simular Premium', 'Simuler Premium');
 }
 
 /// Rende disponibile [S] in tutto l'albero. Posizionato sopra MaterialApp,

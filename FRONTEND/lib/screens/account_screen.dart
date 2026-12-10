@@ -10,6 +10,9 @@ import '../data/dates.dart';
 import '../l10n/strings.dart';
 import '../models/app_data.dart';
 import '../models/sabus_scoring.dart';
+import '../premium/paywall_screen.dart';
+import '../premium/premium_config.dart';
+import '../premium/premium_controller.dart';
 import '../state/providers.dart';
 import '../theme/way_colors.dart';
 import '../theme/way_theme.dart';
@@ -126,6 +129,12 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                   _header(c, s),
                   const SizedBox(height: 20),
                   _accountCard(c, s),
+                  if (ref.watch(premiumProvider).paywallEnabled) ...[
+                    const SizedBox(height: 22),
+                    SectionLabel(s.premiumSection),
+                    const SizedBox(height: 10),
+                    _premiumCard(c, s),
+                  ],
                   const SizedBox(height: 22),
                   SectionLabel(s.language),
                   const SizedBox(height: 10),
@@ -199,6 +208,69 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     ]);
   }
 
+  Widget _premiumCard(WayColors c, S s) {
+    final st = ref.watch(premiumProvider);
+    final premium = st.isPremium;
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: premium ? c.accentTint : c.surface2,
+        border: Border.all(color: premium ? c.accent : c.lineSoft),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            Icon(premium ? Icons.workspace_premium : Icons.lock_open_outlined,
+                size: 22, color: c.accent),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(premium ? s.premiumActive : s.freePlan,
+                      style: WayFonts.ui(
+                          size: 14, weight: FontWeight.w700, color: c.ink)),
+                  const SizedBox(height: 2),
+                  Text(
+                      premium
+                          ? s.premiumActiveSub
+                          : s.freePlanSub(FreeLimits.places ?? 0,
+                              FreeLimits.tasksPerPlace ?? 0),
+                      style: WayFonts.ui(size: 12, color: c.inkSoft)),
+                ],
+              ),
+            ),
+          ]),
+          if (!premium) ...[
+            const SizedBox(height: 12),
+            PrimaryButton(
+              label: s.discoverPremium,
+              icon: Icons.workspace_premium_outlined,
+              onPressed: () => showPaywall(context, ref),
+            ),
+          ],
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: st.storeReady
+                ? () async {
+                    final ok =
+                        await ref.read(premiumProvider.notifier).restore();
+                    if (!mounted) return;
+                    showToast(context,
+                        ok ? context.s.premiumThanks : context.s.nothingToRestore);
+                  }
+                : null,
+            child: Text(s.restorePurchases,
+                style: WayFonts.ui(
+                    size: 12.5, weight: FontWeight.w600, color: c.inkSoft)),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _accountCard(WayColors c, S s) {
     return Container(
       padding: const EdgeInsets.all(15),
@@ -270,6 +342,21 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         onChanged: (m) => ref.read(modeProvider.notifier).set(m),
       ),
       const SizedBox(height: 14),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(s.devPaywall, style: WayFonts.ui(size: 13.5, color: c.ink)),
+        value: ref.watch(premiumProvider).paywallEnabled,
+        onChanged: (v) =>
+            ref.read(premiumProvider.notifier).setPaywallEnabled(v),
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(s.devSimulatePremium,
+            style: WayFonts.ui(size: 13.5, color: c.ink)),
+        value: ref.watch(premiumProvider).simulated,
+        onChanged: (v) => ref.read(premiumProvider.notifier).setSimulated(v),
+      ),
+      const SizedBox(height: 8),
       GhostButton(
         label: s.sendTestNotif,
         onPressed: () async {

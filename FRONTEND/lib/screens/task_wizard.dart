@@ -5,7 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/dates.dart';
 import '../data/glyphs.dart';
 import '../data/icon_keywords.dart';
+import '../models/app_data.dart';
 import '../models/models.dart';
+import '../premium/limits.dart';
+import '../premium/paywall_screen.dart';
+import '../premium/premium_controller.dart';
 import '../sheets/sheets.dart';
 import '../state/providers.dart';
 import '../widgets/domain_editor.dart';
@@ -190,7 +194,17 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         GestureDetector(
-          onTap: () => setState(() => _toCore = !_toCore),
+          onTap: () async {
+            if (!_toCore) {
+              final ok = await passLimit(
+                  context,
+                  ref,
+                  Limits.addToCore(data,
+                      premium: ref.read(isPremiumProvider)));
+              if (!ok || !mounted) return;
+            }
+            setState(() => _toCore = !_toCore);
+          },
           child: Container(
             padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
@@ -236,11 +250,27 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
                 title: p.name,
                 caption: p.useCore ? context.s.coreSession : '',
                 selected: _placeIds.contains(p.id),
-                onTap: () => setState(() {
-                  _placeIds.contains(p.id)
-                      ? _placeIds.remove(p.id)
-                      : _placeIds.add(p.id);
-                }),
+                onTap: () async {
+                  if (!_placeIds.contains(p.id)) {
+                    // La codipendente si porta dietro il trigger.
+                    final trig = _isCodep ? _triggerId : null;
+                    final pull = trig != null &&
+                        !p.taskIds.contains(trig) &&
+                        !(p.useCore && data.isCore(trig));
+                    final ok = await passLimit(
+                        context,
+                        ref,
+                        Limits.addToPlace(p,
+                            premium: ref.read(isPremiumProvider),
+                            adding: pull ? 2 : 1));
+                    if (!ok || !mounted) return;
+                  }
+                  setState(() {
+                    _placeIds.contains(p.id)
+                        ? _placeIds.remove(p.id)
+                        : _placeIds.add(p.id);
+                  });
+                },
               ),
             ),
         ],
@@ -579,7 +609,15 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
           title: context.s.kindAbstinence,
           caption: context.s.kindAbstinenceSub,
           selected: _kind == TaskKind.abstinence,
-          onTap: () => setState(() => _kind = TaskKind.abstinence),
+          onTap: () async {
+            final ok = await passLimit(
+                context,
+                ref,
+                Limits.addAbstinence(ref.read(appProvider),
+                    premium: ref.read(isPremiumProvider)));
+            if (!ok || !mounted) return;
+            setState(() => _kind = TaskKind.abstinence);
+          },
         ),
         const SizedBox(height: 12),
         ExplainBox(

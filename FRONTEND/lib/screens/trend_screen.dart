@@ -7,6 +7,9 @@ import '../l10n/strings.dart';
 import '../models/app_data.dart';
 import '../models/models.dart';
 import '../models/sabus_scoring.dart';
+import '../premium/paywall_screen.dart';
+import '../premium/premium_config.dart';
+import '../premium/premium_controller.dart';
 import '../state/providers.dart';
 import '../theme/way_theme.dart';
 import '../widgets/common.dart';
@@ -35,7 +38,11 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final data = ref.watch(appProvider);
+    final raw = ref.watch(appProvider);
+    // Lo storico lungo e' premium: senza, chi l'aveva scelto vede 30 giorni.
+    final data = (raw.range == TrendRange.year && !ref.watch(isPremiumProvider))
+        ? raw.copyWith(range: TrendRange.month)
+        : raw;
     final today = Dates.today();
 
     final pts = data.dayPoints(today);
@@ -167,7 +174,14 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
                         })
                     .toList(),
                 selected: data.range,
-                onChanged: (r) => ref.read(appProvider.notifier).setRange(r),
+                onChanged: (r) async {
+                  if (r == TrendRange.year &&
+                      !await requirePremium(
+                          context, ref, PremiumFeature.longTrends)) {
+                    return;
+                  }
+                  ref.read(appProvider.notifier).setRange(r);
+                },
               ),
               const SizedBox(height: 10),
               if (_mode == _AnalysisMode.number) ...[
