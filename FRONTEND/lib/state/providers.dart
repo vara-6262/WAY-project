@@ -341,8 +341,6 @@ class AppController extends Notifier<AppData> {
 
   void applyUpgrade(
     Task t, {
-    String? name,
-    String? iconKey,
     required List<String> requirements,
     required List<int> days,
     required int start,
@@ -355,6 +353,7 @@ class AppController extends Notifier<AppData> {
     bool toNumber = false,
     String? triggerId,
     int? windowMinutes,
+    Task? companion,
   }) {
     final nextLevel = t.level + 1;
     final newKind = kind ??
@@ -362,15 +361,16 @@ class AppController extends Notifier<AppData> {
     final isAbst = newKind == TaskKind.abstinence;
     final codep = triggerId != null && !isAbst;
     var up = t.copyWith(
-      name: name ?? t.name,
-      iconKey: iconKey ?? t.iconKey,
       level: nextLevel,
       peakLevel: nextLevel > t.peakLevel ? nextLevel : t.peakLevel,
       fail: 0,
       streakSince: Dates.today(),
       editableUntil: DateTime.now().add(const Duration(hours: 12)),
       // Impila lo stato PRE-upgrade: il level down lo ripristina.
-      levelHistory: [...t.levelHistory, _levelSnapshot(t)],
+      levelHistory: [
+        ...t.levelHistory,
+        t.levelSnapshot(until: Dates.today()),
+      ],
       criteria: _mkCriteria(requirements),
       kind: newKind,
       reward: reward ?? t.reward,
@@ -394,6 +394,69 @@ class AppController extends Notifier<AppData> {
       up = up.copyWith(days: clamped.isEmpty ? allowed : clamped);
     }
     updateTask(up);
+    if (companion != null) _addCompanion(up, companion);
+  }
+
+  /// Aggiunge la task compagna nata nel level up di [main]: legata al nuovo
+  /// livello della principale, entra nel Core se la principale e' del Core,
+  /// altrimenti negli ambienti che contengono la principale (o in quello
+  /// attivo, se la principale vive solo li' tramite un pack).
+  void _addCompanion(Task main, Task companion) {
+    final linked = companion.copyWith(
+      companionOf: main.id,
+      companionLevel: main.level,
+      level: 0,
+      peakLevel: 0,
+      streakSince: Dates.today(),
+      createdOn: Dates.today(),
+      editableUntil: DateTime.now().add(const Duration(hours: 12)),
+    );
+    final inCore = state.isCore(main.id);
+    var placeIds = [
+      for (final p in state.places)
+        if (p.taskIds.contains(main.id)) p.id,
+    ];
+    if (!inCore && placeIds.isEmpty && state.activePlaceId != null) {
+      placeIds = [state.activePlaceId!];
+    }
+    _write(state.copyWith(
+      tasks: [...state.tasks, linked],
+      // Senza ambienti che la contengano, la compagna va nel Core: non deve
+      // restare fuori da tutto.
+      coreIds: inCore || placeIds.isEmpty
+          ? [...state.coreIds, linked.id]
+          : state.coreIds,
+      places: [
+        for (final p in state.places)
+          if (!inCore && placeIds.contains(p.id))
+            p.copyWith(taskIds: [...p.taskIds, linked.id])
+          else
+            p,
+      ],
+    ));
+  }
+
+  /// Level down di [main] al livello [toLevel]: le compagne nate a un livello
+  /// ormai perso escono dall'ambiente e dal Core (restano nella lista task,
+  /// sciolte dal legame, cosi' non bloccano piu' gli upgrade).
+  void _releaseCompanions(Task main, int toLevel) {
+    final drop = {
+      for (final t in state.tasks)
+        if (t.companionOf == main.id && t.companionLevel > toLevel) t.id,
+    };
+    if (drop.isEmpty) return;
+    _write(state.copyWith(
+      tasks: [
+        for (final t in state.tasks)
+          if (drop.contains(t.id)) t.copyWith(clearCompanion: true) else t,
+      ],
+      coreIds: state.coreIds.where((id) => !drop.contains(id)).toList(),
+      places: [
+        for (final p in state.places)
+          p.copyWith(
+              taskIds: p.taskIds.where((id) => !drop.contains(id)).toList()),
+      ],
+    ));
   }
 
   /// "Mantieni": azzera i contatori e lo streak (ferma la crescita del bonus)
@@ -444,36 +507,12 @@ class AppController extends Notifier<AppData> {
 
   // --- Storico livelli (per il level down) ----------------------------------
 
-  /// Fotografa la configurazione che definisce il livello attuale.
-  Map<String, dynamic> _levelSnapshot(Task t) => {
-        'criteria': t.criteria.map((c) => c.toJson()).toList(),
-        'kind': t.kind.name,
-        'target': t.target,
-        'days': t.days,
-        'start': t.start,
-        'end': t.end,
-        'period': t.period.name,
-        'windowMinutes': t.windowMinutes,
-      };
-
-  Task _restoreSnapshot(Task t, Map<String, dynamic> s) => t.copyWith(
-        criteria: (s['criteria'] as List)
-            .map((j) => Criterion.fromJson(Map<String, dynamic>.from(j as Map)))
-            .toList(),
-        kind: TaskKind.values.byName(s['kind'] as String),
-        target: (s['target'] as num).toDouble(),
-        days: (s['days'] as List).map((e) => e as int).toList(),
-        start: s['start'] as int,
-        end: s['end'] as int,
-        period: DomainPeriod.values.byName(s['period'] as String),
-        windowMinutes: (s['windowMinutes'] as num).toInt(),
-      );
-
   /// Scende di un livello RIPRISTINANDO lo stato precedente dallo storico
   /// (criteri, tipo, target, giorni, orario, periodo, finestra). Se non c'e'
   /// storico (task vecchie), scala solo il livello.
   void levelDown(Task t) {
     if (t.level <= 0) return;
+    _releaseCompanions(t, t.level - 1);
     final hist = [...t.levelHistory];
     if (hist.isEmpty) {
       updateTask(t.copyWith(
@@ -486,7 +525,7 @@ class AppController extends Notifier<AppData> {
       return;
     }
     final snap = hist.removeLast();
-    final r = _restoreSnapshot(t, snap).copyWith(
+    final r = t.restoredFrom(snap).copyWith(
       level: t.level - 1,
       fail: 0,
       streakSince: Dates.today(),
@@ -539,7 +578,10 @@ class AppController extends Notifier<AppData> {
       r = r.copyWith(
           target: target ?? (t.kind == TaskKind.measure ? t.target : 1));
     }
-    if (downgrade) r = r.copyWith(level: t.level > 0 ? t.level - 1 : 0);
+    if (downgrade) {
+      r = r.copyWith(level: t.level > 0 ? t.level - 1 : 0);
+      _releaseCompanions(t, r.level);
+    }
     if (codep) {
       final trig = state.taskById(triggerId);
       final allowed = trig?.days ?? r.days;
@@ -831,7 +873,10 @@ class AppController extends Notifier<AppData> {
       fail: 0,
       streakSince: Dates.today(),
       editableUntil: DateTime.now().add(const Duration(hours: 12)),
-      levelHistory: [...t.levelHistory, _levelSnapshot(t)],
+      levelHistory: [
+        ...t.levelHistory,
+        t.levelSnapshot(until: Dates.today()),
+      ],
       criteria: step.requirements != null
           ? _mkCriteria([for (final r in step.requirements!) r(lang)])
           : t.criteria,

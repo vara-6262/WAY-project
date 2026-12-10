@@ -111,7 +111,8 @@ extension SabusScoring on AppData {
 
   bool weekHasScheduled(Task t, DateTime monday) {
     for (var i = 0; i < 7; i++) {
-      if (t.activeOn(Dates.addDays(monday, i))) return true;
+      final d = Dates.addDays(monday, i);
+      if (t.configOn(d).activeOn(d)) return true;
     }
     return false;
   }
@@ -123,7 +124,7 @@ extension SabusScoring on AppData {
     for (var i = 0; i < 7; i++) {
       final d = Dates.addDays(monday, i);
       if (d.isAfter(limit)) break;
-      if (t.activeOn(d) && taskCounts(t, d)) return true;
+      if (t.configOn(d).activeOn(d) && taskCounts(t, d)) return true;
     }
     return false;
   }
@@ -207,9 +208,10 @@ extension SabusScoring on AppData {
         scheduled++;
         if (taskCounts(t, day)) {
           counted++;
-          if (t.kind == TaskKind.measure && t.target > 0) {
+          final c = t.configOn(day);
+          if (c.kind == TaskKind.measure && c.target > 0) {
             final v = valueOf(t, day);
-            overSum += (v / t.target - 1).clamp(0.0, overshootCapK);
+            overSum += (v / c.target - 1).clamp(0.0, overshootCapK);
             overN++;
           }
         }
@@ -281,9 +283,25 @@ extension SabusScoring on AppData {
     return upgradeBase(t);
   }
 
-  /// La task puo' salire di livello (tipo, stato, passo di pack disponibile)?
+  /// Salute minima di una compagna perche' la principale possa salire ancora.
+  static const double companionMinHealth = rustFreeHealth;
+
+  /// Compagne ancora legate a [t] (nate nei suoi level up, non archiviate).
+  List<Task> companionsOf(Task t) => tasks
+      .where((x) => x.companionOf == t.id && !x.archived)
+      .toList(growable: false);
+
+  /// Compagne che bloccano il prossimo upgrade di [t]: salute sotto
+  /// [companionMinHealth]. Vuoto = nessun blocco.
+  List<Task> upgradeBlockedBy(Task t) => companionsOf(t)
+      .where((x) => taskHealth(x) < companionMinHealth)
+      .toList(growable: false);
+
+  /// La task puo' salire di livello (tipo, stato, passo di pack disponibile,
+  /// compagne in salute)?
   bool _upgradeEligible(Task t) {
     if (t.kind == TaskKind.abstinence || t.archived || t.locked) return false;
+    if (upgradeBlockedBy(t).isNotEmpty) return false;
     if (t.isPackTask) {
       final seed = packSeed(t.packId!, t.packSeedKey);
       if (seed == null || t.level >= seed.upgrades.length) return false;
@@ -467,7 +485,7 @@ extension SabusScoring on AppData {
   ///   completato, cioe' la finestra si e' aperta. Negli altri giorni e'
   ///   neutra: fuori da numeratore e denominatore, non spezza lo streak.
   bool appliesOn(Task t, DateTime day) {
-    if (!t.activeOn(day)) return false;
+    if (!t.configOn(day).activeOn(day)) return false;
     final trig = t.triggerId;
     if (trig == null) return true;
     final tt = taskById(trig);
@@ -481,7 +499,7 @@ extension SabusScoring on AppData {
   /// checki il trigger, c'era gia' da inizio giornata, quindi deve contare
   /// fin dall'inizio (checkare il trigger fa salire la %, non scendere).
   bool scheduledOn(Task t, DateTime day) {
-    if (!t.activeOn(day)) return false;
+    if (!t.configOn(day).activeOn(day)) return false;
     final trig = t.triggerId;
     if (trig == null) return true;
     final tt = taskById(trig);
@@ -508,13 +526,23 @@ extension SabusScoring on AppData {
   }
 
   /// Il giorno "conta" (streak): complete = fatto; measure = raggiunta la soglia.
+  /// Ogni giorno si valuta con la configurazione valida ALLORA
+  /// ([Task.configOn]): un upgrade del target non rende "mancati" i giorni
+  /// gia' riusciti col target vecchio. Il giorno stesso dell'upgrade conta
+  /// se riesce con l'una o con l'altra configurazione.
   bool taskCounts(Task t, DateTime day) {
     if (!existsOn(t, day)) return false;
     final v = valueOf(t, day);
-    if (t.kind == TaskKind.complete) return v > 0;
-    if (t.kind == TaskKind.maintenance) return v == 0; // intatta
-    if (t.kind == TaskKind.abstinence) return v == 0; // pulita
-    return v >= t.target; // measure
+    if (_countsWith(t.configOn(day), v)) return true;
+    final prev = t.replacedOn(day);
+    return prev != null && _countsWith(prev, v);
+  }
+
+  bool _countsWith(Task c, double v) {
+    if (c.kind == TaskKind.complete) return v > 0;
+    if (c.kind == TaskKind.maintenance) return v == 0; // intatta
+    if (c.kind == TaskKind.abstinence) return v == 0; // pulita
+    return v >= c.target; // measure
   }
 
   /// Punti attesi completando al target (denominatore della percentuale).
@@ -845,8 +873,9 @@ extension SabusScoring on AppData {
   /// tempestivita' per le codipendenti) la accelerano, fino a +50%.
   double repairBoost(Task t, DateTime day) {
     var b = 0.0;
-    if (t.kind == TaskKind.measure && t.target > 0) {
-      b += (valueOf(t, day) / t.target - 1).clamp(0.0, 1.0) * repairOverK;
+    final c = t.configOn(day); // superamento rispetto al target di allora
+    if (c.kind == TaskKind.measure && c.target > 0) {
+      b += (valueOf(t, day) / c.target - 1).clamp(0.0, 1.0) * repairOverK;
     }
     final pr = promptnessOn(t, day);
     if (pr != null) b += pr * repairPromptK;

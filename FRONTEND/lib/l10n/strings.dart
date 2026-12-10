@@ -56,6 +56,45 @@ class S {
       _p('Codipendente', 'Linked', 'Vinculada', 'Liée');
   String get windowFree => _p('Libera', 'Open', 'Libre', 'Libre');
   String get editorLevelUp => 'LEVEL UP';
+  String targetNow(String v) => _p('Ora $v: alzalo se ti viene facile',
+      'Now $v: raise it if it feels easy', 'Ahora $v: súbelo si te resulta fácil',
+      'Actuel $v : augmente-le si c’est facile');
+  String targetFromTo(String a, String b) =>
+      _p('Da $a a $b', 'From $a to $b', 'De $a a $b', 'De $a à $b');
+  String get upgradeToNumber => _p('Misura una quantità (diventa number)',
+      'Track a quantity (make it a number)', 'Mide una cantidad (pasa a número)',
+      'Mesurer une quantité (devient nombre)');
+  String get companionCaps => _p('NUOVA TASK NELL’AMBIENTE',
+      'NEW TASK IN THE ENVIRONMENT', 'NUEVA TAREA EN EL ENTORNO',
+      'NOUVELLE TÂCHE DANS L’ENVIRONNEMENT');
+  String get companionCapsCore =>
+      _p('NUOVA TASK NEL CORE', 'NEW TASK IN THE CORE', 'NUEVA TAREA EN EL CORE',
+          'NOUVELLE TÂCHE DANS LE CORE');
+  String get companionAdd => _p('+ aggiungi una task all’ambiente',
+      '+ add a task to the environment', '+ añadir una tarea al entorno',
+      '+ ajouter une tâche à l’environnement');
+  String get companionAddCore => _p('+ aggiungi una task al Core',
+      '+ add a task to the Core', '+ añadir una tarea al Core',
+      '+ ajouter une tâche au Core');
+  String get companionNameHint => _p('es. Stretching dopo la corsa',
+      'e.g. Stretching after the run', 'p. ej. Estiramientos tras correr',
+      'ex. Étirements après la course');
+  String companionNote(String main, bool core) => core
+      ? _p(
+          'Vive per conto suo. Se $main scende di livello esce dal Core; per i prossimi level up di $main deve restare in salute.',
+          'It lives on its own. If $main levels down it leaves the Core; $main can level up again only while it stays healthy.',
+          'Va por su cuenta. Si $main baja de nivel sale del Core; $main solo sube de nivel si esta sigue sana.',
+          'Elle vit seule. Si $main perd un niveau, elle quitte le Core ; $main ne monte que si elle reste en bonne santé.')
+      : _p(
+          'Vive per conto suo. Se $main scende di livello esce dall’ambiente; per i prossimi level up di $main deve restare in salute.',
+          'It lives on its own. If $main levels down it leaves the environment; $main can level up again only while it stays healthy.',
+          'Va por su cuenta. Si $main baja de nivel sale del entorno; $main solo sube de nivel si esta sigue sana.',
+          'Elle vit seule. Si $main perd un niveau, elle quitte l’environnement ; $main ne monte que si elle reste en bonne santé.');
+  String upgradeWaitsFor(String name, int pct) => _p(
+      'Level up in attesa: $name è al $pct% di salute (serve 80%)',
+      'Level up on hold: $name is at $pct% health (needs 80%)',
+      'Subida en espera: $name está al $pct% de salud (necesita 80%)',
+      'Montée en attente : $name est à $pct % de santé (80 % requis)');
   String get editorReconfig =>
       _p('RICONFIGURA', 'RECONFIGURE', 'RECONFIGURAR', 'RECONFIGURER');
   String get editorEdit => _p('MODIFICA', 'EDIT', 'EDITAR', 'MODIFIER');

@@ -323,4 +323,188 @@ void main() {
       expect(back.taskById('dep')!.triggerId, 'b');
     });
   });
+
+  group('level up: storia col target di allora e task compagne', () {
+    final today = Dates.today();
+    Task mk(String id,
+            {TaskKind kind = TaskKind.measure, double target = 5}) =>
+        Task(
+          id: id,
+          name: id,
+          iconKey: 'check',
+          description: '',
+          days: const [0, 1, 2, 3, 4, 5, 6],
+          criteria: const [],
+          kind: kind,
+          reward: RewardCurve.linear,
+          target: target,
+          start: 0,
+          end: 23,
+          createdOn: Dates.addDays(today, -30),
+          streakSince: Dates.addDays(today, -30),
+          level: 0,
+        );
+
+    // 20 giorni passati sempre a 5, presenti; la task e' in un ambiente.
+    AppData base({bool inCore = false, List<Task> extra = const []}) {
+      final main = mk('main');
+      final log = <String, Map<String, double>>{
+        for (var i = 1; i <= 20; i++)
+          Dates.key(Dates.addDays(today, -i)): {'main': 5},
+      };
+      return buildEmptyData().copyWith(
+        tasks: [main, ...extra],
+        coreIds: inCore ? ['main'] : const [],
+        places: [
+          Place(
+            id: 'casa',
+            name: 'Casa',
+            glyphKey: 'pin',
+            description: '',
+            useCore: true,
+            taskIds: inCore ? const [] : ['main'],
+          ),
+        ],
+        activePlaceId: 'casa',
+        log: log,
+        presentDays: log.keys.toSet(),
+        onboarding: OnboardingState.finished,
+      );
+    }
+
+    Future<ProviderContainer> make(AppData d) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final c = ProviderContainer(overrides: [
+        prefsProvider.overrideWithValue(prefs),
+        bootstrapProvider
+            .overrideWithValue(Bootstrap(mode: PrototypeMode.zero, data: d)),
+      ]);
+      addTearDown(c.dispose);
+      return c;
+    }
+
+    void upgradeTo6(ProviderContainer c, {Task? companion}) {
+      final t = c.read(appProvider).taskById('main')!;
+      c.read(appProvider.notifier).applyUpgrade(
+            t,
+            requirements: const [],
+            days: t.days,
+            start: t.start,
+            end: t.end,
+            period: t.period,
+            kind: TaskKind.measure,
+            target: 6,
+            companion: companion,
+          );
+    }
+
+    test('alzare il target non rende mancati i giorni gia riusciti', () async {
+      final c = await make(base());
+      final before = c.read(appProvider);
+      final t0 = before.taskById('main')!;
+      expect(before.foldRust(t0), 0);
+      upgradeTo6(c);
+      final d = c.read(appProvider);
+      final t = d.taskById('main')!;
+      expect(t.target, 6);
+      expect(t.levelHistory.last['until'], Dates.key(today));
+      // I giorni passati si valutano col target di allora (5).
+      for (var i = 1; i <= 20; i++) {
+        expect(d.taskCounts(t, Dates.addDays(today, -i)), isTrue);
+      }
+      expect(d.foldRust(t), 0);
+      expect(d.taskHealth(t), 1);
+      // Da oggi vale il target nuovo.
+      expect(t.configOn(today).target, 6);
+      expect(t.configOn(Dates.addDays(today, -1)).target, 5);
+    });
+
+    test('il giorno dell upgrade resta riuscito col target vecchio', () async {
+      final d0 = base();
+      final log = {for (final e in d0.log.entries) e.key: {...e.value}};
+      log[Dates.key(today)] = {'main': 5};
+      final c = await make(d0.copyWith(log: log));
+      upgradeTo6(c);
+      final d = c.read(appProvider);
+      expect(d.taskCounts(d.taskById('main')!, today), isTrue);
+    });
+
+    test('gli snapshot vecchi senza data usano streakSince', () {
+      final t = mk('x', target: 6).copyWith(
+        level: 1,
+        streakSince: Dates.addDays(today, -3),
+        levelHistory: [
+          {
+            ...mk('x').levelSnapshot(),
+          }
+        ],
+      );
+      expect(t.configOn(Dates.addDays(today, -4)).target, 5);
+      expect(t.configOn(Dates.addDays(today, -3)).target, 6);
+    });
+
+    test('la compagna entra nell ambiente della principale', () async {
+      final c = await make(base());
+      upgradeTo6(c,
+          companion: mk('comp', kind: TaskKind.complete, target: 1));
+      final d = c.read(appProvider);
+      final comp = d.tasks.firstWhere((t) => t.name == 'comp');
+      expect(comp.companionOf, 'main');
+      expect(comp.companionLevel, 1);
+      expect(d.places.single.taskIds, contains(comp.id));
+      expect(d.coreIds, isNot(contains(comp.id)));
+      expect(d.tasksInScope().any((t) => t.id == comp.id), isTrue);
+    });
+
+    test('se la principale e del Core la compagna va nel Core', () async {
+      final c = await make(base(inCore: true));
+      upgradeTo6(c,
+          companion: mk('comp', kind: TaskKind.complete, target: 1));
+      final d = c.read(appProvider);
+      final comp = d.tasks.firstWhere((t) => t.name == 'comp');
+      expect(d.coreIds, contains(comp.id));
+      expect(d.places.single.taskIds, isNot(contains(comp.id)));
+    });
+
+    test('col level down la compagna esce da ambiente e Core', () async {
+      for (final inCore in [false, true]) {
+        final c = await make(base(inCore: inCore));
+        upgradeTo6(c,
+            companion: mk('comp', kind: TaskKind.complete, target: 1));
+        final n = c.read(appProvider.notifier);
+        n.levelDown(c.read(appProvider).taskById('main')!);
+        final d = c.read(appProvider);
+        final comp = d.tasks.firstWhere((t) => t.name == 'comp');
+        expect(comp.companionOf, isNull);
+        expect(d.coreIds, isNot(contains(comp.id)));
+        expect(d.places.single.taskIds, isNot(contains(comp.id)));
+        expect(d.taskById('main')!.target, 5);
+        expect(d.taskById('main')!.level, 0);
+      }
+    });
+
+    test('una compagna in cattiva salute blocca il prossimo upgrade', () {
+      final main = mk('main').copyWith(level: 1);
+      final sick = mk('comp', kind: TaskKind.complete, target: 1)
+          .copyWith(companionOf: 'main', companionLevel: 1, rust: 0.5);
+      var d = base(extra: [sick]);
+      d = d.copyWith(tasks: [main, sick]);
+      expect(d.upgradeBlockedBy(main).map((t) => t.id), ['comp']);
+      expect(d.upgradeReady(main), isFalse);
+      expect(d.earlyUpgradeAvailable(main), isFalse);
+      // In salute (sopra l'80%) non blocca piu'.
+      final healthy = sick.copyWith(rust: 0.1);
+      d = d.copyWith(tasks: [main, healthy]);
+      expect(d.upgradeBlockedBy(main), isEmpty);
+      expect(d.upgradeReady(main), isTrue);
+    });
+
+    test('la compagna si serializza', () {
+      final t = mk('comp').copyWith(companionOf: 'main', companionLevel: 2);
+      final back = Task.fromJson(t.toJson());
+      expect(back.companionOf, 'main');
+      expect(back.companionLevel, 2);
+    });
+  });
 }

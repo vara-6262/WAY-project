@@ -1188,6 +1188,19 @@ Widget? _upgradeLine(BuildContext context, AppData data, Task task) {
       _EarlyUpgradeChip(task: task, highlighted: suggested),
     ],
   ]);
+  // Una compagna in cattiva salute tiene fermo il prossimo level up.
+  final blockers = data.upgradeBlockedBy(task);
+  if (blockers.isNotEmpty) {
+    final w = blockers.first;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      bar,
+      const SizedBox(height: 5),
+      Text(
+          context.s.upgradeWaitsFor(
+              w.name, (data.taskHealth(w) * 100).round()),
+          style: WayFonts.mono(size: 10, color: c.hard)),
+    ]);
+  }
   if (!suggested) return bar;
   final reason = switch (hint) {
     UpgradeHint.raiseTarget => context.s.hintRaiseTarget,
