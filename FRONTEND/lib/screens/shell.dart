@@ -7,6 +7,7 @@ import '../fx/anchors.dart';
 import '../l10n/strings.dart';
 import '../fx/fx_controller.dart';
 import '../fx/fx_overlays.dart';
+import '../fx/level_up_unlock.dart';
 import '../fx/reward_layer.dart';
 import '../onboarding/onboarding_flow.dart';
 import '../data/dates.dart';
@@ -46,23 +47,7 @@ FxNotification? _detectHiddenEvent(AppData prev, AppData next, S s) {
     }
   }
 
-  // Task il cui valore di OGGI e' cambiato (appena checkate): limita lo scoring.
-  final tk = Dates.key(Dates.today());
-  final pl = prev.log[tk] ?? const <String, double>{};
-  final nl = next.log[tk] ?? const <String, double>{};
-  final changed = <Task>[
-    for (final t in next.tasks)
-      if ((pl[t.id] ?? 0) != (nl[t.id] ?? 0)) t,
-  ];
-
-  // 2) Task diventata pronta per l'upgrade.
-  for (final t in changed) {
-    final o = oldTask(t.id);
-    if (o != null && !prev.upgradeReady(o) && next.upgradeReady(t)) {
-      return FxNotification(
-          title: s.flashUpgradeReady(t.name), iconKey: t.iconKey, hype: true);
-    }
-  }
+  // 2) Level up appena sbloccato: lo festeggia [_detectUnlock].
 
   // 3) Codipendenti appena sbloccate da un trigger.
   var unlocked = 0;
@@ -72,12 +57,28 @@ FxNotification? _detectHiddenEvent(AppData prev, AppData next, S s) {
   }
   if (unlocked > 0) return FxNotification(title: s.flashUnlocked(unlocked));
 
-  // 4) "Sali ora" appena messo in evidenza dai segnali (task gia' facile).
-  for (final t in changed) {
-    final o = oldTask(t.id);
-    if (o == null) continue;
-    if (!prev.upgradeSuggested(o) && next.upgradeSuggested(t)) {
-      return FxNotification(title: s.flashEarlyUpgrade, iconKey: t.iconKey);
+  return null;
+}
+
+/// Task il cui level up si e' appena sbloccato (soglia piena o anticipato).
+/// Solo sulle task il cui valore di oggi e' cambiato: lo sblocco nasce da un
+/// check-in, e lo scoring pesante resta limitato.
+({Task task, bool early})? _detectUnlock(AppData prev, AppData next) {
+  final tk = Dates.key(Dates.today());
+  final pl = prev.log[tk] ?? const <String, double>{};
+  final nl = next.log[tk] ?? const <String, double>{};
+  for (final t in next.tasks) {
+    if ((pl[t.id] ?? 0) == (nl[t.id] ?? 0)) continue;
+    Task? o;
+    for (final x in prev.tasks) {
+      if (x.id == t.id) o = x;
+    }
+    if (o == null || o.level != t.level) continue;
+    if (!prev.upgradeReady(o) && next.upgradeReady(t)) {
+      return (task: t, early: false);
+    }
+    if (!prev.levelUpOpen(o) && next.earlyUpgradeAvailable(t)) {
+      return (task: t, early: true);
     }
   }
   return null;
@@ -160,8 +161,23 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     ref.listen<AppData>(appProvider, (prev, next) {
       ref.read(notificationsProvider).scheduleFor(next);
       if (prev != null) {
-        final n = _detectHiddenEvent(prev, next, context.s);
-        if (n != null) ref.read(fxProvider).notify(n);
+        final u = _detectUnlock(prev, next);
+        if (u != null && !ref.read(tutorialActiveProvider)) {
+          // Lo sblocco prende il centro: niente banner sopra la festa.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            showLevelUpUnlocked(
+              context,
+              data: next,
+              task: u.task,
+              early: u.early,
+              onLevelUp: () => openLevelUp(context, u.task),
+            );
+          });
+        } else {
+          final n = _detectHiddenEvent(prev, next, context.s);
+          if (n != null) ref.read(fxProvider).notify(n);
+        }
       }
     });
 

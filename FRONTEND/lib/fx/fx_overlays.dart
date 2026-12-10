@@ -194,7 +194,7 @@ class _RewardCardViewState extends State<RewardCardView>
                 child: AnimatedBuilder(
                   animation: _drift,
                   builder: (_, __) => CustomPaint(
-                    painter: _BlobPainter(
+                    painter: FluidBlobPainter(
                       t: _drift.value,
                       a: c.accent,
                       b: c.media,
@@ -312,8 +312,8 @@ class _RewardCardViewState extends State<RewardCardView>
   }
 }
 
-class _BlobPainter extends CustomPainter {
-  const _BlobPainter({
+class FluidBlobPainter extends CustomPainter {
+  const FluidBlobPainter({
     required this.t,
     required this.a,
     required this.b,
@@ -359,5 +359,5 @@ class _BlobPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_BlobPainter old) => old.t != t;
+  bool shouldRepaint(FluidBlobPainter old) => old.t != t;
 }

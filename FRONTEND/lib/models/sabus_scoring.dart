@@ -59,6 +59,21 @@ double _bell(int n, int tau, double mult) {
   return mult * (_absFloor + _absPeak * x * math.exp(1 - x));
 }
 
+/// Margine richiesto per il level up anticipato, oltre ai giorni in salute.
+enum EarlyMargin {
+  /// Nessun margine misurabile (mantenimento, nessuna finestra): bastano i giorni.
+  none,
+
+  /// Number: almeno +50% sul target.
+  overTarget,
+
+  /// A orario: entro il primo 30% della finestra.
+  window,
+
+  /// Number a orario: l'uno o l'altro.
+  overOrWindow,
+}
+
 /// Cosa suggeriscono i segnali recenti per il prossimo upgrade.
 enum UpgradeHint {
   /// Superi spesso il target: alzalo.
@@ -84,7 +99,11 @@ extension SabusScoring on AppData {
 
   // Soglie del ciclo di vita
   static const int weeksToUpgrade = 2; // ~2 settimane del ritmo della task
-  static const int upgradeFloor = 3; // minimo occorrenze per un upgrade
+  static const int upgradeFloor = 4; // minimo occorrenze per un upgrade (anche anticipato)
+  // Level up anticipato: [upgradeFloor] occorrenze di fila al 100% di salute
+  // PIU' un segnale di margine dove si puo' misurare.
+  static const double earlyOverTarget = 1.5; // number: almeno +50% sul target
+  static const double earlyWindowShare = 0.3; // a orario: entro il primo 30% della finestra
   static const int failThreshold = 3; // fallimenti per la riconfigurazione
   static const double overshootCapK = 0.3; // tetto dell'overshoot medio misurato
   // Soglie dei segnali che mettono in evidenza "Sali ora" (tarabili).
@@ -309,12 +328,136 @@ extension SabusScoring on AppData {
     return true;
   }
 
-  /// "Sali ora" anticipato: dopo [upgradeFloor] riuscite l'utente puo' salire
-  /// quando la task gli sembra gia' facile, senza aspettare la soglia piena.
+  /// Level up anticipato: la task e' gia' consolidata prima della soglia
+  /// piena. Servono [upgradeFloor] occorrenze di fila al 100% di salute E, dove
+  /// si puo' misurare, un margine in ognuna (+50% sul target per le number,
+  /// primo 30% della finestra per le task a orario). Senza un margine
+  /// misurabile (mantenimento, codipendenti senza limite) bastano i giorni.
   bool earlyUpgradeAvailable(Task t) =>
       _upgradeEligible(t) &&
       !upgradeReady(t) &&
-      derivedStreak(t) >= upgradeFloor;
+      earlyUpgradeProgress(t).met;
+
+  /// Tipo di margine richiesto per il level up anticipato di [t].
+  EarlyMargin earlyMarginOf(Task t) {
+    final over = t.kind == TaskKind.measure && t.target > 0;
+    final window = (t.kind == TaskKind.complete || t.kind == TaskKind.measure) &&
+        _hasWindow(t);
+    if (over && window) return EarlyMargin.overOrWindow;
+    if (over) return EarlyMargin.overTarget;
+    if (window) return EarlyMargin.window;
+    return EarlyMargin.none;
+  }
+
+  /// La task ha una finestra oraria vera? Codipendente: solo con un limite.
+  /// Fissa: sempre (orario di inizio e fine).
+  bool _hasWindow(Task t) {
+    if (t.isCodependent) return t.windowMinutes > 0;
+    return t.end > t.start;
+  }
+
+  /// Completata entro il primo [earlyWindowShare] della finestra di [day]?
+  /// null se manca l'orario di completamento.
+  bool? earlyInWindowOn(Task t, DateTime day) {
+    final c = t.configOn(day);
+    final done = doneMinute(t.id, day);
+    if (done == null) return null;
+    int open, len;
+    if (t.isCodependent) {
+      final trig = t.triggerId;
+      final td = trig == null ? null : doneMinute(trig, day);
+      if (td == null || c.windowMinutes <= 0) return null;
+      open = td;
+      len = c.windowMinutes;
+    } else {
+      open = c.start * 60;
+      len = (c.end - c.start) * 60;
+    }
+    if (len <= 0 || done < open) return null;
+    return done - open <= len * earlyWindowShare;
+  }
+
+  /// L'occorrenza di [day] ha il margine richiesto?
+  bool earlyMarginOn(Task t, DateTime day) {
+    final m = earlyMarginOf(t);
+    if (m == EarlyMargin.none) return true;
+    final c = t.configOn(day);
+    final over = c.kind == TaskKind.measure &&
+        c.target > 0 &&
+        valueOf(t, day) >= c.target * earlyOverTarget;
+    if (m == EarlyMargin.overTarget) return over;
+    final early = earlyInWindowOn(t, day) ?? false;
+    if (m == EarlyMargin.window) return early;
+    return over || early;
+  }
+
+  /// Salute della task a fine [day] (oggi: quella viva).
+  double healthOn(Task t, DateTime day) =>
+      1 - (Dates.key(day) == Dates.key(Dates.today())
+          ? derivedRust(t)
+          : foldRustUpTo(t, day));
+
+  /// Ultime occorrenze riuscite di fila (dalla piu' recente), dall'ultimo
+  /// level up in poi. Oggi entra solo se gia' riuscito; i giorni assenti non
+  /// spezzano. Solo per le task giornaliere.
+  List<DateTime> recentSuccessRun(Task t, {int max = upgradeFloor}) {
+    final out = <DateTime>[];
+    if (isWeekly(t)) return out;
+    final floor = t.streakSince ?? t.createdOn;
+    var day = Dates.today();
+    for (var i = 0; i < 400 && out.length < max; i++) {
+      if (floor != null && day.isBefore(Dates.dayOf(floor))) break;
+      if (wasPresent(day) && appliesOn(t, day)) {
+        if (taskCounts(t, day)) {
+          out.add(day);
+        } else if (i != 0) {
+          break;
+        }
+      }
+      day = Dates.addDays(day, -1);
+    }
+    return out;
+  }
+
+  /// Avanzamento verso il level up anticipato: occorrenze di fila, dalla piu'
+  /// recente, al 100% di salute e col margine richiesto.
+  ({int days, int need, EarlyMargin margin, bool met}) earlyUpgradeProgress(
+      Task t) {
+    final margin = earlyMarginOf(t);
+    var n = 0;
+    // Utile solo se anticipa davvero: la soglia piena dev'essere piu' lunga.
+    if (upgradeThreshold(t) > upgradeFloor) {
+      for (final d in recentSuccessRun(t)) {
+        if (healthOn(t, d) < 0.995 || !earlyMarginOn(t, d)) break;
+        n++;
+      }
+    }
+    return (
+      days: n,
+      need: upgradeFloor,
+      margin: margin,
+      met: n >= upgradeFloor,
+    );
+  }
+
+  /// Target proposto al level up quando superi il target con regolarita':
+  /// il valore piu' basso tra le ultime occorrenze riuscite, se sono tutte
+  /// almeno a +50%. Cosi' il nuovo target parte da quanto fai davvero, non
+  /// da +1. null = nessuna proposta (resta la regola standard).
+  double? suggestedTarget(Task t) {
+    if (t.kind != TaskKind.measure || t.target <= 0) return null;
+    final run = recentSuccessRun(t);
+    if (run.length < upgradeFloor) return null;
+    var low = double.infinity;
+    for (final d in run) {
+      final c = t.configOn(d);
+      final v = valueOf(t, d);
+      if (c.target <= 0 || v < c.target * earlyOverTarget) return null;
+      if (v < low) low = v;
+    }
+    if (t.target % 1 == 0) low = low.floorToDouble();
+    return low > t.target ? low : null;
+  }
 
   /// Cosa suggeriscono i segnali recenti per il prossimo upgrade (null =
   /// nessun segnale forte). Priorita': target, poi finestra, poi requisiti.
@@ -333,8 +476,10 @@ extension SabusScoring on AppData {
   }
 
   /// Il "Sali ora" va messo in evidenza (segnale forte) o resta discreto?
-  bool upgradeSuggested(Task t) =>
-      earlyUpgradeAvailable(t) && upgradeHint(t) != null;
+  bool upgradeSuggested(Task t) => earlyUpgradeAvailable(t);
+
+  /// Si puo' salire di livello adesso (soglia piena o anticipato)?
+  bool levelUpOpen(Task t) => upgradeReady(t) || earlyUpgradeAvailable(t);
 
   /// Successi che mancano all'upgrade (0 se gia' pronta).
   int upgradeRemaining(Task t) {
@@ -429,7 +574,7 @@ extension SabusScoring on AppData {
   /// Usata per NON bloccare la card quando esce dalla finestra: review e
   /// upgrade restano eseguibili a prescindere dal timeframe.
   bool evolvePending(Task t) =>
-      abstinenceConcluded(t) || reconfigReady(t) || upgradeReady(t);
+      abstinenceConcluded(t) || reconfigReady(t) || levelUpOpen(t);
   /// Task da mostrare in Home oggi: previste oggi, ma le settimanali gia'
   /// completate questa settimana spariscono dal pool disponibili.
   /// La task e' dentro la sua finestra oraria in questo momento?
@@ -455,12 +600,14 @@ extension SabusScoring on AppData {
           // Una task "completa" resta disponibile se c'e' ancora qualcosa da
           // fare: un number puo' sforare il target per piu' punti, e una task
           // pronta all'upgrade si puo' far salire di livello da qui.
-          final keepDespiteDone =
-              t.kind == TaskKind.measure || upgradeReady(t);
+          // Un level up (anche anticipato) resta raggiungibile fuori orario:
+          // la finestra blocca il check-in, non l'evoluzione.
+          final levelUp = levelUpOpen(t);
+          final keepDespiteDone = t.kind == TaskKind.measure || levelUp;
           return !hiddenSet.contains(t.id) &&
               !weeklySatisfied(t) &&
               (!isDone(t) || keepDespiteDone) &&
-              inWindowNow(t);
+              (inWindowNow(t) || levelUp);
         case HomeFilter.tutte:
           return true;
       }
