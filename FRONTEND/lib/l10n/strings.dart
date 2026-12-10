@@ -387,6 +387,68 @@ class S {
       _p('Giornata libera', 'Free day', 'Día libre', 'Journée libre');
   String doneOfTotal(int done, int total) => _p('$done su $total completate',
       '$done of $total done', '$done de $total hechas', '$done sur $total faites');
+  // Level up anticipato e celebrazione dello sblocco.
+  String earlyProgress(int days, int need, String marginText) => _p(
+      'Anticipato $days/$need · 100% salute$marginText',
+      'Early $days/$need · 100% health$marginText',
+      'Anticipada $days/$need · 100% salud$marginText',
+      'Anticipé $days/$need · 100 % santé$marginText');
+  String get earlyMarginOver => _p(' + oltre 150% del target',
+      ' + over 150% of target', ' + más del 150% del objetivo',
+      ' + plus de 150 % de la cible');
+  String get earlyMarginWindow => _p(' + primo 30% della finestra',
+      ' + first 30% of the window', ' + primer 30% de la ventana',
+      ' + premiers 30 % de la fenêtre');
+  String get earlyMarginEither => _p(' + 150% o primo 30% della finestra',
+      ' + 150% or first 30% of the window',
+      ' + 150% o primer 30% de la ventana',
+      ' + 150 % ou premiers 30 % de la fenêtre');
+  String get earlyUnlockedLine => _p('Level up anticipato sbloccato',
+      'Early level up unlocked', 'Subida anticipada desbloqueada',
+      'Montée anticipée débloquée');
+  String get levelUpEarly => _p('Sali prima', 'Level up early', 'Sube antes',
+      'Monte plus tôt');
+  String get unlockEyebrow => _p('Level up sbloccato', 'Level up unlocked',
+      'Subida desbloqueada', 'Montée débloquée');
+  String get unlockEyebrowEarly => _p('Level up anticipato',
+      'Early level up', 'Subida anticipada', 'Montée anticipée');
+  String unlockTitle(String name) => _p('$name è pronta a salire',
+      '$name is ready to level up', '$name está lista para subir',
+      '$name est prête à monter');
+  String reasonHealthDays(int n) => _p('$n giorni di fila al 100% di salute',
+      '$n days in a row at 100% health', '$n días seguidos al 100% de salud',
+      '$n jours d’affilée à 100 % de santé');
+  String get reasonOverTarget => _p('Ogni giorno oltre il 150% del target',
+      'Every day over 150% of the target',
+      'Cada día por encima del 150% del objetivo',
+      'Chaque jour au-delà de 150 % de la cible');
+  String get reasonWindow => _p('Ogni giorno nel primo 30% della finestra',
+      'Every day in the first 30% of the window',
+      'Cada día en el primer 30% de la ventana',
+      'Chaque jour dans les premiers 30 % de la fenêtre');
+  String get reasonOverOrWindow => _p(
+      'Ogni giorno +50% sul target o nel primo 30% della finestra',
+      'Every day +50% on target or in the first 30% of the window',
+      'Cada día +50% sobre el objetivo o en el primer 30% de la ventana',
+      'Chaque jour +50 % sur la cible ou dans les premiers 30 % de la fenêtre');
+  String reasonStandard(int n) => _p('$n riuscite: requisiti consolidati',
+      '$n successes: requirements consolidated',
+      '$n logros: requisitos consolidados',
+      '$n réussites : critères consolidés');
+  String earlyOrWait(int n) => _p(
+      'Puoi salire adesso o aspettare: alla soglia piena mancano $n ${n == 1 ? 'riuscita' : 'riuscite'}.',
+      'Level up now or wait: $n ${n == 1 ? 'success' : 'successes'} left to the full threshold.',
+      'Sube ahora o espera: faltan $n ${n == 1 ? 'logro' : 'logros'} para el umbral completo.',
+      'Monte maintenant ou attends : il reste $n ${n == 1 ? 'réussite' : 'réussites'} avant le seuil complet.');
+  String get ctaLevelUp => _p('Sali di livello', 'Level up', 'Subir de nivel',
+      'Monter de niveau');
+  String get ctaLater => _p('Più tardi', 'Later', 'Más tarde', 'Plus tard');
+  String suggestedTargetNote(String v) => _p(
+      'Negli ultimi giorni non sei mai sceso sotto $v: il nuovo target parte da qui.',
+      'Lately you never went below $v: the new target starts there.',
+      'Últimamente nunca bajaste de $v: el nuevo objetivo parte de ahí.',
+      'Ces derniers jours tu n’es jamais descendu sous $v : la nouvelle cible part de là.');
+
   String get trend => _p('ANDAMENTO', 'TREND', 'TENDENCIA', 'TENDANCE');
   String get bonusLabel => _p('BONUS COSTANZA', 'CONSISTENCY BONUS',
       'BONUS DE CONSTANCIA', 'BONUS DE RÉGULARITÉ');

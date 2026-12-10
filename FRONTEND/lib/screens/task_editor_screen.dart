@@ -100,7 +100,16 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
   }
 
   void _applyHint(Task t) {
-    _hint = ref.read(appProvider).upgradeHint(t);
+    final data = ref.read(appProvider);
+    _hint = data.upgradeHint(t);
+    // Superi il target di molto e con regolarita': il nuovo target parte
+    // da quanto fai davvero, non da un +1.
+    _suggestedTarget = data.suggestedTarget(t);
+    if (_suggestedTarget != null) {
+      final v = _suggestedTarget!;
+      _target.text = v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+      return;
+    }
     switch (_hint) {
       case UpgradeHint.raiseTarget:
         // +20%, almeno +1 sui target interi.
@@ -149,6 +158,9 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
 
   List<String> get _reqTexts =>
       _reqs.map((c) => c.text.trim()).where((s) => s.isNotEmpty).toList();
+
+  /// Target proposto dal valore reale (null = regola standard).
+  double? _suggestedTarget;
 
   double? get _targetVal => double.tryParse(_target.text.replaceAll(',', '.'));
 
@@ -593,7 +605,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
               n % 1 == 0 ? n.toStringAsFixed(0) : n.toStringAsFixed(1);
         });
     final changed = v != _fromTarget;
-    return Container(
+    final box = Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
       decoration: BoxDecoration(
         color: changed ? c.accentTint : c.surface2,
@@ -627,6 +639,13 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
         ),
       ]),
     );
+    if (_suggestedTarget == null) return box;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      box,
+      const SizedBox(height: 6),
+      Text(context.s.suggestedTargetNote(fmtNum(_suggestedTarget!)),
+          style: WayFonts.mono(size: 10, color: c.easy)),
+    ]);
   }
 
   /// Aggiunta di una task compagna all'ambiente (o al Core) col level up.
