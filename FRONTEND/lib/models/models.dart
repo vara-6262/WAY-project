@@ -83,6 +83,8 @@ class Task {
     this.triggerAnchorKey,
     this.rust = 0,
     this.rustSince,
+    this.companionOf,
+    this.companionLevel = 0,
   });
 
   final String id;
@@ -184,6 +186,16 @@ class Task {
 
   bool get isPackTask => packId != null;
 
+  /// Task compagna: nata durante il level up di un'altra task (id qui). Non e'
+  /// codipendente, vive per conto suo, ma e' legata al livello [companionLevel]
+  /// della principale: se la principale scende sotto quel livello, la
+  /// compagna esce dall'ambiente (o dal Core). Finche' e' legata, la
+  /// principale puo' salire ancora solo se la compagna e' in buona salute.
+  final String? companionOf;
+  final int companionLevel;
+
+  bool get isCompanion => companionOf != null;
+
   /// Storico degli stati dei livelli inferiori: a ogni upgrade viene impilato
   /// uno snapshot della configurazione PRE-upgrade (criteri, tipo, target,
   /// giorni, orario, periodo, finestra). Il level down lo ripristina.
@@ -227,6 +239,9 @@ class Task {
     double? rust,
     DateTime? rustSince,
     bool clearRustSince = false,
+    String? companionOf,
+    int? companionLevel,
+    bool clearCompanion = false,
   }) {
     return Task(
       id: id,
@@ -262,6 +277,9 @@ class Task {
       levelHistory: levelHistory ?? this.levelHistory,
       rust: rust ?? this.rust,
       rustSince: clearRustSince ? null : (rustSince ?? this.rustSince),
+      companionOf: clearCompanion ? null : (companionOf ?? this.companionOf),
+      companionLevel:
+          clearCompanion ? 0 : (companionLevel ?? this.companionLevel),
     );
   }
 
@@ -297,6 +315,8 @@ class Task {
         'triggerAnchorKey': triggerAnchorKey,
         'rust': rust,
         'rustSince': rustSince?.toIso8601String(),
+        'companionOf': companionOf,
+        'companionLevel': companionLevel,
       };
 
   factory Task.fromJson(Map<String, dynamic> j) => Task(
@@ -358,7 +378,80 @@ class Task {
         rustSince: j['rustSince'] != null
             ? DateTime.parse(j['rustSince'] as String)
             : null,
+        companionOf: j['companionOf'] as String?,
+        companionLevel: (j['companionLevel'] as num?)?.toInt() ?? 0,
       );
+
+  // --- Storico livelli ------------------------------------------------------
+
+  /// Fotografa la configurazione che definisce il livello attuale. [until] e'
+  /// il giorno dell'upgrade che la sostituisce: i giorni PRIMA di quella data
+  /// vanno valutati con questa configurazione (target, tipo, giorni), non con
+  /// quella nuova.
+  Map<String, dynamic> levelSnapshot({DateTime? until}) => {
+        'criteria': criteria.map((c) => c.toJson()).toList(),
+        'kind': kind.name,
+        'target': target,
+        'days': days,
+        'start': start,
+        'end': end,
+        'period': period.name,
+        'windowMinutes': windowMinutes,
+        if (until != null) 'until': Dates.key(until),
+      };
+
+  /// Ripristina la configurazione di uno snapshot (level down, storico).
+  Task restoredFrom(Map<String, dynamic> s) => copyWith(
+        criteria: (s['criteria'] as List)
+            .map((j) => Criterion.fromJson(Map<String, dynamic>.from(j as Map)))
+            .toList(),
+        kind: TaskKind.values.byName(s['kind'] as String),
+        target: (s['target'] as num).toDouble(),
+        days: (s['days'] as List).map((e) => (e as num).toInt()).toList(),
+        start: (s['start'] as num).toInt(),
+        end: (s['end'] as num).toInt(),
+        period: DomainPeriod.values.byName(s['period'] as String),
+        windowMinutes: (s['windowMinutes'] as num).toInt(),
+      );
+
+  /// Data (chiave) da cui lo snapshot [i] non vale piu'. Gli snapshot salvati
+  /// prima che la data venisse registrata non ce l'hanno: per l'ultimo si usa
+  /// [streakSince] (l'upgrade lo sposta a quel giorno), per gli altri non si
+  /// puo' sapere e restano fuori dalla valutazione storica.
+  String? _snapshotUntil(int i) {
+    final u = levelHistory[i]['until'];
+    if (u is String) return u;
+    if (i == levelHistory.length - 1 && streakSince != null) {
+      return Dates.key(streakSince!);
+    }
+    return null;
+  }
+
+  /// Configurazione valida in [day]: se il giorno precede un upgrade, quella
+  /// del livello di allora. Cosi' alzare il target non riscrive la storia
+  /// (i giorni a 5 restano riusciti anche dopo il passaggio a 6).
+  Task configOn(DateTime day) {
+    if (levelHistory.isEmpty) return this;
+    final k = Dates.key(day);
+    final last = _snapshotUntil(levelHistory.length - 1);
+    if (last == null || k.compareTo(last) >= 0) return this;
+    for (var i = 0; i < levelHistory.length; i++) {
+      final u = _snapshotUntil(i);
+      if (u != null && k.compareTo(u) < 0) return restoredFrom(levelHistory[i]);
+    }
+    return this;
+  }
+
+  /// Configurazione sostituita proprio in [day] (il giorno dell'upgrade), se
+  /// c'e'. Quel giorno resta riuscito anche se raggiunto col vecchio target.
+  Task? replacedOn(DateTime day) {
+    if (levelHistory.isEmpty) return null;
+    final k = Dates.key(day);
+    for (var i = levelHistory.length - 1; i >= 0; i--) {
+      if (_snapshotUntil(i) == k) return restoredFrom(levelHistory[i]);
+    }
+    return null;
+  }
 }
 
 class Place {

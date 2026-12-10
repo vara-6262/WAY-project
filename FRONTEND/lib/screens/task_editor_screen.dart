@@ -6,6 +6,8 @@ import '../fx/fx_controller.dart';
 import '../l10n/strings.dart';
 import '../fx/reward.dart';
 import '../data/glyphs.dart';
+import '../data/icon_keywords.dart';
+import '../models/app_data.dart';
 import '../models/models.dart';
 import '../models/sabus_scoring.dart';
 import '../state/providers.dart';
@@ -14,10 +16,14 @@ import '../widgets/common.dart';
 import '../widgets/domain_editor.dart';
 
 /// Editor unico e compatto di una task (una sola schermata), riusato per
-/// modifica / upgrade / riconfigurazione. Nome e icona stanno in cima e si
-/// cambiano sempre; le condizioni (requisiti, orari, tipo) solo finche' la task
-/// e' modificabile o al level up. Tipo e target sotto "Altre opzioni". Tutto
-/// precompilato: se non tocchi nulla resta com'e'. La creazione resta nel wizard.
+/// modifica / upgrade / riconfigurazione. In modifica e riconfigurazione nome e
+/// icona stanno in cima e si cambiano sempre; le condizioni (requisiti, orari,
+/// tipo) solo finche' la task e' modificabile o al level up.
+///
+/// Il level up si concentra sui requisiti: niente nome e icona (si cambiano
+/// quando vuoi dalla modifica), il target in primo piano (e' l'upgrade piu'
+/// frequente), e in fondo la possibilita' di aggiungere una task compagna
+/// all'ambiente. Tutto precompilato: se non tocchi nulla resta com'e'.
 class TaskEditorScreen extends ConsumerStatefulWidget {
   const TaskEditorScreen({super.key, required this.taskId, required this.mode});
 
@@ -46,6 +52,17 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
   bool _downgrade = false;
   bool _advanced = false;
   bool _init = false;
+
+  /// Target prima del level up (per mostrare "da 5 a 6").
+  double _fromTarget = 1;
+
+  /// Task compagna da aggiungere all'ambiente col level up (solo upgrade).
+  bool _companion = false;
+  final TextEditingController _compName = TextEditingController();
+  final TextEditingController _compTarget = TextEditingController(text: '1');
+  TaskKind _compKind = TaskKind.complete;
+
+  bool get _isUpgrade => widget.mode == TaskEditMode.upgrade;
 
   /// Suggerimento dei segnali per questo upgrade (solo in modalita' upgrade):
   /// l'editor parte gia' precompilato, l'utente conferma o cambia.
@@ -77,6 +94,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
     _codependent = t.triggerId != null;
     _triggerId = t.triggerId;
     _windowMinutes = t.windowMinutes;
+    _fromTarget = t.target;
     if (widget.mode == TaskEditMode.upgrade) _applyHint(t);
     _init = true;
   }
@@ -93,7 +111,6 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
         _target.text = raised % 1 == 0
             ? raised.toStringAsFixed(0)
             : raised.toStringAsFixed(1);
-        _advanced = true; // il target sta sotto "Altre opzioni"
       case UpgradeHint.narrowWindow:
         // Prossima finestra piu' stretta tra i preset (libera -> 4 ore).
         if (_windowMinutes <= 0) {
@@ -125,6 +142,8 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
       _target.dispose();
       _name.dispose();
     }
+    _compName.dispose();
+    _compTarget.dispose();
     super.dispose();
   }
 
@@ -194,18 +213,21 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
                 children: [
-                  // ---- NOME E ICONA (sempre modificabili) ----
-                  LabeledField(
-                      label: context.s.name,
-                      controller: _name,
-                      hint: context.s.nameHint),
-                  const SizedBox(height: 12),
-                  IconPicker(
-                    icons: taskIcons,
-                    selected: _iconKey,
-                    onSelect: (k) => setState(() => _iconKey = k),
-                  ),
-                  const SizedBox(height: 18),
+                  // ---- NOME E ICONA (sempre modificabili, ma non nel level
+                  // up: li cambi quando vuoi dalla modifica) ----
+                  if (!_isUpgrade) ...[
+                    LabeledField(
+                        label: context.s.name,
+                        controller: _name,
+                        hint: context.s.nameHint),
+                    const SizedBox(height: 12),
+                    IconPicker(
+                      icons: taskIcons,
+                      selected: _iconKey,
+                      onSelect: (k) => setState(() => _iconKey = k),
+                    ),
+                    const SizedBox(height: 18),
+                  ],
                   if (_locked(t)) ...[
                     Text(context.s.conditionsLocked,
                         style: WayFonts.ui(size: 12.5, color: c.inkSoft)),
@@ -237,6 +259,11 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
                       ]),
                     ),
                     const SizedBox(height: 14),
+                  ],
+                  // ---- TARGET (in primo piano nel level up) ----
+                  if (_isUpgrade) ...[
+                    _targetCard(c),
+                    const SizedBox(height: 18),
                   ],
                   // ---- REQUISITI ----
                   Text(context.s.requirementsCaps,
@@ -304,7 +331,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
                         style: WayFonts.label(color: c.inkFaint, size: 9.5)),
                     const SizedBox(height: 8),
                     _kindChips(c),
-                    if (_kind == TaskKind.measure) ...[
+                    if (_kind == TaskKind.measure && !_isUpgrade) ...[
                       const SizedBox(height: 14),
                       LabeledField(
                         label: context.s.dailyTarget,
@@ -314,6 +341,12 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
                             decimal: true),
                       ),
                     ],
+                  ],
+
+                  // ---- TASK COMPAGNA (solo level up) ----
+                  if (_isUpgrade) ...[
+                    const SizedBox(height: 18),
+                    _companionSection(c, t),
                   ],
 
                   // ---- EXTRA DI CONTESTO ----
@@ -520,6 +553,194 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
     );
   }
 
+  /// Target del level up: "da 5 a [ - 6 + ]". Per le task a spunta, un
+  /// tocco le trasforma in number (il target compare qui).
+  Widget _targetCard(dynamic c) {
+    final measure = _kind == TaskKind.measure;
+    if (!measure) {
+      if (_kind != TaskKind.complete) return const SizedBox.shrink();
+      return GestureDetector(
+        onTap: () => setState(() {
+          _kind = TaskKind.measure;
+          final v = _targetVal ?? 1;
+          if (v < 2) _target.text = '2';
+        }),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: c.surface2,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: c.line),
+          ),
+          child: Row(children: [
+            Icon(Icons.straighten, size: 16, color: c.accent),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(context.s.upgradeToNumber,
+                  style: WayFonts.ui(
+                      size: 12.5, weight: FontWeight.w700, color: c.ink)),
+            ),
+            Icon(Icons.add, size: 16, color: c.inkFaint),
+          ]),
+        ),
+      );
+    }
+    final v = _targetVal ?? _fromTarget;
+    final step = v % 1 == 0 ? 1.0 : 0.5;
+    void setV(double x) => setState(() {
+          final n = x < step ? step : x;
+          _target.text =
+              n % 1 == 0 ? n.toStringAsFixed(0) : n.toStringAsFixed(1);
+        });
+    final changed = v != _fromTarget;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+      decoration: BoxDecoration(
+        color: changed ? c.accentTint : c.surface2,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: changed ? c.accent : c.line),
+      ),
+      child: Row(children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(context.s.targetCaps,
+                  style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+              const SizedBox(height: 4),
+              Text(
+                changed
+                    ? context.s.targetFromTo(fmtNum(_fromTarget), fmtNum(v))
+                    : context.s.targetNow(fmtNum(_fromTarget)),
+                style: WayFonts.ui(
+                    size: 13.5,
+                    weight: FontWeight.w700,
+                    color: changed ? c.accent : c.ink),
+              ),
+            ],
+          ),
+        ),
+        StepperControl(
+          value: v,
+          onMinus: () => setV(v - step),
+          onPlus: () => setV(v + step),
+        ),
+      ]),
+    );
+  }
+
+  /// Aggiunta di una task compagna all'ambiente (o al Core) col level up.
+  Widget _companionSection(dynamic c, Task t) {
+    final data = ref.watch(appProvider);
+    final inCore = data.isCore(t.id);
+    final caps = inCore ? context.s.companionCapsCore : context.s.companionCaps;
+    if (!_companion) {
+      return GestureDetector(
+        onTap: () => setState(() => _companion = true),
+        child: Text(
+            inCore ? context.s.companionAddCore : context.s.companionAdd,
+            style: WayFonts.ui(
+                size: 12.5, weight: FontWeight.w700, color: c.accent)),
+      );
+    }
+    Widget chip(String label, TaskKind k) {
+      final sel = _compKind == k;
+      return GestureDetector(
+        onTap: () => setState(() => _compKind = k),
+        child: Container(
+          margin: const EdgeInsets.only(right: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+          decoration: BoxDecoration(
+            color: sel ? c.accentTint : c.surface2,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: sel ? c.accent : c.line),
+          ),
+          child: Text(label,
+              style: WayFonts.ui(
+                  size: 12,
+                  weight: FontWeight.w700,
+                  color: sel ? c.accent : c.inkSoft)),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: c.surface2,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: c.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            Expanded(
+              child: Text(caps,
+                  style: WayFonts.label(color: c.inkFaint, size: 9.5)),
+            ),
+            GestureDetector(
+              onTap: () => setState(() => _companion = false),
+              child: Icon(Icons.close, size: 18, color: c.inkFaint),
+            ),
+          ]),
+          const SizedBox(height: 10),
+          LabeledField(
+            label: context.s.name,
+            controller: _compName,
+            hint: context.s.companionNameHint,
+          ),
+          const SizedBox(height: 10),
+          Row(children: [
+            chip(context.s.kindComplete, TaskKind.complete),
+            chip(context.s.kindMeasure, TaskKind.measure),
+          ]),
+          if (_compKind == TaskKind.measure) ...[
+            const SizedBox(height: 10),
+            LabeledField(
+              label: context.s.dailyTarget,
+              controller: _compTarget,
+              hint: context.s.targetExample,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Text(context.s.companionNote(t.name, inCore),
+              style: WayFonts.ui(size: 11.5, color: c.inkSoft)),
+        ],
+      ),
+    );
+  }
+
+  /// La task compagna da creare, o null se non richiesta / senza nome.
+  /// Eredita giorni e orario della principale (ma non la codipendenza).
+  Task? _buildCompanion(Task main) {
+    if (!_companion) return null;
+    final name = _compName.text.trim();
+    if (name.isEmpty) return null;
+    final target = _compKind == TaskKind.measure
+        ? (double.tryParse(_compTarget.text.replaceAll(',', '.')) ?? 1)
+        : 1.0;
+    return Task(
+      id: newId(),
+      name: name,
+      // L'icona si indovina dal nome: si cambia poi dalla modifica, come per
+      // ogni task (il level up non e' il posto per nome e icona).
+      iconKey: guessIcon(name),
+      description: '',
+      days: main.days.isEmpty ? const [0, 1, 2, 3, 4, 5, 6] : main.days,
+      criteria: const [],
+      kind: _compKind,
+      reward: RewardCurve.linear,
+      target: target <= 0 ? 1 : target,
+      start: main.isCodependent ? 6 : main.start,
+      end: main.isCodependent ? 23 : main.end,
+      period: main.period,
+      level: 0,
+    );
+  }
+
   Widget _kindChips(dynamic c) {
     Widget chip(String label, TaskKind k) {
       final sel = _kind == k;
@@ -587,6 +808,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
         final from = t.level;
         notifier.applyUpgrade(
           t,
+          companion: _buildCompanion(t),
           requirements: reqs,
           kind: _kind,
           target: target,
@@ -647,7 +869,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
         );
         break;
     }
-    rename();
+    if (!_isUpgrade) rename();
     Navigator.of(context).maybePop();
   }
 }
