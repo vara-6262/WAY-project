@@ -12,6 +12,9 @@ import '../models/models.dart';
 import '../screens/wizard_scaffold.dart';
 import '../screens/task_editor_screen.dart';
 import '../state/providers.dart';
+import '../premium/limits.dart';
+import '../premium/paywall_screen.dart';
+import '../premium/premium_controller.dart';
 import '../theme/way_theme.dart';
 import '../widgets/common.dart';
 
@@ -281,7 +284,19 @@ Future<void> showTaskContextSheet(
           SheetAction(
             icon: inCore ? Icons.remove_circle_outline : Icons.auto_awesome,
             label: inCore ? context.s.removeFromCore : context.s.addToCore,
-            onTap: () {
+            onTap: () async {
+              if (!inCore) {
+                final block = Limits.addToCore(ref.read(appProvider),
+                    premium: ref.read(isPremiumProvider));
+                if (block != null) {
+                  Navigator.of(ctx).pop();
+                  if (!await passLimit(context, ref, block)) return;
+                  if (!context.mounted) return;
+                  ref.read(appProvider.notifier).toggleCore(task.id);
+                  showToast(context, context.s.inCoreToast(task.name));
+                  return;
+                }
+              }
               ref.read(appProvider.notifier).toggleCore(task.id);
               Navigator.of(ctx).pop();
               showToast(
@@ -679,9 +694,12 @@ Future<void> _showAddTaskToCore(BuildContext context, WidgetRef ref) {
         else
           for (final t in addable)
             InkWell(
-              onTap: () {
-                ref.read(appProvider.notifier).toggleCore(t.id);
+              onTap: () async {
+                final block = Limits.addToCore(ref.read(appProvider),
+                    premium: ref.read(isPremiumProvider));
                 Navigator.of(ctx).pop();
+                if (!await passLimit(context, ref, block)) return;
+                ref.read(appProvider.notifier).toggleCore(t.id);
               },
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
@@ -969,11 +987,19 @@ Future<void> _showAddTaskToPlace(
         else
           for (final t in addable)
             InkWell(
-              onTap: () {
+              onTap: () async {
+                final trig = t.triggerId;
+                final pull = trig != null &&
+                    !place.taskIds.contains(trig) &&
+                    !(place.useCore && data.isCore(trig));
+                final block = Limits.addToPlace(place,
+                    premium: ref.read(isPremiumProvider),
+                    adding: pull ? 2 : 1);
+                Navigator.of(ctx).pop();
+                if (!await passLimit(context, ref, block)) return;
                 ref
                     .read(appProvider.notifier)
                     .addTaskToPlace(place.id, t.id, alsoTrigger: t.triggerId);
-                Navigator.of(ctx).pop();
               },
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),

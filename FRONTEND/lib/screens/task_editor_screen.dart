@@ -10,6 +10,9 @@ import '../data/icon_keywords.dart';
 import '../models/app_data.dart';
 import '../models/models.dart';
 import '../models/sabus_scoring.dart';
+import '../premium/limits.dart';
+import '../premium/paywall_screen.dart';
+import '../premium/premium_controller.dart';
 import '../state/providers.dart';
 import '../theme/way_theme.dart';
 import '../widgets/common.dart';
@@ -764,10 +767,21 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
     Widget chip(String label, TaskKind k) {
       final sel = _kind == k;
       return GestureDetector(
-        onTap: () => setState(() {
-          _kind = k;
-          if (!_canCodep) _codependent = false; // mant/astinenza non codip.
-        }),
+        onTap: () async {
+          if (k == TaskKind.abstinence && _kind != TaskKind.abstinence) {
+            final ok = await passLimit(
+                context,
+                ref,
+                Limits.addAbstinence(ref.read(appProvider),
+                    premium: ref.read(isPremiumProvider),
+                    exceptTaskId: _task?.id));
+            if (!ok || !mounted) return;
+          }
+          setState(() {
+            _kind = k;
+            if (!_canCodep) _codependent = false; // mant/astinenza non codip.
+          });
+        },
         child: Container(
           margin: const EdgeInsets.only(right: 6, bottom: 6),
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),

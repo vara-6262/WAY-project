@@ -10,6 +10,9 @@ import '../l10n/strings.dart';
 import '../models/app_data.dart';
 import '../models/models.dart';
 import '../sheets/sheets.dart';
+import '../premium/limits.dart';
+import '../premium/paywall_screen.dart';
+import '../premium/premium_controller.dart';
 import '../state/providers.dart';
 import '../theme/way_theme.dart';
 import '../widgets/common.dart';
@@ -52,7 +55,13 @@ class PlacesScreen extends ConsumerWidget {
               PrimaryButton(
                 label: context.s.createEnv,
                 icon: Icons.add_rounded,
-                onPressed: () {
+                onPressed: () async {
+                  final ok = await passLimit(
+                      context,
+                      ref,
+                      Limits.addPlace(ref.read(appProvider),
+                          premium: ref.read(isPremiumProvider)));
+                  if (!ok || !context.mounted) return;
                   Navigator.of(context).push(MaterialPageRoute<void>(
                     builder: (_) => const PlaceWizard(),
                   ));

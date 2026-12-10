@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app.dart';
 import 'models/models.dart';
+import 'premium/premium_controller.dart';
 import 'services/notifications.dart';
 import 'state/providers.dart' ;
 
@@ -47,6 +48,10 @@ Future<void> main() async {
       notificationsProvider.overrideWithValue(notif),
     ],
   );
+
+  // Avvia subito RevenueCat (se il paywall e' attivo): l'entitlement e' pronto
+  // prima che l'utente tocchi un limite.
+  container.read(premiumProvider);
 
   void markDone(String taskId) {
     final data = container.read(appProvider);
