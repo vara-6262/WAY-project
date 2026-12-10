@@ -603,7 +603,11 @@ class _MaintenanceRow extends ConsumerWidget {
     final evolve = evolveControl(context, ref, task, data);
     bool broken(int i) => (mask & (1 << i)) != 0;
     final expanded = ref.watch(expandedCardsProvider).contains(task.id);
-    final up = expanded ? _upgradeLine(context, data, task) : null;
+    // Il level up anticipato si vede sempre, non solo a card aperta.
+    final up = expanded ||
+            (data.earlyUpgradeAvailable(task) && data.inWindowNow(task))
+        ? _upgradeLine(context, data, task)
+        : null;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -783,7 +787,11 @@ class _ExecutionRow extends ConsumerWidget {
             data.pointsAtValue(task, value)
         : 0.0;
     final expanded = ref.watch(expandedCardsProvider).contains(task.id);
-    final up = expanded ? _upgradeLine(context, data, task) : null;
+    // Il level up anticipato si vede sempre, non solo a card aperta.
+    final up = expanded ||
+            (data.earlyUpgradeAvailable(task) && data.inWindowNow(task))
+        ? _upgradeLine(context, data, task)
+        : null;
 
     // Codipendenza: la riga di stato spiega la finestra. Il blocco effettivo
     // del controllo lo gestisce _lockedWrap tramite inWindowNow().
@@ -946,18 +954,32 @@ Widget? evolveControl(
     );
   }
   if (data.upgradeReady(task)) {
-    final scripted = task.isPackTask;
     return _EvolvePill(
       label: context.s.levelUp,
       icon: Icons.trending_up,
       color: c.accent,
-      onTap: () => Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => scripted
-              ? PackUpgradeScreen(taskId: task.id)
-              : TaskEditorScreen(taskId: task.id, mode: TaskEditMode.upgrade))),
+      onTap: () => openLevelUp(context, task),
+    );
+  }
+  // Fuori orario il check-in e' chiuso: il level up anticipato prende il
+  // posto dei controlli, cosi' resta raggiungibile.
+  if (data.earlyUpgradeAvailable(task) && !data.inWindowNow(task)) {
+    return _EvolvePill(
+      label: context.s.levelUpEarly,
+      icon: Icons.bolt_rounded,
+      color: c.easy,
+      onTap: () => openLevelUp(context, task),
     );
   }
   return null;
+}
+
+/// Apre il level up giusto per la task (pack: passo pre-scriptato).
+void openLevelUp(BuildContext context, Task task) {
+  Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => task.isPackTask
+          ? PackUpgradeScreen(taskId: task.id)
+          : TaskEditorScreen(taskId: task.id, mode: TaskEditMode.upgrade)));
 }
 
 class _EvolvePill extends StatelessWidget {
@@ -1158,8 +1180,9 @@ Widget? _upgradeLine(BuildContext context, AppData data, Task task) {
   if (!upgradeable || data.upgradeReady(task)) return null;
   final rem = data.upgradeRemaining(task);
   final early = data.earlyUpgradeAvailable(task);
-  final hint = data.upgradeHint(task);
-  final suggested = early && hint != null;
+  // Fuori orario il "Sali prima" sta gia' al posto dei controlli.
+  final chip = early && data.inWindowNow(task);
+  final prog = data.earlyUpgradeProgress(task);
   final base = data.upgradeThreshold(task);
   final f = base <= 0 ? 0.0 : ((base - rem) / base).clamp(0.0, 1.0);
   // Barra verso il prossimo livello, con le riuscite che mancano.
@@ -1183,17 +1206,20 @@ Widget? _upgradeLine(BuildContext context, AppData data, Task task) {
     Text('\u2191$rem',
         style:
             WayFonts.mono(size: 10, weight: FontWeight.w700, color: c.accent)),
-    if (early) ...[
-      const SizedBox(width: 8),
-      _EarlyUpgradeChip(task: task, highlighted: suggested),
-    ],
   ]);
+  // Il "Sali prima" sotto la barra, a destra: non la schiaccia.
+  final barRow = !chip
+      ? bar
+      : Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          bar,
+          _EarlyUpgradeChip(task: task),
+        ]);
   // Una compagna in cattiva salute tiene fermo il prossimo level up.
   final blockers = data.upgradeBlockedBy(task);
   if (blockers.isNotEmpty) {
     final w = blockers.first;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      bar,
+      barRow,
       const SizedBox(height: 5),
       Text(
           context.s.upgradeWaitsFor(
@@ -1201,37 +1227,83 @@ Widget? _upgradeLine(BuildContext context, AppData data, Task task) {
           style: WayFonts.mono(size: 10, color: c.hard)),
     ]);
   }
-  if (!suggested) return bar;
-  final reason = switch (hint) {
-    UpgradeHint.raiseTarget => context.s.hintRaiseTarget,
-    UpgradeHint.narrowWindow => context.s.hintNarrowWindow,
-    UpgradeHint.harderCriteria => context.s.hintHarderCriteria,
+  // Verso il level up anticipato: i giorni di fila che lo sbloccano, con il
+  // margine richiesto. Mostrato solo se anticipare ha senso (soglia lunga).
+  final showEarly = !early && prog.days > 0 && base > prog.need;
+  if (!showEarly) return barRow;
+  final margin = switch (prog.margin) {
+    EarlyMargin.none => '',
+    EarlyMargin.overTarget => context.s.earlyMarginOver,
+    EarlyMargin.window => context.s.earlyMarginWindow,
+    EarlyMargin.overOrWindow => context.s.earlyMarginEither,
   };
   return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     bar,
-    const SizedBox(height: 5),
-    Text(reason, style: WayFonts.mono(size: 10, color: c.easy)),
+    const SizedBox(height: 6),
+    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (var i = 0; i < prog.need; i++)
+        Container(
+          width: 7,
+          height: 7,
+          margin: const EdgeInsets.only(right: 3, top: 3),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: i < prog.days ? c.easy : Colors.transparent,
+            border: Border.all(
+                color: i < prog.days ? c.easy : c.inkFaint.withValues(alpha: 0.5)),
+          ),
+        ),
+      const SizedBox(width: 5),
+      Expanded(
+        child: Text(context.s.earlyProgress(prog.days, prog.need, margin),
+            style: WayFonts.mono(size: 9.5, color: c.inkSoft)),
+      ),
+    ]),
   ]);
 }
 
-/// "Sali ora" anticipato: evidenziato quando i segnali dicono che la task e'
-/// gia' facile, discreto altrimenti. Apre l'editor di upgrade precompilato.
-class _EarlyUpgradeChip extends StatelessWidget {
-  const _EarlyUpgradeChip({required this.task, required this.highlighted});
+/// "Sali prima": il level up anticipato e' sbloccato. Pillola piena che
+/// respira piano, cosi' non passa inosservata. Apre l'editor di upgrade.
+class _EarlyUpgradeChip extends StatefulWidget {
+  const _EarlyUpgradeChip({required this.task});
   final Task task;
-  final bool highlighted;
+
+  @override
+  State<_EarlyUpgradeChip> createState() => _EarlyUpgradeChipState();
+}
+
+class _EarlyUpgradeChipState extends State<_EarlyUpgradeChip>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _breath = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1600),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.of(context).disableAnimations) {
+      _breath.stop();
+    } else if (!_breath.isAnimating) {
+      _breath.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _breath.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    void open() => Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => task.isPackTask
-            ? PackUpgradeScreen(taskId: task.id)
-            : TaskEditorScreen(taskId: task.id, mode: TaskEditMode.upgrade)));
+    final task = widget.task;
+    void open() => openLevelUp(context, task);
     return Semantics(
       button: true,
       label: context.s.levelUpNowFor(task.name),
-      hint: highlighted ? context.s.levelUpSuggestedHint : null,
+      hint: context.s.earlyUnlockedLine,
       excludeSemantics: true,
       onTap: open,
       child: GestureDetector(
@@ -1242,24 +1314,30 @@ class _EarlyUpgradeChip extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
           child: Center(
             widthFactor: 1,
-            child: Container(
-          padding: const EdgeInsets.fromLTRB(9, 5, 10, 5),
-          decoration: BoxDecoration(
-            color: highlighted ? c.easy : Colors.transparent,
-            border: Border.all(color: highlighted ? c.easy : c.line),
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.trending_up,
-                size: 12, color: highlighted ? c.surface : c.inkSoft),
-            const SizedBox(width: 4),
-            Text(context.s.levelUpNow,
-                style: WayFonts.mono(
-                    size: 10,
-                    weight: FontWeight.w700,
-                    color: highlighted ? c.surface : c.inkSoft)),
-          ]),
-        ),
+            child: AnimatedBuilder(
+              animation: _breath,
+              builder: (_, child) => Container(
+                padding: const EdgeInsets.fromLTRB(9, 5, 10, 5),
+                decoration: BoxDecoration(
+                  color: c.easy,
+                  borderRadius: BorderRadius.circular(999),
+                  boxShadow: [
+                    BoxShadow(
+                      color: c.easy.withValues(alpha: 0.15 + 0.3 * _breath.value),
+                      blurRadius: 6 + 8 * _breath.value,
+                    ),
+                  ],
+                ),
+                child: child,
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.bolt_rounded, size: 12, color: c.surface),
+                const SizedBox(width: 3),
+                Text(context.s.levelUpEarly,
+                    style: WayFonts.mono(
+                        size: 10, weight: FontWeight.w700, color: c.surface)),
+              ]),
+            ),
           ),
         ),
       ),

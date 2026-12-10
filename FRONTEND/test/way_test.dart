@@ -507,4 +507,131 @@ void main() {
       expect(back.companionLevel, 2);
     });
   });
+
+  group('level up anticipato: 4 giorni al 100% piu un margine', () {
+    final today = Dates.today();
+    Task mk(String id,
+            {TaskKind kind = TaskKind.measure,
+            double target = 10,
+            int start = 6,
+            int end = 16,
+            int sinceDays = 5}) =>
+        Task(
+          id: id,
+          name: id,
+          iconKey: 'check',
+          description: '',
+          days: const [0, 1, 2, 3, 4, 5, 6],
+          criteria: const [],
+          kind: kind,
+          reward: RewardCurve.linear,
+          target: target,
+          start: start,
+          end: end,
+          createdOn: Dates.addDays(today, -sinceDays),
+          streakSince: Dates.addDays(today, -sinceDays),
+          level: 0,
+        );
+
+    // [values] dal piu' vecchio a ieri; [minutes] orario di completamento.
+    AppData with1(Task t, List<double> values, {List<int>? minutes}) {
+      final n = values.length;
+      final log = <String, Map<String, double>>{};
+      final doneAt = <String, Map<String, int>>{};
+      for (var i = 0; i < n; i++) {
+        final k = Dates.key(Dates.addDays(today, -(n - i)));
+        log[k] = {t.id: values[i]};
+        if (minutes != null) doneAt[k] = {t.id: minutes[i]};
+      }
+      return buildEmptyData().copyWith(
+        tasks: [t],
+        coreIds: [t.id],
+        log: log,
+        doneAt: doneAt,
+        presentDays: log.keys.toSet(),
+        onboarding: OnboardingState.finished,
+      );
+    }
+
+    test('il minimo sale a 4', () {
+      expect(SabusScoring.upgradeFloor, 4);
+    });
+
+    test('tre giorni non bastano, anche oltre il 150%', () {
+      final t = mk('n', sinceDays: 3);
+      final d = with1(t, [15, 15, 15]);
+      expect(d.earlyUpgradeProgress(t).days, 3);
+      expect(d.earlyUpgradeAvailable(t), isFalse);
+    });
+
+    test('number: 4 giorni al 100% e sempre +50% sbloccano', () {
+      final t = mk('n', start: 0, end: 0); // nessuna finestra fissa utile
+      final d = with1(t, [15, 16, 15, 20]);
+      expect(d.earlyMarginOf(t), EarlyMargin.overTarget);
+      expect(d.earlyUpgradeAvailable(t), isTrue);
+      expect(d.levelUpOpen(t), isTrue);
+    });
+
+    test('number: un giorno solo al target non basta', () {
+      final t = mk('n', start: 0, end: 0);
+      final d = with1(t, [15, 16, 10, 20]);
+      expect(d.earlyUpgradeProgress(t).days, 1);
+      expect(d.earlyUpgradeAvailable(t), isFalse);
+    });
+
+    test('a orario: serve il primo 30% della finestra', () {
+      // Finestra 6-16: il primo 30% finisce alle 9:00 (540).
+      final t = mk('c', kind: TaskKind.complete, target: 1);
+      final early = with1(t, [1, 1, 1, 1], minutes: [400, 420, 540, 380]);
+      expect(early.earlyMarginOf(t), EarlyMargin.window);
+      expect(early.earlyUpgradeAvailable(t), isTrue);
+      final late = with1(t, [1, 1, 1, 1], minutes: [400, 420, 700, 380]);
+      expect(late.earlyUpgradeAvailable(t), isFalse);
+    });
+
+    test('number a orario: basta uno dei due margini', () {
+      final t = mk('n');
+      final d = with1(t, [15, 10, 10, 15], minutes: [800, 400, 400, 800]);
+      expect(d.earlyMarginOf(t), EarlyMargin.overOrWindow);
+      expect(d.earlyUpgradeAvailable(t), isTrue);
+    });
+
+    test('mantenimento: bastano 4 giorni al 100% di salute', () {
+      final t = mk('m', kind: TaskKind.maintenance, target: 0);
+      final d = with1(t, [0, 0, 0, 0]);
+      expect(d.earlyMarginOf(t), EarlyMargin.none);
+      expect(d.earlyUpgradeAvailable(t), isTrue);
+    });
+
+    test('la salute sotto il 100% blocca l anticipato', () {
+      final t = mk('m', kind: TaskKind.maintenance, target: 0, sinceDays: 10)
+          .copyWith(rustSince: Dates.addDays(today, -10));
+      // Un mancato 5 giorni fa: la ruggine non e' ancora tornata a zero.
+      final d = with1(t, [0, 0, 0, 0, 0, 1, 0, 0, 0, 0]);
+      expect(d.healthOn(t, Dates.addDays(today, -4)), lessThan(0.995));
+      expect(d.earlyUpgradeProgress(t).days, 3);
+      expect(d.earlyUpgradeAvailable(t), isFalse);
+    });
+
+    test('il target proposto parte dal valore reale', () {
+      final t = mk('n', start: 0, end: 0);
+      expect(with1(t, [15, 16, 15.5, 20]).suggestedTarget(t), 15);
+      // Sotto il +50% resta la regola standard.
+      expect(with1(t, [15, 12, 15, 20]).suggestedTarget(t), isNull);
+    });
+
+    test('fuori orario la task col level up resta nei Disponibili', () {
+      final now = DateTime.now().hour;
+      // Finestra gia' chiusa (o non ancora aperta) adesso.
+      final t = now >= 2
+          ? mk('n', start: 0, end: 1)
+          : mk('n', start: 22, end: 23);
+      final d = with1(t, [15, 16, 15, 20]);
+      expect(d.inWindowNow(t), isFalse);
+      expect(d.earlyUpgradeAvailable(t), isTrue);
+      expect(d.evolvePending(t), isTrue);
+      expect(d.tasksForFilter(HomeFilter.disponibili).map((x) => x.id),
+          contains('n'));
+    });
+  });
 }
