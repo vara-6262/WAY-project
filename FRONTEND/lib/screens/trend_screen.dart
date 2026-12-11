@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/dates.dart';
-import '../data/chart_agg.dart';
 import '../l10n/strings.dart';
 import '../models/app_data.dart';
 import '../models/models.dart';
@@ -10,7 +9,7 @@ import '../models/sabus_scoring.dart';
 import '../state/providers.dart';
 import '../theme/way_theme.dart';
 import '../widgets/common.dart';
-import '../widgets/line_chart.dart';
+import '../widgets/day_chart.dart';
 import '../widgets/rust_bonus_card.dart';
 
 /// Trend: il monitoraggio lungo. Percentuale Sabus nel tempo, streak reali,
@@ -29,8 +28,23 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
   String? _absTaskId;
   _AnalysisMode _mode = _AnalysisMode.number;
 
-  List<DateTime> _daysBack(int n, DateTime today) =>
-      [for (var i = n - 1; i >= 0; i--) Dates.addDays(today, -i)];
+  /// Punti visibili nel grafico dell'analisi (per media e massimo).
+  (int, int)? _win;
+
+  void _onWindow(int s, int e) {
+    if (_win == (s, e)) return;
+    setState(() => _win = (s, e));
+  }
+
+  /// I valori nella finestra visibile (tutti se non ancora nota).
+  List<double> _visibleValues(List<DayPoint> pts) {
+    final w = _win;
+    if (pts.isEmpty) return const [];
+    if (w == null || w.$2 >= pts.length) {
+      return [for (final p in pts.skip(pts.length > 14 ? pts.length - 14 : 0)) p.value];
+    }
+    return [for (var i = w.$1; i <= w.$2; i++) pts[i].value];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -154,20 +168,10 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
                   context.s.modeBonus,
                 ],
                 selected: _mode,
-                onChanged: (m) => setState(() => _mode = m),
-              ),
-              const SizedBox(height: 8),
-              Segmented<TrendRange>(
-                values: TrendRange.values,
-                labels: TrendRange.values
-                    .map((r) => switch (r) {
-                          TrendRange.week => context.s.rangeWeek,
-                          TrendRange.month => context.s.rangeMonth,
-                          TrendRange.year => context.s.rangeYear,
-                        })
-                    .toList(),
-                selected: data.range,
-                onChanged: (r) => ref.read(appProvider.notifier).setRange(r),
+                onChanged: (m) => setState(() {
+                  _mode = m;
+                  _win = null;
+                }),
               ),
               const SizedBox(height: 10),
               if (_mode == _AnalysisMode.number) ...[
@@ -181,7 +185,10 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
                   Wrap(spacing: 6, runSpacing: 6, children: [
                     for (final t in numberTasks)
                       _chip(context, t.name, identical(t, sel),
-                          () => setState(() => _numberTaskId = t.id)),
+                          () => setState(() {
+                            _numberTaskId = t.id;
+                            _win = null;
+                          })),
                   ]),
                   const SizedBox(height: 10),
                   if (sel != null) _numberPanel(context, data, sel),
@@ -197,7 +204,10 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
                   Wrap(spacing: 6, runSpacing: 6, children: [
                     for (final t in abstinenceTasks)
                       _chip(context, t.name, identical(t, selAbs),
-                          () => setState(() => _absTaskId = t.id)),
+                          () => setState(() {
+                            _absTaskId = t.id;
+                            _win = null;
+                          })),
                   ]),
                   const SizedBox(height: 10),
                   if (selAbs != null) _absPanel(context, data, selAbs),
@@ -214,18 +224,18 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
 
   Widget _numberPanel(BuildContext context, AppData data, Task task) {
     final c = context.c;
-    final today = Dates.today();
-    final (values, labels) = _numberSeries(data, task, data.range, today);
-    final present = values.whereType<double>().toList();
+    final pts = _domainPoints(data, task, (d) => data.valueOf(task, d));
+    final present = _visibleValues(pts);
     final avg = present.isEmpty ? 0.0 : present.reduce((a, b) => a + b) / present.length;
     final peak = present.isEmpty ? 0.0 : present.reduce((a, b) => a > b ? a : b);
     return _panel(context, [
-      SmoothLineChart(
-        values: values,
-        labels: labels,
+      ScrollDayChart(
+        key: ValueKey('n${task.id}'),
+        points: pts,
         guide: task.target,
         color: c.media,
         format: (v) => _num(v),
+        onWindowChanged: _onWindow,
       ),
       const SizedBox(height: 10),
       _footRow(context, context.s.avg, _num(avg), context.s.max, _num(peak)),
@@ -238,13 +248,18 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
   Widget _absPanel(BuildContext context, AppData data, Task task) {
     final c = context.c;
     final today = Dates.today();
-    final (values, labels) = _absSeries(data, task, data.range, today);
-    final present = values.whereType<double>().toList();
+    final pts =
+        _domainPoints(data, task, (d) => data.abstinenceRewardOn(task, d));
+    final present = _visibleValues(pts);
     final cur = data.abstinenceRewardOn(task, today);
     final peak = present.isEmpty ? 0.0 : present.reduce((a, b) => a > b ? a : b);
     return _panel(context, [
-      SmoothLineChart(
-          values: values, labels: labels, color: c.easy, format: (v) => '+${v.round()}%'),
+      ScrollDayChart(
+          key: ValueKey('a${task.id}'),
+          points: pts,
+          color: c.easy,
+          format: (v) => '+${v.round()}%',
+          onWindowChanged: _onWindow),
       const SizedBox(height: 10),
       _footRow(context, context.s.today, _num(cur), context.s.peak, _num(peak)),
       const SizedBox(height: 4),
@@ -256,14 +271,25 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
   Widget _bonusPanel(BuildContext context, AppData data) {
     final c = context.c;
     final today = Dates.today();
-    final (values, labels) = _bonusSeries(data, data.range, today);
-    final present = values.whereType<double>().toList();
+    // Bonus solo nei giorni con dato: i giorni assenti/liberi sono esclusi.
+    final pts = buildDayPoints(
+      first: data.firstLoggedDay,
+      last: today,
+      value: (d) => data.dayPercentSabus(d) == null
+          ? null
+          : data.dayBonusEffective(d) * 100,
+    );
+    final present = _visibleValues(pts);
     final avg =
         present.isEmpty ? 0.0 : present.reduce((a, b) => a + b) / present.length;
     final peak = present.isEmpty ? 0.0 : present.reduce((a, b) => a > b ? a : b);
     return _panel(context, [
-      SmoothLineChart(
-          values: values, labels: labels, color: c.media, format: (v) => '+${v.round()}%'),
+      ScrollDayChart(
+          key: const ValueKey('bonus'),
+          points: pts,
+          color: c.media,
+          format: (v) => '+${v.round()}%',
+          onWindowChanged: _onWindow),
       const SizedBox(height: 10),
       _footRow(context, context.s.avg, '+${avg.round()}%', context.s.max, '+${peak.round()}%'),
       const SizedBox(height: 4),
@@ -274,95 +300,24 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
 
   // ---------- helpers serie ----------
 
-  /// Serie per task misura/astinenza: SOLO i giorni di dominio (niente buchi).
-  (List<double?>, List<String>) _domainSeries(Task task, TrendRange range,
-      DateTime today, double Function(DateTime) f, DateTime firstDay) {
-    switch (range) {
-      case TrendRange.week:
-        final days = _daysBack(7, today).where(task.activeOn).toList();
-        return ([for (final d in days) f(d)],
-            [for (final d in days) context.s.daysShort[Dates.weekdayIndex(d)]]);
-      case TrendRange.month:
-        return _twoDaySeries(
-            today, 30, (d) => task.activeOn(d) ? f(d) : null,
-            monthLabels: false);
-      case TrendRange.year:
-        final h = adaptiveHistory(
-          firstDay: firstDay,
-          today: today,
-          value: (d) => task.activeOn(d) ? f(d) : null,
-          months: context.s.months,
-        );
-        return (h.values, h.labels);
-    }
-  }
-
-  DateTime _taskFirstDay(AppData data, Task task) => task.createdOn != null
-      ? Dates.dayOf(task.createdOn!)
-      : data.firstLoggedDay;
-
-  (List<double?>, List<String>) _numberSeries(
-          AppData data, Task task, TrendRange range, DateTime today) =>
-      _domainSeries(task, range, today, (d) => data.valueOf(task, d),
-          _taskFirstDay(data, task));
-
-  (List<double?>, List<String>) _absSeries(
-          AppData data, Task task, TrendRange range, DateTime today) =>
-      _domainSeries(task, range, today,
-          (d) => data.abstinenceRewardOn(task, d), _taskFirstDay(data, task));
-
-  /// Serie bonus aggregato: bonus costanza effettivo (%) per giorno (tutti i giorni, nessun dominio).
-  (List<double?>, List<String>) _bonusSeries(
-      AppData data, TrendRange range, DateTime today) {
-    double b(DateTime d) => data.dayBonusEffective(d) * 100;
-    switch (range) {
-      case TrendRange.week:
-        final days = _daysBack(7, today);
-        return ([for (final d in days) b(d)],
-            [for (final d in days) context.s.daysShort[Dates.weekdayIndex(d)]]);
-      case TrendRange.month:
-        return _twoDaySeries(today, 30, (d) => b(d), monthLabels: false);
-      case TrendRange.year:
-        final h = adaptiveHistory(
-          firstDay: data.firstLoggedDay,
-          today: today,
-          value: (d) => b(d),
-          months: context.s.months,
-        );
-        return (h.values, h.labels);
-    }
-  }
-
-  /// Candele da 2 giorni sugli ultimi [totalDays] (coerente con la Home):
-  /// media dei valori non-null di ogni coppia. Etichetta il numero del giorno
-  /// (~ogni 3 candele) oppure l'iniziale del mese (~ogni 15) sul 12 mesi.
-  (List<double?>, List<String>) _twoDaySeries(
-      DateTime today, int totalDays, double? Function(DateTime) f,
-      {required bool monthLabels}) {
-    final nBuckets = (totalDays / 2).ceil();
-    final labelEvery = monthLabels ? 15 : 3;
-    final values = <double?>[];
-    final labels = <String>[];
-    for (var b = nBuckets - 1; b >= 0; b--) {
-      final d0 = Dates.addDays(today, -(b * 2));
-      final d1 = Dates.addDays(today, -(b * 2 + 1));
-      var sum = 0.0;
-      var n = 0;
-      for (final d in [d0, d1]) {
-        final v = f(d);
-        if (v != null) {
-          sum += v;
-          n++;
-        }
-      }
-      values.add(n == 0 ? null : sum / n);
-      labels.add(b % labelEvery != 0
-          ? ''
-          : (monthLabels
-              ? context.s.months[d0.month - 1].substring(0, 1).toUpperCase()
-              : '${d1.day}'));
-    }
-    return (values, labels);
+  /// Serie di una task: solo i giorni in cui era prevista E l'utente c'era.
+  /// I giorni non previsti non sono un buco; quelli previsti ma senza
+  /// presenza sono esclusi e segnati come taglio.
+  List<DayPoint> _domainPoints(
+      AppData data, Task task, double Function(DateTime) f) {
+    final first = task.createdOn != null
+        ? Dates.dayOf(task.createdOn!)
+        : data.firstLoggedDay;
+    final today = Dates.today();
+    return buildDayPoints(
+      first: first,
+      last: today,
+      expected: task.activeOn,
+      value: (d) => task.activeOn(d) &&
+              (data.wasPresent(d) || Dates.key(d) == Dates.key(today))
+          ? f(d)
+          : null,
+    );
   }
 
   // ---------- widget di supporto ----------

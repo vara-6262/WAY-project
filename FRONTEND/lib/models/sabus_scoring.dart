@@ -407,7 +407,7 @@ extension SabusScoring on AppData {
     var day = Dates.today();
     for (var i = 0; i < 400 && out.length < max; i++) {
       if (floor != null && day.isBefore(Dates.dayOf(floor))) break;
-      if (wasPresent(day) && appliesOn(t, day)) {
+      if (wasPresent(day) && inScopeOn(t, day) && appliesOn(t, day)) {
         if (taskCounts(t, day)) {
           out.add(day);
         } else if (i != 0) {
@@ -756,7 +756,7 @@ extension SabusScoring on AppData {
         day = Dates.addDays(day, -1);
         continue;
       }
-      if (appliesOn(t, day)) {
+      if (inScopeOn(t, day) && appliesOn(t, day)) {
         if (taskCounts(t, day)) {
           streak++;
         } else {
@@ -946,15 +946,26 @@ extension SabusScoring on AppData {
     if (t.archived) return null;
     if (!wasPresent(day)) return null; // giorno assente = freeze, neutro
     if (!existsOn(t, day)) return null;
-    if (t.kind == TaskKind.abstinence) return taskCounts(t, day);
-    if (t.period == DomainPeriod.weekly) {
+    if (t.period == DomainPeriod.weekly && t.kind != TaskKind.abstinence) {
       if (day.weekday != DateTime.sunday) return null;
       final monday = Dates.mondayOf(day);
+      if (!weekInScope(t, monday)) return null;
       if (!weekHasScheduled(t, monday)) return null;
       return weekCounted(t, monday);
     }
+    // Fuori scope (ambiente non attivo quel giorno) = neutro.
+    if (!inScopeOn(t, day)) return null;
+    if (t.kind == TaskKind.abstinence) return taskCounts(t, day);
     if (!appliesOn(t, day)) return null;
     return taskCounts(t, day);
+  }
+
+  /// La task settimanale e' stata in scope almeno un giorno della settimana?
+  bool weekInScope(Task t, DateTime monday) {
+    for (var i = 0; i < 7; i++) {
+      if (inScopeOn(t, Dates.addDays(monday, i))) return true;
+    }
+    return false;
   }
 
   /// Ruggine ricalcolata foldando lo storico recente (fino a IERI), invece di
@@ -1007,6 +1018,7 @@ extension SabusScoring on AppData {
         r = r - rustRepairK * repairBoost(t, today);
       }
     } else if (wasPresent(today) &&
+        inScopeOn(t, today) &&
         appliesOn(t, today) &&
         !taskCounts(t, today) &&
         windowPassedToday(t)) {

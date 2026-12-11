@@ -67,6 +67,7 @@ class AppData {
     this.presentDays = const {},
     this.doneAt = const {},
     this.pausedPackIds = const {},
+    this.scopeDays = const {},
   });
 
   final List<Task> tasks;
@@ -113,6 +114,12 @@ class AppData {
   /// Pack applicati ma SOSPESI (toggle off): le loro task restano salvate ma
   /// escono dallo scope (lo streak si congela, come la dormienza).
   final Set<String> pausedPackIds;
+
+  /// dataKey -> id delle task che quel giorno sono state IN SCOPE (ambiente
+  /// attivo, Core, pack) almeno per un momento. Serve alla ruggine: una task di
+  /// un ambiente in cui non sei stato non e' un'occorrenza mancata. I giorni
+  /// senza registrazione (salvataggi vecchi) valgono come "in scope".
+  final Map<String, List<String>> scopeDays;
 
   /// Collega le ancore condivise tra pack, una volta per tutte:
   /// - se piu' task portano lo stesso anchorKey ne resta una (quella scelta in
@@ -183,6 +190,7 @@ class AppData {
     Set<String>? presentDays,
     Map<String, Map<String, int>>? doneAt,
     Set<String>? pausedPackIds,
+    Map<String, List<String>>? scopeDays,
   }) {
     return AppData(
       tasks: tasks ?? this.tasks,
@@ -202,6 +210,7 @@ class AppData {
       presentDays: presentDays ?? this.presentDays,
       doneAt: doneAt ?? this.doneAt,
       pausedPackIds: pausedPackIds ?? this.pausedPackIds,
+      scopeDays: scopeDays ?? this.scopeDays,
     );
   }
 
@@ -226,6 +235,7 @@ class AppData {
           (day, m) => MapEntry(day, m.map((k, v) => MapEntry(k, v))),
         ),
         'pausedPackIds': pausedPackIds.toList(),
+        'scopeDays': scopeDays,
       };
 
   factory AppData.fromJson(Map<String, dynamic> j) {
@@ -280,6 +290,10 @@ class AppData {
       pausedPackIds: ((j['pausedPackIds'] as List<dynamic>? ?? const [])
           .map((e) => e as String)
           .toSet()),
+      scopeDays: (j['scopeDays'] as Map<String, dynamic>? ?? const {}).map(
+        (day, ids) => MapEntry(
+            day, (ids as List<dynamic>).map((e) => e as String).toList()),
+      ),
     ).linkAnchors(
       // Scelte di primaria dei salvataggi vecchi: decidono quale doppione resta.
       primary: (j['anchorPrimary'] as Map<String, dynamic>? ?? const {})
@@ -353,6 +367,35 @@ extension AppStats on AppData {
       {for (final t in tasks) if (t.packId != null) t.packId!};
 
   /// Le task installate da un dato pack.
+  /// La task era in scope in [day]? Oggi: scope attuale o gia' registrato.
+  /// Giorni passati senza registrazione (dati vecchi): si', come prima.
+  bool inScopeOn(Task t, DateTime day) {
+    final k = Dates.key(day);
+    final rec = scopeDays[k];
+    if (k == Dates.key(Dates.today())) {
+      if (rec != null && rec.contains(t.id)) return true;
+      return tasksInScope().any((x) => x.id == t.id);
+    }
+    return rec == null || rec.contains(t.id);
+  }
+
+  /// Registra lo scope attuale nel giorno di oggi (unione con quello gia'
+  /// registrato). Tiene solo gli ultimi [keepDays] giorni.
+  AppData withScopeRecorded({int keepDays = 120}) {
+    final k = Dates.key(Dates.today());
+    final now = tasksInScope().map((t) => t.id);
+    final prev = scopeDays[k] ?? const <String>[];
+    final merged = {...prev, ...now};
+    if (merged.length == prev.length && scopeDays.containsKey(k)) return this;
+    final cutoff = Dates.key(Dates.addDays(Dates.today(), -keepDays));
+    final next = <String, List<String>>{
+      for (final e in scopeDays.entries)
+        if (e.key.compareTo(cutoff) >= 0) e.key: e.value,
+      k: merged.toList(),
+    };
+    return copyWith(scopeDays: next);
+  }
+
   List<Task> tasksOfPack(String packId) =>
       tasks.where((t) => t.packId == packId).toList(growable: false);
 

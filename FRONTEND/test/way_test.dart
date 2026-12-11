@@ -10,6 +10,7 @@ import 'package:way/models/app_data.dart';
 import 'package:way/models/models.dart';
 import 'package:way/models/sabus_scoring.dart';
 import 'package:way/data/icon_keywords.dart';
+import 'package:way/widgets/day_chart.dart';
 
 void main() {
   test('la difficolta segue il livello', () {
@@ -632,6 +633,114 @@ void main() {
       expect(d.evolvePending(t), isTrue);
       expect(d.tasksForFilter(HomeFilter.disponibili).map((x) => x.id),
           contains('n'));
+    });
+  });
+
+  group('salute: le task fuori scope non arrugginiscono', () {
+    final today = Dates.today();
+    Task mk(String id, {List<int> days = const [0, 1, 2, 3, 4, 5, 6]}) => Task(
+          id: id,
+          name: id,
+          iconKey: 'check',
+          description: '',
+          days: days,
+          criteria: const [],
+          kind: TaskKind.complete,
+          reward: RewardCurve.linear,
+          target: 1,
+          start: 0,
+          end: 1,
+          createdOn: Dates.addDays(today, -10),
+          streakSince: Dates.addDays(today, -10),
+          level: 0,
+        );
+    // Ultimi 6 giorni presenti; si fa solo la task "a" (nell'ambiente attivo).
+    AppData base(Task a, Task b, {Map<String, List<String>>? scope}) {
+      final log = <String, Map<String, double>>{};
+      for (var i = 1; i <= 6; i++) {
+        log[Dates.key(Dates.addDays(today, -i))] = {a.id: 1};
+      }
+      return buildEmptyData().copyWith(
+        tasks: [a, b],
+        coreIds: const [],
+        places: [
+          Place(id: 'p1', name: 'Casa', glyphKey: 'home', description: '', useCore: false, taskIds: [a.id]),
+          Place(id: 'p2', name: 'Ufficio', glyphKey: 'home', description: '', useCore: false, taskIds: [b.id]),
+        ],
+        activePlaceId: 'p1',
+        log: log,
+        presentDays: log.keys.toSet(),
+        scopeDays: scope,
+        onboarding: OnboardingState.finished,
+      );
+    }
+
+    test('una task di un ambiente non attivo resta in salute', () {
+      final a = mk('a'), b = mk('b');
+      final scope = {
+        for (var i = 1; i <= 6; i++)
+          Dates.key(Dates.addDays(today, -i)): ['a'],
+      };
+      final d = base(a, b, scope: scope);
+      expect(d.foldRust(b), 0);
+      expect(d.healthOn(b, Dates.addDays(today, -1)), 1.0);
+    });
+
+    test('se era in scope e non e fatta, arrugginisce', () {
+      final a = mk('a'), b = mk('b');
+      final scope = {
+        for (var i = 1; i <= 6; i++)
+          Dates.key(Dates.addDays(today, -i)): ['a', 'b'],
+      };
+      expect(base(a, b, scope: scope).foldRust(b), greaterThan(0));
+    });
+
+    test('i giorni non previsti non arrugginiscono', () {
+      final a = mk('a');
+      // Prevista solo in un giorno della settimana che non e' tra gli ultimi 6.
+      final skip = Dates.weekdayIndex(today);
+      final b = mk('b', days: [skip]);
+      final scope = {
+        for (var i = 1; i <= 6; i++)
+          Dates.key(Dates.addDays(today, -i)): ['a', 'b'],
+      };
+      expect(base(a, b, scope: scope).foldRust(b), 0);
+    });
+
+    test('lo scope di oggi si registra e si serializza', () {
+      final a = mk('a'), b = mk('b');
+      final d = base(a, b).withScopeRecorded();
+      expect(d.scopeDays[Dates.key(today)], ['a']);
+      final back = AppData.fromJson(d.toJson());
+      expect(back.scopeDays[Dates.key(today)], ['a']);
+      // Cambio ambiente in giornata: lo scope si somma.
+      final d2 = d.copyWith(activePlaceId: 'p2').withScopeRecorded();
+      expect(d2.scopeDays[Dates.key(today)]!.toSet(), {'a', 'b'});
+    });
+  });
+
+  group('grafico: un punto per giorno, i giorni senza dati esclusi', () {
+    final d0 = DateTime(2026, 12, 1);
+    test('i buchi diventano un taglio con i giorni mancanti', () {
+      final pts = buildDayPoints(
+        first: d0,
+        last: DateTime(2026, 12, 8),
+        value: (d) => (d.day == 3 || d.day == 4 || d.day == 5) ? null : 50,
+      );
+      expect(pts.map((p) => p.day.day), [1, 2, 6, 7, 8]);
+      expect(pts[2].cutBefore, 3);
+      expect(pts.where((p) => p.cutBefore > 0).length, 1);
+    });
+
+    test('i giorni non previsti non sono un taglio', () {
+      final pts = buildDayPoints(
+        first: d0,
+        last: DateTime(2026, 12, 7),
+        expected: (d) => d.day.isOdd,
+        value: (d) => d.day.isOdd ? 10 : null,
+      );
+      expect(pts.length, 4);
+      expect(pts.every((p) => p.cutBefore == 0), isTrue);
     });
   });
 }

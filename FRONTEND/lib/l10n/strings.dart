@@ -64,6 +64,8 @@ class S {
   String get upgradeToNumber => _p('Misura una quantità (diventa number)',
       'Track a quantity (make it a number)', 'Mide una cantidad (pasa a número)',
       'Mesurer une quantité (devient nombre)');
+  String get keepAsCheck => _p('Lasciala a spunta', 'Keep it as a check',
+      'Déjala como casilla', 'La garder en case à cocher');
   String get companionCaps => _p('NUOVA TASK NELL’AMBIENTE',
       'NEW TASK IN THE ENVIRONMENT', 'NUEVA TAREA EN EL ENTORNO',
       'NOUVELLE TÂCHE DANS L’ENVIRONNEMENT');
@@ -388,21 +390,18 @@ class S {
   String doneOfTotal(int done, int total) => _p('$done su $total completate',
       '$done of $total done', '$done de $total hechas', '$done sur $total faites');
   // Level up anticipato e celebrazione dello sblocco.
-  String earlyProgress(int days, int need, String marginText) => _p(
-      'Anticipato $days/$need · 100% salute$marginText',
-      'Early $days/$need · 100% health$marginText',
-      'Anticipada $days/$need · 100% salud$marginText',
-      'Anticipé $days/$need · 100 % santé$marginText');
-  String get earlyMarginOver => _p(' + oltre 150% del target',
-      ' + over 150% of target', ' + más del 150% del objetivo',
-      ' + plus de 150 % de la cible');
-  String get earlyMarginWindow => _p(' + primo 30% della finestra',
-      ' + first 30% of the window', ' + primer 30% de la ventana',
-      ' + premiers 30 % de la fenêtre');
-  String get earlyMarginEither => _p(' + 150% o primo 30% della finestra',
-      ' + 150% or first 30% of the window',
-      ' + 150% o primer 30% de la ventana',
-      ' + 150 % ou premiers 30 % de la fenêtre');
+  String earlyShort(int days, int need) => _p('Anticipato $days/$need',
+      'Early $days/$need', 'Anticipada $days/$need', 'Anticipé $days/$need');
+  String get reasonEither => _p(
+      'Ogni giorno oltre il 150% del target o nel primo 30% della finestra',
+      'Every day over 150% of the target or in the first 30% of the window',
+      'Cada día por encima del 150% del objetivo o en el primer 30% de la ventana',
+      'Chaque jour au-delà de 150 % de la cible ou dans les premiers 30 % de la fenêtre');
+  String get earlyInfoFoot => _p(
+      'Ogni pallino è un giorno che rispetta tutto. Quando sono pieni puoi salire prima. Un giorno che non vale li svuota.',
+      'Each dot is a day that meets everything. When they are full you can level up early. A day that misses empties them.',
+      'Cada punto es un día que cumple todo. Cuando están llenos puedes subir antes. Un día que falla los vacía.',
+      'Chaque point est un jour qui remplit tout. Quand ils sont pleins, tu peux monter plus tôt. Un jour manqué les vide.');
   String get earlyUnlockedLine => _p('Level up anticipato sbloccato',
       'Early level up unlocked', 'Subida anticipada desbloqueada',
       'Montée anticipée débloquée');
@@ -536,6 +535,13 @@ class S {
   String get modeAbstinence =>
       _p('Astinenze', 'Abstinences', 'Abstinencias', 'Abstinences');
   String get modeBonus => 'Bonus';
+  String get backToToday => _p('Oggi', 'Today', 'Hoy', 'Aujourd’hui');
+  String daysCut(int n) => _p('${n}g', '${n}d', '${n}d', '${n}j');
+  String get chartScrollHint => _p(
+      'Un punto per giorno, ultime due settimane. Trascina verso destra per tornare indietro nel tempo. I giorni senza dati sono esclusi: il tratteggio verticale segna il taglio e quanti giorni mancano.',
+      'One point per day, last two weeks. Drag right to go back in time. Days without data are left out: the dashed vertical line marks the cut and how many days are missing.',
+      'Un punto por día, últimas dos semanas. Arrastra a la derecha para ir atrás en el tiempo. Los días sin datos se excluyen: la línea discontinua vertical marca el corte y cuántos días faltan.',
+      'Un point par jour, deux dernières semaines. Glisse vers la droite pour remonter le temps. Les jours sans données sont exclus : le trait vertical en pointillé marque la coupure et le nombre de jours manquants.');
   String get rangeWeek => _p('7 giorni', '7 days', '7 días', '7 jours');
   String get rangeMonth => _p('30 giorni', '30 days', '30 días', '30 jours');
   String get rangeYear => _p('Storico', 'All', 'Histórico', 'Historique');
