@@ -126,7 +126,7 @@ class AppController extends Notifier<AppData> {
   Timer? _backupTimer;
 
   void _write(AppData next) {
-    final reconciled = _reconcileDormancy(next);
+    final reconciled = _reconcileDormancy(next).withScopeRecorded();
     state = reconciled;
     final prefs = ref.read(prefsProvider);
     // Salvataggio non atteso: la UI non deve mai fermarsi per una scrittura.
@@ -287,6 +287,12 @@ class AppController extends Notifier<AppData> {
       for (final t in d.tasks) {
         if (t.archived) continue;
         if (!d.existsOn(t, day)) continue; // non esisteva ancora
+        // Fuori scope quel giorno (ambiente non attivo): neutro, niente fail.
+        if (t.period == DomainPeriod.weekly && t.kind != TaskKind.abstinence) {
+          if (!d.weekInScope(t, Dates.mondayOf(day))) continue;
+        } else if (!d.inScopeOn(t, day)) {
+          continue;
+        }
         bool? counted; // null = oggi non e' un'occorrenza valutata
         if (t.kind == TaskKind.abstinence) {
           // L'astinenza non usa succ/fail (ha la sua curva), ma arrugginisce se

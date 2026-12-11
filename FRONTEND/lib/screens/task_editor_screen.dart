@@ -323,6 +323,10 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
                   ],
 
                   // ---- ALTRE OPZIONI ----
+                  // Nel level up il tipo non si cambia da qui: l'unico cambio
+                  // sensato (spunta -> number) sta gia' nella card del target
+                  // in alto. Gli altri cambi di tipo passano dalla modifica.
+                  if (!_isUpgrade) ...[
                   const SizedBox(height: 16),
                   GestureDetector(
                     onTap: () => setState(() => _advanced = !_advanced),
@@ -353,6 +357,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
                             decimal: true),
                       ),
                     ],
+                  ],
                   ],
 
                   // ---- TASK COMPAGNA (solo level up) ----
@@ -639,12 +644,26 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
         ),
       ]),
     );
-    if (_suggestedTarget == null) return box;
+    // Era a spunta e l'hai appena trasformata in number: si puo' tornare
+    // indietro da qui, senza cercare il tipo in fondo.
+    final converted = _task?.kind == TaskKind.complete;
+    if (_suggestedTarget == null && !converted) return box;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       box,
-      const SizedBox(height: 6),
-      Text(context.s.suggestedTargetNote(fmtNum(_suggestedTarget!)),
-          style: WayFonts.mono(size: 10, color: c.easy)),
+      if (_suggestedTarget != null) ...[
+        const SizedBox(height: 6),
+        Text(context.s.suggestedTargetNote(fmtNum(_suggestedTarget!)),
+            style: WayFonts.mono(size: 10, color: c.easy)),
+      ],
+      if (converted) ...[
+        const SizedBox(height: 8),
+        GestureDetector(
+          onTap: () => setState(() => _kind = TaskKind.complete),
+          child: Text(context.s.keepAsCheck,
+              style: WayFonts.ui(
+                  size: 12, weight: FontWeight.w700, color: c.inkFaint)),
+        ),
+      ],
     ]);
   }
 

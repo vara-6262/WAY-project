@@ -8,8 +8,8 @@ import '../l10n/strings.dart';
 import '../models/sabus_scoring.dart';
 import 'account_screen.dart';
 import 'review_screen.dart';
+import '../sheets/sheets.dart' show showAppSheet, SheetTitle;
 import 'task_editor_screen.dart';
-import '../data/chart_agg.dart';
 import 'pack_upgrade_screen.dart';
 import '../fx/anchors.dart';
 import '../fx/fx_controller.dart';
@@ -20,7 +20,7 @@ import '../state/providers.dart';
 import '../theme/way_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/progress_ring.dart';
-import '../widgets/line_chart.dart';
+import '../widgets/day_chart.dart';
 import '../widgets/rust_bonus_card.dart';
 import '../widgets/rust_dot.dart';
 
@@ -447,61 +447,20 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
     final data = widget.data;
     final c = context.c;
     final today = Dates.today();
-    final values = <double?>[]; // % del giorno (bonus effettivo incluso)
-    final base = <double?>[]; //   % senza bonus
-    final labels = <String>[];
-    double? dayVal(DateTime day) => data.dayPercentSabus(day)?.toDouble();
-    double? dayBase(DateTime day) => data.dayBasePct(day);
-    double? avg(Iterable<double?> xs) {
-      final v = xs.whereType<double>().toList();
-      return v.isEmpty ? null : v.reduce((a, b) => a + b) / v.length;
-    }
-
-    switch (data.range) {
-      case TrendRange.week:
-        for (var i = 6; i >= 0; i--) {
-          final day = Dates.addDays(today, -i);
-          values.add(dayVal(day));
-          base.add(dayBase(day));
-          labels.add(context.s.daysShort[Dates.weekdayIndex(day)]);
-        }
-      case TrendRange.month:
-        // Candele da 2 giorni: 30 giorni -> 15 punti.
-        for (var b = 14; b >= 0; b--) {
-          final d0 = Dates.addDays(today, -(b * 2));
-          final d1 = Dates.addDays(today, -(b * 2 + 1));
-          final days = b == 0 ? [d0] : [d0, d1];
-          values.add(avg(days.map(dayVal)));
-          base.add(avg(days.map(dayBase)));
-          labels.add(b % 3 == 0 ? '${(b == 0 ? d0 : d1).day}' : '');
-        }
-      case TrendRange.year:
-        final hist = adaptiveHistory(
-          firstDay: data.firstLoggedDay,
-          today: today,
-          value: dayVal,
-          months: context.s.months,
-        );
-        final histBase = adaptiveHistory(
-          firstDay: data.firstLoggedDay,
-          today: today,
-          value: dayBase,
-          months: context.s.months,
-        );
-        values.addAll(hist.values);
-        base.addAll(histBase.values);
-        labels.addAll(hist.labels);
-    }
-    // Colore per punto: quanta parte del punteggio viene dal bonus.
-    final colors = <Color?>[
-      for (var i = 0; i < values.length; i++)
-        () {
-          final v = values[i];
-          final b = i < base.length ? base[i] : null;
-          if (v == null || b == null || v <= 0) return null;
-          return bonusShareColor(c, ((v - b) / v).clamp(0.0, 1.0));
-        }(),
-    ];
+    // Un punto per giorno con dato (mai medie): finestra fissa di due
+    // settimane, scorrevole all'indietro. I giorni senza dato sono esclusi e
+    // il taglio e' segnato nel grafico.
+    final points = buildDayPoints(
+      first: data.firstLoggedDay,
+      last: today,
+      value: (d) => data.dayPercentSabus(d)?.toDouble(),
+      // Colore per punto: quanta parte del punteggio viene dal bonus.
+      color: (d, v) {
+        final b = data.dayBasePct(d);
+        if (b == null || v <= 0) return null;
+        return bonusShareColor(c, ((v - b) / v).clamp(0.0, 1.0));
+      },
+    );
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
       decoration: BoxDecoration(
@@ -517,39 +476,17 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
           ),
           InfoButton(
             title: context.s.chartLegendTitle,
-            body: context.s.chartLegendBody,
+            body: '${context.s.chartLegendBody}\n\n${context.s.chartScrollHint}',
             extra: const ChartLegend(),
           ),
         ]),
-        const SizedBox(height: 2),
-        Segmented<TrendRange>(
-          values: TrendRange.values,
-          labels: TrendRange.values
-              .map((r) => switch (r) {
-                    TrendRange.week => context.s.rangeWeek,
-                    TrendRange.month => context.s.rangeMonth,
-                    TrendRange.year => context.s.rangeYear,
-                  })
-              .toList(),
-          selected: data.range,
-          onChanged: (r) => ref.read(appProvider.notifier).setRange(r),
-        ),
-        const SizedBox(height: 14),
-        AnimatedSwitcher(
-          duration: MediaQuery.of(context).disableAnimations
-              ? Duration.zero
-              : const Duration(milliseconds: 300),
-          child: SmoothLineChart(
-            key: ValueKey(data.range),
-            values: values,
-            pointColors: colors,
-            labels: labels,
-            // Stessa unita' dell'anello: la % del giorno, guida a 100%.
-            guide: 100,
-            guideLabel: '100%',
-            height: 140,
-            format: (v) => '${v.round()}%',
-          ),
+        ScrollDayChart(
+          points: points,
+          // Stessa unita' dell'anello: la % del giorno, guida a 100%.
+          guide: 100,
+          guideLabel: '100%',
+          height: 140,
+          format: (v) => '${v.round()}%',
         ),
       ]),
     );
@@ -1231,35 +1168,96 @@ Widget? _upgradeLine(BuildContext context, AppData data, Task task) {
   // margine richiesto. Mostrato solo se anticipare ha senso (soglia lunga).
   final showEarly = !early && prog.days > 0 && base > prog.need;
   if (!showEarly) return barRow;
-  final margin = switch (prog.margin) {
-    EarlyMargin.none => '',
-    EarlyMargin.overTarget => context.s.earlyMarginOver,
-    EarlyMargin.window => context.s.earlyMarginWindow,
-    EarlyMargin.overOrWindow => context.s.earlyMarginEither,
-  };
+  // Pallini + conteggio; la regola completa sta dietro la (i), non in riga.
   return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     bar,
-    const SizedBox(height: 6),
-    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      for (var i = 0; i < prog.need; i++)
-        Container(
-          width: 7,
-          height: 7,
-          margin: const EdgeInsets.only(right: 3, top: 3),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: i < prog.days ? c.easy : Colors.transparent,
-            border: Border.all(
-                color: i < prog.days ? c.easy : c.inkFaint.withValues(alpha: 0.5)),
-          ),
+    const SizedBox(height: 4),
+    GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _showEarlyInfo(context, prog.need, prog.margin),
+      child: Semantics(
+        button: true,
+        label: context.s.earlyShort(prog.days, prog.need),
+        excludeSemantics: true,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(children: [
+            Icon(Icons.bolt_rounded, size: 12, color: c.easy),
+            const SizedBox(width: 3),
+            for (var i = 0; i < prog.need; i++)
+              Container(
+                width: 7,
+                height: 7,
+                margin: const EdgeInsets.only(right: 3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: i < prog.days ? c.easy : Colors.transparent,
+                  border: Border.all(
+                      color: i < prog.days
+                          ? c.easy
+                          : c.inkFaint.withValues(alpha: 0.5)),
+                ),
+              ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text('${prog.days}/${prog.need}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: WayFonts.mono(size: 9.5, color: c.inkSoft)),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.info_outline_rounded, size: 13, color: c.inkFaint),
+          ]),
         ),
-      const SizedBox(width: 5),
-      Expanded(
-        child: Text(context.s.earlyProgress(prog.days, prog.need, margin),
-            style: WayFonts.mono(size: 9.5, color: c.inkSoft)),
       ),
-    ]),
+    ),
   ]);
+}
+
+/// La regola del level up anticipato, spiegata a righe con un'icona per
+/// condizione invece che come formula in una riga sola.
+void _showEarlyInfo(BuildContext context, int need, EarlyMargin margin) {
+  showAppSheet<void>(context, builder: (ctx) {
+    final c = context.c;
+    final s = context.s;
+    Widget row(IconData icon, String text) => Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Row(children: [
+            Container(
+              width: 30,
+              height: 30,
+              alignment: Alignment.center,
+              decoration:
+                  BoxDecoration(color: c.easyTint, shape: BoxShape.circle),
+              child: Icon(icon, size: 16, color: c.easy),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+                child: Text(text,
+                    style: WayFonts.ui(size: 13.5, color: c.ink))),
+          ]),
+        );
+    final marginRow = switch (margin) {
+      EarlyMargin.none => null,
+      EarlyMargin.overTarget => row(Icons.trending_up_rounded, s.reasonOverTarget),
+      EarlyMargin.window => row(Icons.schedule_rounded, s.reasonWindow),
+      EarlyMargin.overOrWindow => row(Icons.trending_up_rounded, s.reasonEither),
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SheetTitle(s.unlockEyebrowEarly),
+        const SizedBox(height: 14),
+        row(Icons.favorite_rounded, s.reasonHealthDays(need)),
+        if (marginRow != null) marginRow,
+        const SizedBox(height: 2),
+        Text(s.earlyInfoFoot,
+            style: WayFonts.ui(size: 12.5, color: c.inkSoft)),
+        const SizedBox(height: 8),
+      ],
+    );
+  });
 }
 
 /// "Sali prima": il level up anticipato e' sbloccato. Pillola piena che
