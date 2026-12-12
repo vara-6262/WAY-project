@@ -260,16 +260,17 @@ class S {
   String get chartLegendTitle => _p('Colori del grafico', 'Chart colors',
       'Colores del gráfico', 'Couleurs du graphique');
   String get chartLegendBody => _p(
-      'Il colore dice quanta parte del punteggio di quel giorno viene dal bonus.',
-      'The color shows how much of that day’s score comes from the bonus.',
-      'El color indica qué parte de la puntuación de ese día viene del bonus.',
-      'La couleur indique quelle part du score du jour vient du bonus.');
+      'Il colore dice quanto bonus attivo avevi quel giorno (al netto della ruggine).',
+      'The color shows how much active bonus you had that day (after rust).',
+      'El color indica cuánto bonus activo tenías ese día (descontado el óxido).',
+      'La couleur indique le bonus actif ce jour-là (après la rouille).');
   String get legendHabits =>
-      _p('Solo abitudini', 'Habits only', 'Solo hábitos', 'Habitudes seules');
+      _p('Nessun bonus', 'No bonus', 'Sin bonus', 'Pas de bonus');
   String get legendHalf =>
-      _p('~20% dal bonus', '~20% from bonus', '~20% del bonus', '~20 % du bonus');
+      _p('Bonus +15%', 'Bonus +15%', 'Bonus +15%', 'Bonus +15 %');
   String get legendBonus =>
-      _p('40%+ dal bonus', '40%+ from bonus', '40%+ del bonus', '40 %+ du bonus');
+      _p('Bonus +30% o più', 'Bonus +30% or more', 'Bonus +30% o más',
+      'Bonus +30 % ou plus');
   String get ringLegendBase =>
       _p('Abitudini fatte', 'Habits done', 'Hábitos hechos', 'Habitudes faites');
 

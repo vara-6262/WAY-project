@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/dates.dart';
+import '../data/day_cache.dart';
 import '../data/glyphs.dart';
 import '../l10n/strings.dart';
 import '../models/sabus_scoring.dart';
@@ -455,12 +456,11 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
     final points = buildDayPoints(
       first: data.firstLoggedDay,
       last: today,
-      value: data.dayTotalPoints,
-      // Colore per punto: quanta parte dei punti viene dal bonus.
+      value: (d) => DayStatCache.of(data, d)?.points,
+      // Colore per punto: quanto bonus effettivo aveva quel giorno.
       color: (d, v) {
-        final b = data.dayBonusEffective(d);
         if (v <= 0) return null;
-        return bonusShareColor(c, (b / (1 + b)).clamp(0.0, 1.0));
+        return bonusColor(c, DayStatCache.of(data, d)?.bonus ?? 0);
       },
     );
     final best = points.isEmpty
