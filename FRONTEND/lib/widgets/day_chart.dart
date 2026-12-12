@@ -49,8 +49,8 @@ List<DayPoint> buildDayPoints({
   return out;
 }
 
-/// Punti a schermo nel grafico (tre settimane a un giorno per punto).
-const int kChartWindow = 21;
+/// Punti a schermo nel grafico (40 giorni a un giorno per punto).
+const int kChartWindow = 40;
 
 /// Livelli di aggregazione (giorni con dato per punto) offerti dallo slider.
 const List<int> kAggLevels = [1, 2, 3, 5, 7, 14, 30, 60, 90];

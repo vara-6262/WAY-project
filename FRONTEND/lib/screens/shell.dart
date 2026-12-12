@@ -97,6 +97,21 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
   final _controller = PageController();
   int _index = 0;
 
+  /// Le pagine si creano UNA volta e restano vive: prima cambiare scheda
+  /// ricreava la Home (setState di onPageChanged a meta' animazione) e la
+  /// ricostruiva da zero al ritorno, ricalcolando grafico e card proprio
+  /// mentre la pagina scorreva.
+  late final List<Widget> _pages = [
+    _KeepAlive(
+      child: HomeScreen(onOpenPlaces: () {
+        ref.read(habitsViewProvider.notifier).state = HabitsView.places;
+        goTo(1);
+      }),
+    ),
+    const _KeepAlive(child: HabitsScreen()),
+    const _KeepAlive(child: TrendScreen()),
+  ];
+
   /// Today dipende dall'ora (finestre che si chiudono, mezzanotte): senza un
   /// cambio di stato non si ridisegnava. Un battito al minuto e il ritorno
   /// in primo piano lo tengono aggiornato da solo.
@@ -191,15 +206,7 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
             child: PageView(
               controller: _controller,
               onPageChanged: (i) => setState(() => _index = i),
-              children: [
-                HomeScreen(onOpenPlaces: () {
-                  ref.read(habitsViewProvider.notifier).state =
-                      HabitsView.places;
-                  goTo(1);
-                }),
-                const HabitsScreen(),
-                const TrendScreen(),
-              ],
+              children: _pages,
             ),
           ),
           // Il tutorial sta sopra le schermate ma sotto il feedback: puo'
@@ -220,6 +227,28 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
       bottomNavigationBar:
           onboardingFull ? null : _TabBar(index: _index, onTap: goTo),
     );
+  }
+}
+
+/// Tiene viva una pagina del PageView (niente ricostruzione al ritorno) e
+/// la isola nel repaint mentre scorre.
+class _KeepAlive extends StatefulWidget {
+  const _KeepAlive({required this.child});
+  final Widget child;
+
+  @override
+  State<_KeepAlive> createState() => _KeepAliveState();
+}
+
+class _KeepAliveState extends State<_KeepAlive>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return RepaintBoundary(child: widget.child);
   }
 }
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/dates.dart';
+import '../data/day_cache.dart';
 import '../l10n/strings.dart';
 import '../models/app_data.dart';
 import '../models/models.dart';
@@ -275,9 +276,10 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
     final pts = buildDayPoints(
       first: data.firstLoggedDay,
       last: today,
-      value: (d) => data.dayPercentSabus(d) == null
-          ? null
-          : data.dayBonusEffective(d) * 100,
+      value: (d) {
+        final st = DayStatCache.of(data, d);
+        return st == null ? null : st.bonus * 100;
+      },
     );
     final present = _visibleValues(pts);
     final avg =
