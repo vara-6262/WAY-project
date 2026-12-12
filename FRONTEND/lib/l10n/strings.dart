@@ -231,16 +231,16 @@ class S {
   String get bonusRustTitle =>
       _p('Bonus e ruggine', 'Bonus and rust', 'Bonus y óxido', 'Bonus et rouille');
   String get bonusRustInfo => _p(
-      'Il bonus nasce dalle serie (da 3 giorni di fila) e da quello che le number fanno oltre il target. Sale fino a +60%, con rendimenti decrescenti.\n\n'
+      'Il bonus nasce dalle serie (da 3 giorni di fila) e da quello che le number fanno oltre il target. Sale in modo lineare: veloce fino al 30%, poi a metà velocità fino al tetto del +60%.\n\n'
           'La ruggine lo mette in pausa: cresce quando salti una task e conta come somma, quindi una o due task trascurate bastano a fermarne gran parte.\n\n'
           'Per toglierla completa la task più volte di fila. Superare il target o farla subito dopo il trigger la toglie più in fretta.',
-      'The bonus comes from streaks (from 3 days in a row) and from what number tasks do beyond the target. It grows up to +60%, with diminishing returns.\n\n'
+      'The bonus comes from streaks (from 3 days in a row) and from what number tasks do beyond the target. It grows linearly: fast up to 30%, then at half speed up to the +60% cap.\n\n'
           'Rust pauses it: it grows when you skip a task and adds up, so one or two neglected tasks are enough to stop most of it.\n\n'
           'To remove it, complete the task several times in a row. Beating the target or doing it right after the trigger removes it faster.',
-      'El bonus nace de las rachas (desde 3 días seguidos) y de lo que las tareas numéricas hacen más allá del objetivo. Sube hasta +60%, con rendimientos decrecientes.\n\n'
+      'El bonus nace de las rachas (desde 3 días seguidos) y de lo que las tareas numéricas hacen más allá del objetivo. Sube de forma lineal: rápido hasta el 30%, luego a mitad de velocidad hasta el tope de +60%.\n\n'
           'El óxido lo pausa: crece cuando saltas una tarea y se suma, así que una o dos tareas descuidadas bastan para frenar gran parte.\n\n'
           'Para quitarlo, completa la tarea varias veces seguidas. Superar el objetivo o hacerla justo después del disparador lo quita más rápido.',
-      'Le bonus vient des séries (dès 3 jours d’affilée) et de ce que les tâches chiffrées font au-delà de l’objectif. Il monte jusqu’à +60 %, avec des rendements décroissants.\n\n'
+      'Le bonus vient des séries (dès 3 jours d’affilée) et de ce que les tâches chiffrées font au-delà de l’objectif. Il monte de façon linéaire : vite jusqu’à 30 %, puis deux fois moins vite jusqu’au plafond de +60 %.\n\n'
           'La rouille le met en pause : elle grandit quand tu sautes une tâche et s’additionne, donc une ou deux tâches négligées suffisent à en bloquer l’essentiel.\n\n'
           'Pour l’enlever, fais la tâche plusieurs fois d’affilée. Dépasser l’objectif ou la faire juste après le déclencheur l’enlève plus vite.');
   String bonusState(int active, int paused) => _p(
@@ -538,12 +538,14 @@ class S {
   String get backToToday => _p('Oggi', 'Today', 'Hoy', 'Aujourd’hui');
   String chartBest(String pts) =>
       _p('record $pts pt', 'best $pts pt', 'récord $pts pt', 'record $pts pt');
+  String perPoint(int n) => _p('1 punto = $n g', '1 point = $n d',
+      '1 punto = $n d', '1 point = $n j');
   String daysCut(int n) => _p('${n}g', '${n}d', '${n}d', '${n}j');
   String get chartScrollHint => _p(
-      'Punti del giorno, bonus incluso: a differenza della % non si riscalano con gli upgrade, e la scala è la stessa per tutto lo storico, così vedi la crescita nel tempo. La linea tratteggiata è il tuo record. Un punto per giorno, ultime due settimane. Trascina verso destra per tornare indietro nel tempo. I giorni senza dati sono esclusi: il tratteggio verticale segna il taglio e quanti giorni mancano.',
-      'Daily points, bonus included: unlike the % they do not rescale with upgrades, and the scale is the same across your whole history, so you see growth over time. The dashed line is your best day. One point per day, last two weeks. Drag right to go back in time. Days without data are left out: the dashed vertical line marks the cut and how many days are missing.',
-      'Puntos del día, bonus incluido: a diferencia del % no se reescalan con las mejoras, y la escala es la misma en todo el historial, así ves el crecimiento. La línea discontinua es tu récord. Un punto por día, últimas dos semanas. Arrastra a la derecha para ir atrás en el tiempo. Los días sin datos se excluyen: la línea discontinua vertical marca el corte y cuántos días faltan.',
-      'Points du jour, bonus inclus : contrairement au %, ils ne se recalibrent pas avec les montées, et l’échelle est la même sur tout l’historique, pour voir la progression. Le trait pointillé est ton record. Un point par jour, deux dernières semaines. Glisse vers la droite pour remonter le temps. Les jours sans données sont exclus : le trait vertical en pointillé marque la coupure et le nombre de jours manquants.');
+      'Punti del giorno, bonus incluso: a differenza della % non si riscalano con gli upgrade, e la scala è la stessa per tutto lo storico, così vedi la crescita nel tempo. La linea tratteggiata è il tuo record. Trascina verso destra per tornare indietro nel tempo. Lo slider sotto il grafico comprime lo storico: ogni punto diventa la media di più giorni, per una visione d’insieme. I giorni senza dati sono esclusi: il tratteggio verticale segna il taglio e quanti giorni mancano.',
+      'Daily points, bonus included: unlike the % they do not rescale with upgrades, and the scale is the same across your whole history, so you see growth over time. The dashed line is your best day. Drag right to go back in time. The slider below compresses the history: each point becomes the average of several days, for an overview. Days without data are left out: the dashed vertical line marks the cut and how many days are missing.',
+      'Puntos del día, bonus incluido: a diferencia del % no se reescalan con las mejoras, y la escala es la misma en todo el historial, así ves el crecimiento. La línea discontinua es tu récord. Arrastra a la derecha para ir atrás en el tiempo. El control bajo el gráfico comprime el historial: cada punto pasa a ser la media de varios días. Los días sin datos se excluyen: la línea discontinua vertical marca el corte y cuántos días faltan.',
+      'Points du jour, bonus inclus : contrairement au %, ils ne se recalibrent pas avec les montées, et l’échelle est la même sur tout l’historique, pour voir la progression. Le trait pointillé est ton record. Glisse vers la droite pour remonter le temps. Le curseur sous le graphique compresse l’historique : chaque point devient la moyenne de plusieurs jours. Les jours sans données sont exclus : le trait vertical en pointillé marque la coupure et le nombre de jours manquants.');
   String get rangeWeek => _p('7 giorni', '7 days', '7 días', '7 jours');
   String get rangeMonth => _p('30 giorni', '30 days', '30 días', '30 jours');
   String get rangeYear => _p('Storico', 'All', 'Histórico', 'Historique');

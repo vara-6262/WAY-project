@@ -9,7 +9,7 @@ import '../theme/way_theme.dart';
 /// pezzo che segue, in colore reward, e' la quota del bonus. Oltre il 100%
 /// il bonus fa un secondo giro sopra il primo invece di essere tagliato.
 /// L'arco e il numero si animano fino al nuovo valore.
-class ProgressRing extends StatelessWidget {
+class ProgressRing extends StatefulWidget {
   const ProgressRing(
       {super.key,
       required this.percent,
@@ -35,58 +35,126 @@ class ProgressRing extends StatelessWidget {
   final Color? markColor;
 
   @override
+  State<ProgressRing> createState() => _ProgressRingState();
+}
+
+/// Base e bonus si animano come DUE valori indipendenti, ciascuno dal punto
+/// in cui si trova adesso. Prima il bonus era ricavato come quota del totale
+/// animato con la proporzione NUOVA: quando cambiava il bonus la giunzione
+/// base/bonus saltava al primo frame e un nuovo tap ripartiva da un valore
+/// diverso da quello a schermo. Ora un cambio a meta' animazione riparte
+/// esattamente da dove sei, senza scatti.
+class _ProgressRingState extends State<ProgressRing>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 700),
+  )..addListener(() => setState(() {}));
+
+  double _fromBase = 0, _fromBonus = 0;
+  double _toBase = 0, _toBonus = 0;
+
+  static (double, double) _split(ProgressRing w) {
+    final bonus = w.bonus.clamp(0, w.percent < 0 ? 0 : w.percent).toDouble();
+    return (w.percent - bonus, bonus);
+  }
+
+  double get _t => Curves.easeOutCubic.transform(_ctl.value);
+  double get _base => _fromBase + (_toBase - _fromBase) * _t;
+  double get _bonus => _fromBonus + (_toBonus - _fromBonus) * _t;
+
+  @override
+  void initState() {
+    super.initState();
+    final (b, x) = _split(widget);
+    _toBase = b;
+    _toBonus = x;
+    _ctl.forward(from: 0);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.of(context).disableAnimations && _ctl.isAnimating) {
+      _ctl.stop();
+      _ctl.value = 1;
+    }
+  }
+
+  @override
+  void didUpdateWidget(ProgressRing old) {
+    super.didUpdateWidget(old);
+    final (nb, nx) = _split(widget);
+    if (nb == _toBase && nx == _toBonus) return;
+    _fromBase = _base;
+    _fromBonus = _bonus;
+    _toBase = nb;
+    _toBonus = nx;
+    if (MediaQuery.of(context).disableAnimations) {
+      _ctl.value = 1;
+    } else {
+      _ctl.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final noAnim = MediaQuery.of(context).disableAnimations;
+    final base = _base, bonus = _bonus;
+    final val = base + bonus;
+    final size = widget.size;
+    final ghost = widget.ghost;
     return SizedBox(
       width: size,
       height: size,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: percent.toDouble()),
-        duration: noAnim ? Duration.zero : const Duration(milliseconds: 520),
-        curve: Curves.easeOutCubic,
-        builder: (ctx, val, _) => Stack(
-          alignment: Alignment.center,
-          children: [
-            CustomPaint(
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          RepaintBoundary(
+            child: CustomPaint(
               size: Size(size, size),
               painter: _RingPainter(
                 percent: val,
-                bonus: percent <= 0
-                    ? 0
-                    : val * bonus.clamp(0, percent) / percent,
+                bonus: bonus,
                 track: c.surface3,
                 base: c.accent,
                 overflow: c.media,
-                ghost: (ghost != null && ghost! > percent)
-                    ? ghost!.toDouble()
+                ghost: (ghost != null && ghost > widget.percent)
+                    ? ghost.toDouble()
                     : null,
-                mark: mark?.toDouble(),
-                markColor: markColor ?? c.inkSoft,
+                mark: widget.mark?.toDouble(),
+                markColor: widget.markColor ?? c.inkSoft,
               ),
             ),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${val.round()}',
-                  style: WayFonts.display(
-                    size: 27,
-                    color: c.ink,
-                    letterSpacing: -1.1,
-                    height: 1,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  context.s.dayPctCaps,
-                  style: WayFonts.mono(
-                      size: 9, color: c.inkFaint, letterSpacing: 1.2),
-                ),
-              ],
-            ),
-          ],
-        ),
+          ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${val.round()}',
+                style: WayFonts.display(
+                  size: 27,
+                  color: c.ink,
+                  letterSpacing: -1.1,
+                  height: 1,
+                ).copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()]),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                context.s.dayPctCaps,
+                style: WayFonts.mono(
+                    size: 9, color: c.inkFaint, letterSpacing: 1.2),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
