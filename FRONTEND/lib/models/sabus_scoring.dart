@@ -890,6 +890,15 @@ extension SabusScoring on AppData {
     return ledger[key] ?? dayPoints(day);
   }
 
+  /// Punti del giorno, bonus costanza effettivo incluso: base * (1 + bonus).
+  /// A differenza della % non si riscala con gli upgrade, quindi nel tempo
+  /// mostra la crescita reale. null = nessun dato (giorno libero o assente).
+  double? dayTotalPoints(DateTime day) {
+    final base = _dayBase(day);
+    if (base == null) return null;
+    return base * (1 + dayBonusEffective(day));
+  }
+
   /// % del giorno (puo' superare 100 con misure oltre target e bonus):
   /// punti fatti (pesati da livello e ruggine) / punti previsti, piu' il bonus
   /// costanza effettivo. I giorni passati sono sigillati (niente ricalcolo).

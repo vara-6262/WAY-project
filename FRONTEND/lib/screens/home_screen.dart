@@ -450,17 +450,22 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
     // Un punto per giorno con dato (mai medie): finestra fissa di due
     // settimane, scorrevole all'indietro. I giorni senza dato sono esclusi e
     // il taglio e' segnato nel grafico.
+    // Punti del giorno (bonus incluso), non %: la % si riscala a ogni
+    // upgrade, i punti no, quindi la crescita nel lungo termine si vede.
     final points = buildDayPoints(
       first: data.firstLoggedDay,
       last: today,
-      value: (d) => data.dayPercentSabus(d)?.toDouble(),
-      // Colore per punto: quanta parte del punteggio viene dal bonus.
+      value: data.dayTotalPoints,
+      // Colore per punto: quanta parte dei punti viene dal bonus.
       color: (d, v) {
-        final b = data.dayBasePct(d);
-        if (b == null || v <= 0) return null;
-        return bonusShareColor(c, ((v - b) / v).clamp(0.0, 1.0));
+        final b = data.dayBonusEffective(d);
+        if (v <= 0) return null;
+        return bonusShareColor(c, (b / (1 + b)).clamp(0.0, 1.0));
       },
     );
+    final best = points.isEmpty
+        ? null
+        : points.map((p) => p.value).reduce((a, b) => a > b ? a : b);
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
       decoration: BoxDecoration(
@@ -482,16 +487,20 @@ class _ChartGlanceState extends ConsumerState<_ChartGlance> {
         ]),
         ScrollDayChart(
           points: points,
-          // Stessa unita' dell'anello: la % del giorno, guida a 100%.
-          guide: 100,
-          guideLabel: '100%',
+          // Scala fissa su tutto lo storico; la guida e' il record.
+          fixedScale: true,
+          guide: best,
+          guideLabel: best == null ? null : context.s.chartBest(_pts(best)),
           height: 140,
-          format: (v) => '${v.round()}%',
+          format: (v) => '${_pts(v)} pt',
         ),
       ]),
     );
   }
 }
+String _pts(double v) =>
+    v >= 10 ? v.round().toString() : v.toStringAsFixed(1);
+
 class _ReviewBanner extends StatelessWidget {
   const _ReviewBanner({required this.onOpen});
   final VoidCallback onOpen;

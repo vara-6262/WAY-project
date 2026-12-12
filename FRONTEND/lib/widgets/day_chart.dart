@@ -66,6 +66,7 @@ class ScrollDayChart extends StatefulWidget {
     this.color,
     this.onWindowChanged,
     this.emptyLabel,
+    this.fixedScale = false,
   });
 
   final List<DayPoint> points;
@@ -79,6 +80,10 @@ class ScrollDayChart extends StatefulWidget {
   /// Indici [start, end] (inclusi) dei punti visibili, per riassunti esterni.
   final void Function(int start, int end)? onWindowChanged;
   final String? emptyLabel;
+
+  /// Scala Y da 0 al massimo di TUTTO lo storico, uguale mentre scorri:
+  /// serve a confrontare periodi lontani (crescita nel lungo termine).
+  final bool fixedScale;
 
   @override
   State<ScrollDayChart> createState() => _ScrollDayChartState();
@@ -229,6 +234,7 @@ class _ScrollDayChartState extends State<ScrollDayChart> {
                           guide: widget.guide,
                           guideLabel: widget.guideLabel,
                           sel: _sel,
+                          fixedScale: widget.fixedScale,
                           fmt: fmt,
                           cutLabel: context.s.daysCut,
                           line: line,
@@ -257,6 +263,7 @@ class _DayChartPainter extends CustomPainter {
     required this.guide,
     required this.guideLabel,
     required this.sel,
+    required this.fixedScale,
     required this.fmt,
     required this.cutLabel,
     required this.line,
@@ -272,6 +279,7 @@ class _DayChartPainter extends CustomPainter {
   final double? guide;
   final String? guideLabel;
   final int? sel;
+  final bool fixedScale;
   final String Function(double) fmt;
   final String Function(int) cutLabel;
   final Color line, grid, surface, ink, faint;
@@ -287,7 +295,10 @@ class _DayChartPainter extends CustomPainter {
     // scorrimento non fa saltare la scala), guida sempre inclusa.
     final (vs, ve) = vis;
     var lo = double.infinity, hi = -double.infinity;
-    for (var i = (vs - 1).clamp(0, n - 1); i <= (ve + 1).clamp(0, n - 1); i++) {
+    final from = fixedScale ? 0 : (vs - 1).clamp(0, n - 1);
+    final to = fixedScale ? n - 1 : (ve + 1).clamp(0, n - 1);
+    if (fixedScale) lo = 0;
+    for (var i = from; i <= to; i++) {
       final v = points[i].value;
       if (v < lo) lo = v;
       if (v > hi) hi = v;
@@ -301,6 +312,9 @@ class _DayChartPainter extends CustomPainter {
     if ((hi - lo).abs() < 1e-9) {
       yMin = lo - 1;
       yMax = hi + 1;
+    } else if (fixedScale) {
+      yMin = 0;
+      yMax = hi * 1.12;
     } else {
       final m = (hi - lo) * 0.15;
       yMin = lo - m;
