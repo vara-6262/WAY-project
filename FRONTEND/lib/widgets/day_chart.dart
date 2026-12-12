@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../data/dates.dart';
@@ -47,13 +49,31 @@ List<DayPoint> buildDayPoints({
   return out;
 }
 
-/// Grafico a linea con FINESTRA FISSA di [window] giorni con dato (un punto =
-/// un giorno, mai medie), scorrevole in orizzontale verso il passato. Parte
-/// allineato a destra sull'ultimo giorno. I giorni senza dato sono esclusi e
-/// segnati da un taglio tratteggiato con quanti giorni mancano.
+/// Livelli di aggregazione (giorni con dato per punto) offerti dallo slider.
+const List<int> kAggLevels = [1, 2, 3, 5, 7, 14, 30, 60, 90];
+
+/// Un punto del grafico a un livello di aggregazione: media di [size] giorni
+/// con dato consecutivi. Gli offset contano i giorni con dato dall'ultimo
+/// (0 = il piu' recente), cosi' i giorni esclusi non occupano spazio.
+class _Bucket {
+  _Bucket(this.start, this.end, this.value, this.color, this.first, this.last);
+  final int start, end; // offset inclusi (start <= end)
+  final double value;
+  final Color? color;
+  final DateTime first, last;
+  double get center => (start + end) / 2;
+}
+
+/// Grafico a linea con FINESTRA FISSA di [window] punti, scorrevole in
+/// orizzontale verso il passato. Lo slider sotto il grafico aggrega: ogni
+/// punto diventa la media di 1, 2, 3, 5, 7, 14, 30... giorni con dato, cosi'
+/// si "comprime" lo storico mantenendo la stessa densita' di punti. Il
+/// passaggio fra due livelli e' continuo: i punti fini scivolano dentro il
+/// punto aggregato che li contiene mentre la scala orizzontale si allarga.
+/// I giorni senza dato sono esclusi e segnati da un taglio tratteggiato.
 ///
-/// Gesti: trascina in orizzontale per scorrere; tocca un punto per leggerne
-/// il valore.
+/// Gesti: trascina per scorrere; tocca un punto per leggerne il valore;
+/// tocca ovunque altrove per chiudere la nuvola.
 class ScrollDayChart extends StatefulWidget {
   const ScrollDayChart({
     super.key,
@@ -67,6 +87,7 @@ class ScrollDayChart extends StatefulWidget {
     this.onWindowChanged,
     this.emptyLabel,
     this.fixedScale = false,
+    this.aggregate = true,
   });
 
   final List<DayPoint> points;
@@ -77,48 +98,141 @@ class ScrollDayChart extends StatefulWidget {
   final String Function(double v)? format;
   final Color? color;
 
-  /// Indici [start, end] (inclusi) dei punti visibili, per riassunti esterni.
+  /// Indici [start, end] (inclusi) dei giorni visibili, per riassunti esterni.
   final void Function(int start, int end)? onWindowChanged;
   final String? emptyLabel;
 
-  /// Scala Y da 0 al massimo di TUTTO lo storico, uguale mentre scorri:
-  /// serve a confrontare periodi lontani (crescita nel lungo termine).
+  /// Scala Y da 0 al massimo di TUTTO lo storico (al livello corrente),
+  /// uguale mentre scorri: serve a confrontare periodi lontani.
   final bool fixedScale;
+
+  /// Mostra lo slider di aggregazione (se lo storico e' piu' lungo della
+  /// finestra).
+  final bool aggregate;
 
   @override
   State<ScrollDayChart> createState() => _ScrollDayChartState();
 }
 
-class _ScrollDayChartState extends State<ScrollDayChart> {
-  /// Scorrimento in punti dal bordo destro (0 = ultimo giorno a destra).
-  double _offset = 0;
+class _ScrollDayChartState extends State<ScrollDayChart>
+    with SingleTickerProviderStateMixin {
+  /// Scorrimento in giorni con dato dal bordo destro (0 = ultimo a destra).
+  double _scroll = 0;
+
+  /// Livello continuo: indice in [_levels] con parte frazionaria durante
+  /// il passaggio fra due livelli.
+  double _lv = 0;
   int? _sel;
   int _lastStart = -1, _lastEnd = -1;
+  final Map<int, List<_Bucket>> _cache = {};
+
+  late final AnimationController _snap = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 260))
+    ..addListener(() {
+      final a = _snapAnim;
+      if (a != null) setState(() => _setLevel(a.value));
+    });
+  Animation<double>? _snapAnim;
 
   int get _n => widget.points.length;
-  double get _maxOffset =>
-      (_n - widget.window).clamp(0, 1 << 30).toDouble();
+
+  /// Livelli utili: fino al primo che fa stare tutto lo storico in una
+  /// finestra.
+  List<int> get _levels {
+    final out = <int>[];
+    for (final l in kAggLevels) {
+      out.add(l);
+      if ((_n / l).ceil() <= widget.window) break;
+    }
+    return out;
+  }
 
   @override
   void didUpdateWidget(ScrollDayChart old) {
     super.didUpdateWidget(old);
-    if (old.points.length != widget.points.length) {
-      _offset = _offset.clamp(0, _maxOffset);
-      _sel = null;
+    if (!identical(old.points, widget.points)) {
+      _cache.clear();
+      if (old.points.length != widget.points.length) _sel = null;
+      final maxLv = (_levels.length - 1).toDouble();
+      if (_lv > maxLv) _lv = maxLv;
+      _scroll = _scroll.clamp(0.0, _maxScroll);
     }
   }
 
-  (int, int) _visible() {
+  @override
+  void dispose() {
+    _snap.dispose();
+    super.dispose();
+  }
+
+  List<_Bucket> _buckets(int size) => _cache.putIfAbsent(size, () {
+        final out = <_Bucket>[];
+        final pts = widget.points;
+        for (var start = 0; start < _n; start += size) {
+          final end = math.min(start + size - 1, _n - 1);
+          var sum = 0.0;
+          Color? col;
+          var k = 0;
+          for (var o = start; o <= end; o++) {
+            final p = pts[_n - 1 - o];
+            sum += p.value;
+            k++;
+            final pc = p.color;
+            if (pc != null) {
+              col = col == null ? pc : Color.lerp(col, pc, 1 / k);
+            }
+          }
+          out.add(_Bucket(start, end, sum / k, col, pts[_n - 1 - end].day,
+              pts[_n - 1 - start].day));
+        }
+        return out;
+      });
+
+  // ---- livello continuo ----
+  int get _i1 => _lv.floor().clamp(0, _levels.length - 1);
+  int get _i2 => _lv.ceil().clamp(0, _levels.length - 1);
+  double get _frac => _lv - _lv.floor();
+  int get _l1 => _levels[_i1];
+  int get _l2 => _levels[_i2];
+
+  /// Giorni per punto, continuo (geometrico fra i due livelli).
+  double get _per =>
+      _i1 == _i2 ? _l1.toDouble() : _l1 * math.pow(_l2 / _l1, _frac).toDouble();
+
+  double get _maxScroll =>
+      math.max(0.0, _n - widget.window * _per).toDouble();
+
+  void _setLevel(double v) {
+    // Il bordo destro resta fermo: lo storico si comprime verso sinistra.
+    _lv = v.clamp(0.0, (_levels.length - 1).toDouble());
+    _scroll = _scroll.clamp(0.0, _maxScroll);
+    _sel = null;
+  }
+
+  void _snapTo(double target) {
+    if (MediaQuery.of(context).disableAnimations) {
+      setState(() => _setLevel(target));
+      return;
+    }
+    _snapAnim = Tween(begin: _lv, end: target)
+        .chain(CurveTween(curve: Curves.easeOutCubic))
+        .animate(_snap);
+    _snap.forward(from: 0);
+  }
+
+  (int, int) _visibleRaw() {
     if (_n == 0) return (0, -1);
-    final end = (_n - 1 - _offset.floor()).clamp(0, _n - 1);
-    final start = (end - widget.window + 1).clamp(0, _n - 1);
-    return (start, end);
+    final per = _per;
+    final newest = _scroll.floor().clamp(0, _n - 1);
+    final oldest =
+        (_scroll + widget.window * per - 1).ceil().clamp(0, _n - 1);
+    return (_n - 1 - oldest, _n - 1 - newest);
   }
 
   void _notify() {
     final cb = widget.onWindowChanged;
     if (cb == null) return;
-    final (s, e) = _visible();
+    final (s, e) = _visibleRaw();
     if (s == _lastStart && e == _lastEnd) return;
     _lastStart = s;
     _lastEnd = e;
@@ -127,128 +241,192 @@ class _ScrollDayChartState extends State<ScrollDayChart> {
     });
   }
 
-  void jumpToLatest() => setState(() {
-        _offset = 0;
+  void _jumpToLatest() => setState(() {
+        _scroll = 0;
         _sel = null;
       });
 
   @override
   Widget build(BuildContext context) {
     final c = context.c;
+    final s = context.s;
     final line = widget.color ?? c.accent;
     final fmt = widget.format ??
         ((v) => v.toStringAsFixed(v == v.roundToDouble() ? 0 : 1));
     _notify();
-    final (vs, ve) = _visible();
-    final months = context.s.months;
+    final (vs, ve) = _visibleRaw();
+    final months = s.months;
+    String day(DateTime d) =>
+        '${d.day} ${months[d.month - 1].substring(0, 3).toLowerCase()}';
     String rangeText() {
       if (_n == 0) return '';
       final a = widget.points[vs].day, b = widget.points[ve].day;
-      String f(DateTime d) =>
-          '${d.day} ${months[d.month - 1].substring(0, 3).toLowerCase()}';
-      return a == b ? f(a) : '${f(a)} – ${f(b)}';
+      return a == b ? day(a) : '${day(a)} – ${day(b)}';
     }
 
-    final atLatest = _offset < 0.5;
+    final atLatest = _scroll < 0.5;
+    final levels = _levels;
+    final showSlider = widget.aggregate && levels.length > 1;
+    final nearest = levels[_lv.round().clamp(0, levels.length - 1)];
     const labelH = 18.0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Intervallo visibile + ritorno a oggi: sostituiscono i pulsanti del
-        // periodo. A sinistra un indizio che si puo' scorrere indietro.
-        SizedBox(
-          height: 22,
-          child: Row(children: [
-            if (_maxOffset > 0)
-              Icon(Icons.chevron_left_rounded,
-                  size: 16,
-                  color: _offset < _maxOffset - 0.5
-                      ? c.inkSoft
-                      : c.inkFaint.withValues(alpha: 0.3)),
-            Expanded(
-              child: Text(rangeText(),
-                  style: WayFonts.mono(size: 10, color: c.inkSoft)),
-            ),
-            if (!atLatest)
-              GestureDetector(
-                onTap: jumpToLatest,
-                child: Row(children: [
-                  Text(context.s.backToToday,
-                      style: WayFonts.ui(
-                          size: 11.5,
-                          weight: FontWeight.w700,
-                          color: c.accent)),
-                  Icon(Icons.chevron_right_rounded, size: 16, color: c.accent),
-                ]),
+    return TapRegion(
+      onTapOutside: _sel == null ? null : (_) => setState(() => _sel = null),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 22,
+            child: Row(children: [
+              if (_maxScroll > 0)
+                Icon(Icons.chevron_left_rounded,
+                    size: 16,
+                    color: _scroll < _maxScroll - 0.5
+                        ? c.inkSoft
+                        : c.inkFaint.withValues(alpha: 0.3)),
+              Expanded(
+                child: Text(rangeText(),
+                    style: WayFonts.mono(size: 10, color: c.inkSoft)),
               ),
-          ]),
-        ),
-        const SizedBox(height: 6),
-        SizedBox(
-          height: widget.height + labelH,
-          child: _n == 0
-              ? Center(
-                  child: Text(widget.emptyLabel ?? '',
-                      style: WayFonts.mono(size: 10, color: c.inkFaint)))
-              : LayoutBuilder(builder: (context, cons) {
-                  final w = cons.maxWidth;
-                  final step = (w - 8) / (widget.window - 1);
-                  int nearest(double x) {
-                    // x = w - 4 - (n-1-i-offset)*step
-                    final i = (_n - 1 - _offset - (w - 4 - x) / step).round();
-                    return i.clamp(vs, ve);
-                  }
+              if (!atLatest)
+                GestureDetector(
+                  onTap: _jumpToLatest,
+                  child: Row(children: [
+                    Text(s.backToToday,
+                        style: WayFonts.ui(
+                            size: 11.5,
+                            weight: FontWeight.w700,
+                            color: c.accent)),
+                    Icon(Icons.chevron_right_rounded,
+                        size: 16, color: c.accent),
+                  ]),
+                ),
+            ]),
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: widget.height + labelH,
+            child: _n == 0
+                ? Center(
+                    child: Text(widget.emptyLabel ?? '',
+                        style: WayFonts.mono(size: 10, color: c.inkFaint)))
+                : LayoutBuilder(builder: (context, cons) {
+                    final w = cons.maxWidth;
+                    final per = _per;
+                    final step = (w - 8) / ((widget.window - 1) * per);
+                    double xAt(double o) =>
+                        w - 4 - (o - _scroll - (per - 1) / 2) * step;
+                    final settled = _i1 == _i2 || _frac == 0;
+                    final cur = _buckets(_l1);
+                    int? nearestAt(double x) {
+                      var best = -1;
+                      var bd = double.infinity;
+                      for (var i = 0; i < cur.length; i++) {
+                        final d = (xAt(cur[i].center) - x).abs();
+                        if (d < bd) {
+                          bd = d;
+                          best = i;
+                        }
+                      }
+                      return best < 0 || bd > 28 ? null : best;
+                    }
 
-                  return GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onHorizontalDragUpdate: _maxOffset <= 0
-                        ? null
-                        : (d) => setState(() {
-                              _sel = null;
-                              _offset = (_offset + d.delta.dx / step)
-                                  .clamp(0.0, _maxOffset);
-                            }),
-                    onHorizontalDragEnd: _maxOffset <= 0
-                        ? null
-                        : (d) => setState(() {
-                              // Inerzia minima: un colpo deciso scorre di
-                              // qualche giorno in piu', poi aggancia al giorno.
-                              final v = d.primaryVelocity ?? 0;
-                              _offset = (_offset + v / 900)
-                                  .roundToDouble()
-                                  .clamp(0.0, _maxOffset);
-                            }),
-                    onTapDown: (d) {
-                      final i = nearest(d.localPosition.dx);
-                      setState(() => _sel = _sel == i ? null : i);
-                    },
-                    child: ClipRect(
-                      child: CustomPaint(
-                        size: Size(w, widget.height + labelH),
-                        painter: _DayChartPainter(
-                          points: widget.points,
-                          offset: _offset,
-                          step: step,
-                          vis: (vs, ve),
-                          chartH: widget.height,
-                          guide: widget.guide,
-                          guideLabel: widget.guideLabel,
-                          sel: _sel,
-                          fixedScale: widget.fixedScale,
-                          fmt: fmt,
-                          cutLabel: context.s.daysCut,
-                          line: line,
-                          grid: c.line,
-                          surface: c.surface,
-                          ink: c.ink,
-                          faint: c.inkFaint,
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onHorizontalDragUpdate: (d) => setState(() {
+                        _sel = null;
+                        _scroll = (_scroll + d.delta.dx / step)
+                            .clamp(0.0, _maxScroll);
+                      }),
+                      onHorizontalDragEnd: (d) => setState(() {
+                        // Un colpo deciso scorre qualche punto in piu', poi
+                        // aggancia al punto.
+                        final v = d.primaryVelocity ?? 0;
+                        final p = _per;
+                        final target = _scroll + v / 900 * p;
+                        _scroll = ((target / p).roundToDouble() * p)
+                            .clamp(0.0, _maxScroll);
+                      }),
+                      onTapUp: (d) {
+                        if (!settled) return;
+                        final i = nearestAt(d.localPosition.dx);
+                        setState(() => _sel = (i == null || _sel == i) ? null : i);
+                      },
+                      child: ClipRect(
+                        child: CustomPaint(
+                          size: Size(w, widget.height + labelH),
+                          painter: _DayChartPainter(
+                            points: widget.points,
+                            fine: _buckets(_l1),
+                            coarse: _buckets(_l2),
+                            l1: _l1,
+                            l2: _l2,
+                            morph: _i1 == _i2
+                                ? 0
+                                : Curves.easeInOut.transform(_frac),
+                            xAt: xAt,
+                            chartH: widget.height,
+                            guide: widget.guide,
+                            guideLabel: widget.guideLabel,
+                            sel: settled ? _sel : null,
+                            fixedScale: widget.fixedScale,
+                            fmt: fmt,
+                            cutLabel: s.daysCut,
+                            months: months,
+                            line: line,
+                            grid: c.line,
+                            surface: c.surface,
+                            ink: c.ink,
+                            faint: c.inkFaint,
+                          ),
                         ),
                       ),
-                    ),
-                  );
-                }),
-        ),
-      ],
+                    );
+                  }),
+          ),
+          if (showSlider) ...[
+            const SizedBox(height: 4),
+            Row(children: [
+              Icon(Icons.unfold_less_rounded,
+                  size: 15,
+                  color: c.inkFaint,
+                  semanticLabel: null),
+              Expanded(
+                child: SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: 3,
+                    activeTrackColor: line.withValues(alpha: 0.7),
+                    inactiveTrackColor: c.surface3,
+                    thumbColor: line,
+                    overlayColor: line.withValues(alpha: 0.12),
+                    thumbShape:
+                        const RoundSliderThumbShape(enabledThumbRadius: 7),
+                    tickMarkShape:
+                        const RoundSliderTickMarkShape(tickMarkRadius: 1.5),
+                    activeTickMarkColor: c.surface,
+                    inactiveTickMarkColor: c.inkFaint.withValues(alpha: 0.5),
+                  ),
+                  child: Slider(
+                    value: _lv,
+                    min: 0,
+                    max: (levels.length - 1).toDouble(),
+                    semanticFormatterCallback: (_) => s.perPoint(nearest),
+                    onChangeStart: (_) => _snap.stop(),
+                    onChanged: (v) => setState(() => _setLevel(v)),
+                    onChangeEnd: (v) => _snapTo(v.roundToDouble()),
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 96,
+                child: Text(s.perPoint(nearest),
+                    maxLines: 1,
+                    textAlign: TextAlign.right,
+                    style: WayFonts.mono(size: 9.5, color: c.inkSoft)),
+              ),
+            ]),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -256,9 +434,12 @@ class _ScrollDayChartState extends State<ScrollDayChart> {
 class _DayChartPainter extends CustomPainter {
   _DayChartPainter({
     required this.points,
-    required this.offset,
-    required this.step,
-    required this.vis,
+    required this.fine,
+    required this.coarse,
+    required this.l1,
+    required this.l2,
+    required this.morph,
+    required this.xAt,
     required this.chartH,
     required this.guide,
     required this.guideLabel,
@@ -266,6 +447,7 @@ class _DayChartPainter extends CustomPainter {
     required this.fixedScale,
     required this.fmt,
     required this.cutLabel,
+    required this.months,
     required this.line,
     required this.grid,
     required this.surface,
@@ -274,34 +456,87 @@ class _DayChartPainter extends CustomPainter {
   });
 
   final List<DayPoint> points;
-  final double offset, step, chartH;
-  final (int, int) vis;
+  final List<_Bucket> fine, coarse;
+  final int l1, l2;
+
+  /// 0 = livello fine, 1 = livello aggregato (i fini sono collassati).
+  final double morph;
+  final double Function(double offset) xAt;
+  final double chartH;
   final double? guide;
   final String? guideLabel;
   final int? sel;
   final bool fixedScale;
   final String Function(double) fmt;
   final String Function(int) cutLabel;
+  final List<String> months;
   final Color line, grid, surface, ink, faint;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final n = points.length;
-    const padTop = 12.0, padBottom = 4.0, padX = 4.0;
+    const padTop = 12.0, padBottom = 4.0;
     final h = chartH - padTop - padBottom;
-    double xAt(int i) => size.width - padX - (n - 1 - i - offset) * step;
+    final n = points.length;
+    final e = morph;
 
-    // Scala Y sui punti visibili (piu' uno di margine per lato, cosi' lo
-    // scorrimento non fa saltare la scala), guida sempre inclusa.
-    final (vs, ve) = vis;
-    var lo = double.infinity, hi = -double.infinity;
-    final from = fixedScale ? 0 : (vs - 1).clamp(0, n - 1);
-    final to = fixedScale ? n - 1 : (ve + 1).clamp(0, n - 1);
-    if (fixedScale) lo = 0;
-    for (var i = from; i <= to; i++) {
-      final v = points[i].value;
-      if (v < lo) lo = v;
-      if (v > hi) hi = v;
+    // Ogni punto fine resta al suo posto sull'asse e il suo valore scivola
+    // sulla linea dell'aggregato (interpolata fra i centri dei punti
+    // aggregati). A fine passaggio la linea fine coincide con quella
+    // aggregata, quindi il cambio di livello non fa scatti; intanto la scala
+    // orizzontale si allarga in modo continuo.
+    double coarseAt(double o) {
+      if (coarse.isEmpty) return 0;
+      if (o <= coarse.first.center) return coarse.first.value;
+      if (o >= coarse.last.center) return coarse.last.value;
+      var k = (o / l2).floor().clamp(0, coarse.length - 2);
+      while (k > 0 && coarse[k].center > o) {
+        k--;
+      }
+      while (k < coarse.length - 2 && coarse[k + 1].center < o) {
+        k++;
+      }
+      final a = coarse[k], b = coarse[k + 1];
+      final f = (o - a.center) / (b.center - a.center);
+      return a.value + (b.value - a.value) * f.clamp(0.0, 1.0);
+    }
+
+    Color? coarseColorAt(double o) {
+      if (coarse.isEmpty) return null;
+      final k = (o / l2).floor().clamp(0, coarse.length - 1);
+      return coarse[k].color;
+    }
+
+    final pos = <(double, double, Color?)>[];
+    for (final b in fine) {
+      if (e <= 0 || identical(fine, coarse)) {
+        pos.add((b.center, b.value, b.color));
+        continue;
+      }
+      pos.add((
+        b.center,
+        b.value + (coarseAt(b.center) - b.value) * e,
+        Color.lerp(b.color ?? line, coarseColorAt(b.center) ?? line, e),
+      ));
+    }
+
+    // Scala Y.
+    double lo = double.infinity, hi = -double.infinity;
+    if (fixedScale) {
+      double mx(List<_Bucket> bs) =>
+          bs.fold(0.0, (m, b) => b.value > m ? b.value : m);
+      lo = 0;
+      hi = mx(fine) + (mx(coarse) - mx(fine)) * e;
+    } else {
+      for (final p in pos) {
+        final x = xAt(p.$1);
+        if (x < -40 || x > size.width + 40) continue;
+        if (p.$2 < lo) lo = p.$2;
+        if (p.$2 > hi) hi = p.$2;
+      }
+      if (lo == double.infinity) {
+        lo = 0;
+        hi = 1;
+      }
     }
     final g = guide;
     if (g != null) {
@@ -322,14 +557,17 @@ class _DayChartPainter extends CustomPainter {
     }
     double yAt(double v) => padTop + h - ((v - yMin) / (yMax - yMin)) * h;
 
-    // Inizio settimana: filo verticale leggerissimo (orientamento).
-    final weekPaint = Paint()
-      ..color = grid.withValues(alpha: 0.35)
-      ..strokeWidth = 1;
-    for (var i = 0; i < n; i++) {
-      if (points[i].day.weekday == DateTime.monday && points[i].cutBefore == 0) {
-        final x = xAt(i) - step / 2;
-        canvas.drawLine(Offset(x, padTop), Offset(x, padTop + h), weekPaint);
+    // Inizio settimana (solo a un giorno per punto): filo leggerissimo.
+    if (l1 == 1 && e < 1) {
+      final weekPaint = Paint()
+        ..color = grid.withValues(alpha: 0.35 * (1 - e))
+        ..strokeWidth = 1;
+      for (var j = 0; j < n; j++) {
+        if (points[j].day.weekday == DateTime.monday &&
+            points[j].cutBefore == 0) {
+          final x = xAt(n - 1 - j + 0.5);
+          canvas.drawLine(Offset(x, padTop), Offset(x, padTop + h), weekPaint);
+        }
       }
     }
 
@@ -343,37 +581,31 @@ class _DayChartPainter extends CustomPainter {
         canvas.drawLine(Offset(gx, gy), Offset(gx + 3, gy), gp);
         gx += 6;
       }
-      if (guideLabel != null) {
-        final tp = _tp(guideLabel!, faint, 8.5, FontWeight.w700);
-        final lx = size.width - tp.width;
-        final ly = (gy - tp.height - 2).clamp(0.0, chartH - tp.height);
-        canvas.drawRect(
-            Rect.fromLTWH(lx - 3, ly - 1, tp.width + 4, tp.height + 2),
-            Paint()..color = surface);
-        tp.paint(canvas, Offset(lx, ly));
+    }
+
+    // Linea continua (i giorni esclusi non occupano spazio; il taglio e'
+    // segnato sotto). Disegnata dal piu' vecchio al piu' recente.
+    final pts = <Offset>[];
+    final cols = <Color>[];
+    for (var i = pos.length - 1; i >= 0; i--) {
+      pts.add(Offset(xAt(pos[i].$1), yAt(pos[i].$2)));
+      cols.add(pos[i].$3 ?? line);
+    }
+    if (pts.isNotEmpty) {
+      final rect = Rect.fromLTRB(pts.first.dx, 0,
+          pts.last.dx + (pts.length == 1 ? 1 : 0), size.height);
+      Shader? shader(double a) {
+        if (pts.length < 2 || (rect.width).abs() < 1e-6) return null;
+        final span = pts.last.dx - pts.first.dx;
+        return LinearGradient(
+          colors: [for (final c in cols) c.withValues(alpha: a)],
+          stops: [
+            for (final p in pts)
+              ((p.dx - pts.first.dx) / span).clamp(0.0, 1.0)
+          ],
+        ).createShader(rect);
       }
-    }
 
-    // Segmenti continui: si spezzano solo ai tagli (giorni esclusi).
-    final segs = <List<int>>[];
-    for (var i = 0; i < n; i++) {
-      if (i == 0 || points[i].cutBefore > 0) segs.add(<int>[]);
-      segs.last.add(i);
-    }
-
-    Color colorAt(int i) => points[i].color ?? line;
-    for (final s in segs) {
-      final pts = [for (final i in s) Offset(xAt(i), yAt(points[i].value))];
-      final rect = Rect.fromLTRB(
-          pts.first.dx, 0, pts.last.dx + (s.length == 1 ? 1 : 0), size.height);
-      Shader? shader(double a) => s.length < 2
-          ? null
-          : LinearGradient(
-              colors: [for (final i in s) colorAt(i).withValues(alpha: a)],
-              stops: [
-                for (var k = 0; k < s.length; k++) k / (s.length - 1)
-              ],
-            ).createShader(rect);
       final path = Path();
       _smooth(path, pts);
       final fill = Path()
@@ -395,48 +627,102 @@ class _DayChartPainter extends CustomPainter {
             ..strokeWidth = 2.4
             ..strokeCap = StrokeCap.round
             ..strokeJoin = StrokeJoin.round);
-      for (var k = 0; k < s.length; k++) {
-        canvas.drawCircle(pts[k], 2.2, Paint()..color = colorAt(s[k]));
+      // Pallini: quelli fini svaniscono, quelli aggregati compaiono.
+      final fineA = identical(fine, coarse) ? 1.0 : 1 - e;
+      if (fineA > 0.02) {
+        for (var k = 0; k < pts.length; k++) {
+          final x = pts[k].dx;
+          if (x < -6 || x > size.width + 6) continue;
+          canvas.drawCircle(pts[k], 2.2,
+              Paint()..color = cols[k].withValues(alpha: fineA));
+        }
+      }
+      if (!identical(fine, coarse) && e > 0.02) {
+        for (final b in coarse) {
+          final x = xAt(b.center);
+          if (x < -6 || x > size.width + 6) continue;
+          canvas.drawCircle(Offset(x, yAt(b.value)), 2.2,
+              Paint()..color = (b.color ?? line).withValues(alpha: e));
+        }
       }
     }
 
-    // Tagli: barra tratteggiata a meta' tra i due giorni + giorni esclusi.
+    // Tagli: tratteggio verticale fra i due giorni con dato + giorni esclusi.
     final cutPaint = Paint()
       ..color = faint.withValues(alpha: 0.7)
       ..strokeWidth = 1.2;
-    for (var i = 1; i < n; i++) {
-      final cut = points[i].cutBefore;
+    var lastLabelX = double.infinity;
+    for (var j = n - 1; j >= 1; j--) {
+      final cut = points[j].cutBefore;
       if (cut <= 0) continue;
-      final x = (xAt(i - 1) + xAt(i)) / 2;
+      final x = xAt(n - 1 - j + 0.5);
+      if (x < -10 || x > size.width + 10) continue;
       var y = padTop + 10;
       while (y < padTop + h) {
-        canvas.drawLine(Offset(x, y), Offset(x, (y + 3).clamp(0, padTop + h)),
-            cutPaint);
+        canvas.drawLine(
+            Offset(x, y), Offset(x, (y + 3).clamp(0, padTop + h)), cutPaint);
         y += 6;
       }
+      if (lastLabelX - x < 26) continue;
+      lastLabelX = x;
       final tp = _tp(cutLabel(cut), faint, 8, FontWeight.w700);
       canvas.drawRect(
-          Rect.fromLTWH(x - tp.width / 2 - 2, padTop - 2, tp.width + 4,
-              tp.height + 2),
+          Rect.fromLTWH(
+              x - tp.width / 2 - 2, padTop - 2, tp.width + 4, tp.height + 2),
           Paint()..color = surface);
       tp.paint(canvas, Offset(x - tp.width / 2, padTop - 1));
     }
 
-    // Etichette dei giorni, una per punto (meta' se troppo fitte).
-    final every = step < 15 ? 2 : 1;
-    for (var i = 0; i < n; i++) {
-      if ((n - 1 - i) % every != 0) continue;
-      final x = xAt(i);
-      if (x < -10 || x > size.width + 10) continue;
-      final d = points[i].day;
-      final tp = _tp('${d.day}', faint, 8.5, FontWeight.w500);
-      tp.paint(canvas, Offset(x - tp.width / 2, chartH + 4));
+    // Etichetta della guida (dopo i tagli, cosi' resta leggibile).
+    if (g != null && guideLabel != null) {
+      final gy = yAt(g);
+      final tp = _tp(guideLabel!, faint, 8.5, FontWeight.w700);
+      final lx = size.width - tp.width;
+      final ly = (gy - tp.height - 2).clamp(0.0, chartH - tp.height);
+      canvas.drawRect(
+          Rect.fromLTWH(lx - 3, ly - 1, tp.width + 4, tp.height + 2),
+          Paint()..color = surface);
+      tp.paint(canvas, Offset(lx, ly));
+    }
+
+    // Etichette: quelle del livello fine sfumano, quelle dell'aggregato
+    // compaiono; una ogni ~24 px.
+    void labels(List<_Bucket> bs, int size1, double alpha) {
+      if (alpha <= 0.02) return;
+      var lastX = double.infinity;
+      for (final b in bs) {
+        final x = xAt(b.center);
+        if (x < -10 || x > size.width + 10) continue;
+        final d = b.last;
+        final txt = size1 == 1
+            ? '${d.day}'
+            : (size1 >= 30
+                ? months[d.month - 1].substring(0, 3).toLowerCase()
+                : '${d.day}/${d.month}');
+        final tp = _tp(txt, faint.withValues(alpha: alpha), 8.5,
+            FontWeight.w500);
+        final lx = (x - tp.width / 2).clamp(0.0, size.width - tp.width);
+        if (lx + tp.width + 6 > lastX) continue;
+        lastX = lx;
+        tp.paint(canvas, Offset(lx, chartH + 4));
+      }
+    }
+
+    // Un solo set alla volta (niente sovrapposizioni): il fine svanisce
+    // nella prima meta' del passaggio, l'aggregato compare nella seconda.
+    if (identical(fine, coarse) || e <= 0) {
+      labels(fine, l1, 1);
+    } else if (e < 0.5) {
+      labels(fine, l1, 1 - 2 * e);
+    } else {
+      labels(coarse, l2, 2 * e - 1);
     }
 
     final i = sel;
-    if (i != null && i >= 0 && i < n) {
-      final px = xAt(i);
-      final py = yAt(points[i].value);
+    if (i != null && i >= 0 && i < fine.length) {
+      final b = fine[i];
+      final px = xAt(b.center);
+      final py = yAt(b.value);
       canvas.drawLine(Offset(px, padTop), Offset(px, padTop + h),
           Paint()
             ..color = faint
@@ -446,12 +732,13 @@ class _DayChartPainter extends CustomPainter {
           Offset(px, py),
           4,
           Paint()
-            ..color = colorAt(i)
+            ..color = b.color ?? line
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2);
-      final d = points[i].day;
-      final tp = _tp('${d.day}/${d.month} · ${fmt(points[i].value)}', surface,
-          11, FontWeight.w700);
+      String dm(DateTime d) => '${d.day}/${d.month}';
+      final when =
+          b.first == b.last ? dm(b.last) : '${dm(b.first)}–${dm(b.last)}';
+      final tp = _tp('$when · ${fmt(b.value)}', surface, 11, FontWeight.w700);
       final bw = tp.width + 12, bh = tp.height + 8;
       final bx = (px - bw / 2).clamp(0.0, size.width - bw).toDouble();
       final by = (py - bh - 8).clamp(0.0, chartH - bh).toDouble();
@@ -496,10 +783,5 @@ class _DayChartPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DayChartPainter old) =>
-      old.points != points ||
-      old.offset != offset ||
-      old.sel != sel ||
-      old.step != step ||
-      old.vis != vis;
+  bool shouldRepaint(_DayChartPainter old) => true;
 }

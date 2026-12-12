@@ -795,8 +795,21 @@ extension SabusScoring on AppData {
   /// Bonus del giorno (frazione): somma di min(streak,30)*(level+1)*0.02 per streak>=3.
   /// Costante e tetto del bonus giornaliero (evita che superi il piatto).
   static const double bonusK = 0.005; // raddoppiato: il bonus e' il rinforzo della costanza
-  static const double bonusCap = 0.6; // tetto ASINTOTICO (saturazione dolce)
-  static const double bonusHalf = 0.4; // grezzo a cui si raggiunge meta' del tetto
+  static const double bonusCap = 0.6; // tetto (raggiunto, poi piatto)
+  static const double bonusKnee = 0.4; // fine del primo tratto (grezzo)
+  static const double bonusSlope1 = 0.75; // primo tratto: 0.75*G -> 30% a 0.4
+  static const double bonusSlope2 = bonusSlope1 / 2; // poi meta' pendenza
+
+  /// Bonus applicato dato il grezzo [g]: lineare a tratti. Primo tratto
+  /// 0.75*G fino a G = 0.4 (30%), poi pendenza dimezzata fino al tetto del
+  /// 60%, raggiunto a G = 1.2. Resistenza graduale ma prevedibile: ogni
+  /// streak in piu' aggiunge una quota fissa finche' non tocchi il tetto.
+  static double bonusCurve(double g) {
+    if (g <= 0) return 0;
+    if (g <= bonusKnee) return bonusSlope1 * g;
+    final v = bonusSlope1 * bonusKnee + bonusSlope2 * (g - bonusKnee);
+    return v > bonusCap ? bonusCap : v;
+  }
 
   /// Report testuale (debug) di come nasce il bonus del giorno:
   /// contributo per task + grezzo vs tetto vs applicato.
@@ -815,17 +828,16 @@ extension SabusScoring on AppData {
     rows.sort((a, b) => b.contrib.compareTo(a.contrib));
     final surplus = daySurplusFraction(day);
     final all = raw + surplus;
-    final applied = bonusCap * all / (all + bonusHalf);
+    final applied = bonusCurve(all);
     final buf = StringBuffer()
       ..writeln('Formula per task:')
       ..writeln('  per task: min(streak,30) x (LV+1) x $bonusK x (occorrenze/7)')
-      ..writeln('  totale: cap x (grezzo + eccedenza) / (grezzo + eccedenza + mezza-sat)')
+      ..writeln('  totale: 0.75 x G fino a G=0.4, poi 0.375 al grado, tetto 60% (G=1.2)')
       ..writeln('')
       ..writeln('Grezzo costanza:   ${(raw * 100).toStringAsFixed(0)}%')
       ..writeln('Eccedenza number:  ${(surplus * 100).toStringAsFixed(0)}%')
-      ..writeln('Tetto (asintoto):  ${(bonusCap * 100).toStringAsFixed(0)}%')
-      ..writeln('Mezza-saturazione: a grezzo ${(bonusHalf * 100).toStringAsFixed(0)}%')
-      ..writeln('Applicato:         ${(applied * 100).toStringAsFixed(0)}%  (saturazione dolce)')
+      ..writeln('Tetto:             ${(bonusCap * 100).toStringAsFixed(0)}%')
+      ..writeln('Applicato:         ${(applied * 100).toStringAsFixed(0)}%  (lineare a tratti)')
       ..writeln('Salute ambiente:   ${(bonusHealthOn(day) * 100).toStringAsFixed(0)}%  -> effettivo ${(dayBonusEffective(day) * 100).toStringAsFixed(0)}%')
       ..writeln('Task con bonus (streak>=3): ${rows.length}')
       ..writeln('');
@@ -842,13 +854,13 @@ extension SabusScoring on AppData {
   double bonusFreq(Task t) => (isWeekly(t) ? 1 : t.days.length) / 7.0;
 
   /// Bonus PIENO del giorno (frazione, prima della ruggine): costanza
-  /// (streak) piu' l'eccedenza delle number, sommati nel grezzo e saturati
-  /// insieme verso [bonusCap]. Cosi' il superamento conta ma non sfonda: piu'
+  /// (streak) piu' l'eccedenza delle number, sommati nel grezzo e portati
+  /// insieme sulla curva [bonusCurve]. Cosi' il superamento conta ma non sfonda: piu'
   /// bonus hai gia', meno aggiunge.
   double dayBonusFraction(DateTime day) {
     final raw = dayConsistencyRaw(day) + daySurplusFraction(day);
-    // Rendimenti decrescenti: saturazione dolce verso bonusCap, mai piatta.
-    return bonusCap * raw / (raw + bonusHalf);
+    // Lineare a tratti: resistenza graduale, niente lavoro "mangiato".
+    return bonusCurve(raw);
   }
 
   /// Grezzo della costanza: somma di min(streak,30)*(LV+1)*K*freq.

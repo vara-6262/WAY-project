@@ -187,7 +187,7 @@ void main() {
     expect(big.dayBonusFraction(today),
         greaterThan(atTarget.dayBonusFraction(today)));
     expect(big.dayBonusFraction(today),
-        lessThan(SabusScoring.bonusCap));
+        lessThanOrEqualTo(SabusScoring.bonusCap));
   });
 
   test('superare il target accelera il derust, con un tetto', () {
@@ -754,5 +754,15 @@ void main() {
       expect(pts, greaterThanOrEqualTo(base));
     }
     expect(buildEmptyData().dayTotalPoints(Dates.today()), isNull);
+  });
+
+  test('bonus lineare a tratti: 30% a 0.4, tetto 60% a 1.2', () {
+    double f(double g) => SabusScoring.bonusCurve(g);
+    expect(f(0), 0);
+    expect(f(0.2), closeTo(0.15, 1e-9));
+    expect(f(0.4), closeTo(0.30, 1e-9));
+    expect(f(0.8), closeTo(0.45, 1e-9));
+    expect(f(1.2), closeTo(0.60, 1e-9));
+    expect(f(3), 0.60);
   });
 }
