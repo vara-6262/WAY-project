@@ -62,10 +62,17 @@ class InfoButton extends StatelessWidget {
   }
 }
 
-/// Colore di un punto del grafico in base alla quota del punteggio che viene
-/// dal bonus: neon (solo abitudini) -> lilla (40% o piu' dal bonus).
-Color bonusShareColor(WayColors c, double share) =>
-    Color.lerp(c.accent, c.media, (share / 0.4).clamp(0.0, 1.0))!;
+/// Bonus effettivo a cui il grafico e' tutto lilla. Prima la scala era la
+/// quota del punteggio dal bonus con il pieno al 40%: col tetto al 60%
+/// (quota massima ~37%) e la ruggine che ne mette in pausa una parte, i
+/// giorni reali restavano quasi sempre neon. Ora il colore segue il bonus
+/// effettivo del giorno e arriva al lilla a +30% (il ginocchio della curva).
+const double kBonusColorFull = 0.3;
+
+/// Colore di un punto del grafico in base al bonus effettivo del giorno
+/// (frazione): neon (nessun bonus) -> lilla (+30% o piu').
+Color bonusColor(WayColors c, double bonus) =>
+    Color.lerp(c.accent, c.media, (bonus / kBonusColorFull).clamp(0.0, 1.0))!;
 
 /// Legenda dei colori del grafico (dentro il foglio info).
 class ChartLegend extends StatelessWidget {
@@ -75,14 +82,14 @@ class ChartLegend extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c;
     final s = context.s;
-    Widget row(double share, String label) => Padding(
+    Widget row(double bonus, String label) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 5),
           child: Row(children: [
             Container(
               width: 26,
               height: 6,
               decoration: BoxDecoration(
-                color: bonusShareColor(c, share),
+                color: bonusColor(c, bonus),
                 borderRadius: BorderRadius.circular(3),
               ),
             ),
@@ -96,16 +103,16 @@ class ChartLegend extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(4),
           gradient: LinearGradient(colors: [
-            bonusShareColor(c, 0),
-            bonusShareColor(c, 0.2),
-            bonusShareColor(c, 0.4),
+            bonusColor(c, 0),
+            bonusColor(c, kBonusColorFull / 2),
+            bonusColor(c, kBonusColorFull),
           ]),
         ),
       ),
       const SizedBox(height: 12),
       row(0, s.legendHabits),
-      row(0.2, s.legendHalf),
-      row(0.4, s.legendBonus),
+      row(kBonusColorFull / 2, s.legendHalf),
+      row(kBonusColorFull, s.legendBonus),
     ]);
   }
 }
