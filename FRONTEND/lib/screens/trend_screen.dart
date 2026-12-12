@@ -41,7 +41,7 @@ class _TrendScreenState extends ConsumerState<TrendScreen> {
     final w = _win;
     if (pts.isEmpty) return const [];
     if (w == null || w.$2 >= pts.length) {
-      return [for (final p in pts.skip(pts.length > 14 ? pts.length - 14 : 0)) p.value];
+      return [for (final p in pts.skip(pts.length > kChartWindow ? pts.length - kChartWindow : 0)) p.value];
     }
     return [for (var i = w.$1; i <= w.$2; i++) pts[i].value];
   }
