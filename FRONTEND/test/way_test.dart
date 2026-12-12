@@ -743,4 +743,16 @@ void main() {
       expect(pts.every((p) => p.cutBefore == 0), isTrue);
     });
   });
+
+  test('il grafico usa i punti del giorno, bonus incluso', () {
+    final seed = buildProxyData();
+    final y = Dates.addDays(Dates.today(), -1);
+    final pts = seed.dayTotalPoints(y);
+    if (pts != null) {
+      final base = seed.ledger[Dates.key(y)] ?? seed.dayPoints(y);
+      expect(pts, closeTo(base * (1 + seed.dayBonusEffective(y)), 1e-9));
+      expect(pts, greaterThanOrEqualTo(base));
+    }
+    expect(buildEmptyData().dayTotalPoints(Dates.today()), isNull);
+  });
 }

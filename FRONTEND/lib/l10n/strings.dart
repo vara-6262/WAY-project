@@ -536,12 +536,14 @@ class S {
       _p('Astinenze', 'Abstinences', 'Abstinencias', 'Abstinences');
   String get modeBonus => 'Bonus';
   String get backToToday => _p('Oggi', 'Today', 'Hoy', 'Aujourd’hui');
+  String chartBest(String pts) =>
+      _p('record $pts pt', 'best $pts pt', 'récord $pts pt', 'record $pts pt');
   String daysCut(int n) => _p('${n}g', '${n}d', '${n}d', '${n}j');
   String get chartScrollHint => _p(
-      'Un punto per giorno, ultime due settimane. Trascina verso destra per tornare indietro nel tempo. I giorni senza dati sono esclusi: il tratteggio verticale segna il taglio e quanti giorni mancano.',
-      'One point per day, last two weeks. Drag right to go back in time. Days without data are left out: the dashed vertical line marks the cut and how many days are missing.',
-      'Un punto por día, últimas dos semanas. Arrastra a la derecha para ir atrás en el tiempo. Los días sin datos se excluyen: la línea discontinua vertical marca el corte y cuántos días faltan.',
-      'Un point par jour, deux dernières semaines. Glisse vers la droite pour remonter le temps. Les jours sans données sont exclus : le trait vertical en pointillé marque la coupure et le nombre de jours manquants.');
+      'Punti del giorno, bonus incluso: a differenza della % non si riscalano con gli upgrade, e la scala è la stessa per tutto lo storico, così vedi la crescita nel tempo. La linea tratteggiata è il tuo record. Un punto per giorno, ultime due settimane. Trascina verso destra per tornare indietro nel tempo. I giorni senza dati sono esclusi: il tratteggio verticale segna il taglio e quanti giorni mancano.',
+      'Daily points, bonus included: unlike the % they do not rescale with upgrades, and the scale is the same across your whole history, so you see growth over time. The dashed line is your best day. One point per day, last two weeks. Drag right to go back in time. Days without data are left out: the dashed vertical line marks the cut and how many days are missing.',
+      'Puntos del día, bonus incluido: a diferencia del % no se reescalan con las mejoras, y la escala es la misma en todo el historial, así ves el crecimiento. La línea discontinua es tu récord. Un punto por día, últimas dos semanas. Arrastra a la derecha para ir atrás en el tiempo. Los días sin datos se excluyen: la línea discontinua vertical marca el corte y cuántos días faltan.',
+      'Points du jour, bonus inclus : contrairement au %, ils ne se recalibrent pas avec les montées, et l’échelle est la même sur tout l’historique, pour voir la progression. Le trait pointillé est ton record. Un point par jour, deux dernières semaines. Glisse vers la droite pour remonter le temps. Les jours sans données sont exclus : le trait vertical en pointillé marque la coupure et le nombre de jours manquants.');
   String get rangeWeek => _p('7 giorni', '7 days', '7 días', '7 jours');
   String get rangeMonth => _p('30 giorni', '30 days', '30 días', '30 jours');
   String get rangeYear => _p('Storico', 'All', 'Histórico', 'Historique');
