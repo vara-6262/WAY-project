@@ -16,7 +16,7 @@ class Reminder {
 }
 
 /// Notifiche locali per-task ricavate dai domini (giorni + finestra oraria):
-/// "è il momento" all'ora di inizio, "scade tra 30 minuti" prima della fine.
+/// "è il momento" all'ora di inizio, "scade tra 30/10 minuti" prima della fine.
 class NotificationService {
   final _plugin = FlutterLocalNotificationsPlugin();
 
@@ -179,17 +179,19 @@ class NotificationService {
             if (a.isAfter(now)) {
               (startMsgs[a] ??= <String>[]).add('${t.name}: è il momento');
             }
-            final warnH = (t.end - 1).clamp(0, 23);
-            final w = DateTime(day.year, day.month, day.day, warnH, 30);
-            if (w.isAfter(now)) {
-              // Se ha una buona streak e non e' ancora fatta: ricordagliela.
-              final st = data.derivedStreak(t);
-              actionable.add(Reminder(
-                  w,
-                  st >= 3
-                      ? '${t.name}: non perdere la streak di $st giorni'
-                      : '${t.name}: scade tra 30 minuti',
-                  taskId: t.id));
+            // Scadenza = ora di fine finestra. Due avvisi: 30 e 10 minuti
+            // prima (prima esisteva solo quello dei 30, e quello dei 10 no).
+            final deadline = DateTime(day.year, day.month, day.day, t.end);
+            final st = data.derivedStreak(t);
+            final streak = st >= 3 ? ' · non perdere la streak di $st giorni' : '';
+            for (final m in const [30, 10]) {
+              final w = deadline.subtract(Duration(minutes: m));
+              // Avviso solo se cade dentro la finestra e nel futuro.
+              if (w.isAfter(now) && !w.isBefore(a)) {
+                actionable.add(Reminder(
+                    w, '${t.name}: scade tra $m minuti$streak',
+                    taskId: t.id));
+              }
             }
           case TaskKind.maintenance:
             // Niente promemoria passivi. Solo un check serale per le task di
@@ -244,7 +246,36 @@ class NotificationService {
     return r.isEmpty ? null : r.first;
   }
 
-  Future<void> scheduleFor(AppData data) async {
+  // scheduleFor parte a OGNI cambio di stato e non viene atteso: senza
+  // serializzazione piu' giri si accavallavano (cancelAll di uno a meta' del
+  // ciclo dell'altro) e potevano lasciare la coda incompleta o con dati
+  // vecchi. Ora un solo giro alla volta, e se nel frattempo arrivano nuovi
+  // dati si rifà un giro solo con gli ultimi.
+  Future<void>? _running;
+  AppData? _queued;
+
+  Future<void> scheduleFor(AppData data) {
+    _queued = data;
+    return _running ??= _drain();
+  }
+
+  Future<void> _drain() async {
+    try {
+      while (_queued != null) {
+        final d = _queued!;
+        _queued = null;
+        await _scheduleNow(d);
+      }
+    } finally {
+      _running = null;
+    }
+  }
+
+  Future<void> _scheduleNow(AppData data) async {
+    // Sveglie esatte se concesse: in modalita' inesatta Android (Doze)
+    // rinvia le notifiche anche di ore, e "scade tra 10/30 minuti" arrivava
+    // tardi o non arrivava prima della scadenza.
+    _exact = await canExact();
     await _plugin.cancelAll();
     var id = 1;
     for (final r in reminders(data)) {
@@ -253,6 +284,8 @@ class NotificationService {
     }
     await _scheduleBackupReminder();
   }
+
+  bool _exact = false;
 
   /// Promemoria settimanale: ricordati di salvare un backup esterno.
   /// Ricorre ogni domenica alle 20:00 (reinserito a ogni scheduleFor).
@@ -283,18 +316,21 @@ class NotificationService {
     final when = tz.TZDateTime.from(r.when, tz.local);
     // Con taskId: notifica col pulsante "Fatto" e payload = id task.
     final details = r.taskId != null ? _actionDetails : _details;
+    Future<void> go(AndroidScheduleMode mode) => _plugin.zonedSchedule(
+        id, 'WAY', r.text, when, details,
+        payload: r.taskId,
+        androidScheduleMode: mode,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime);
     try {
-      await _plugin.zonedSchedule(id, 'WAY', r.text, when, details,
-          payload: r.taskId,
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-          uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime);
+      await go(_exact
+          ? AndroidScheduleMode.exactAllowWhileIdle
+          : AndroidScheduleMode.inexactAllowWhileIdle);
     } catch (_) {
-      await _plugin.zonedSchedule(id, 'WAY', r.text, when, details,
-          payload: r.taskId,
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-          uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime);
+      // Permesso sveglie esatte revocato nel frattempo: ripiega su inesatta.
+      try {
+        await go(AndroidScheduleMode.inexactAllowWhileIdle);
+      } catch (_) {}
     }
   }
 
