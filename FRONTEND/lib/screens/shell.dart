@@ -17,6 +17,7 @@ import '../models/sabus_scoring.dart';
 import '../state/providers.dart';
 import '../theme/way_theme.dart';
 import 'home_screen.dart';
+import 'goals_screen.dart';
 import 'habits_screen.dart';
 import 'trend_screen.dart';
 
@@ -109,6 +110,8 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
       }),
     ),
     const _KeepAlive(child: HabitsScreen()),
+    // Obiettivi (docs/obiettivi.md, 20.4): tra Abitudini e Trend.
+    const _KeepAlive(child: GoalsScreen()),
     const _KeepAlive(child: TrendScreen()),
   ];
 
@@ -121,6 +124,12 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Bentornato dopo una pausa per inattivita' (spec 16).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !ref.read(tutorialActiveProvider)) {
+        showWelcomeBack(context, ref);
+      }
+    });
     _tick = Timer.periodic(const Duration(minutes: 1), (_) {
       if (!mounted) return;
       final before = ref.read(clockProvider);
@@ -138,6 +147,7 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       ref.read(clockProvider.notifier).state = DateTime.now();
       ref.read(appProvider.notifier).refresh();
+      if (!ref.read(tutorialActiveProvider)) showWelcomeBack(context, ref);
     }
   }
 
@@ -266,6 +276,7 @@ class _TabBar extends StatelessWidget {
     final items = <({IconData icon, String label})>[
       (icon: Icons.today_outlined, label: s.navToday),
       (icon: Icons.checklist_outlined, label: s.navHabits),
+      (icon: Icons.flag_outlined, label: s.navGoals),
       (icon: Icons.show_chart_outlined, label: s.navTrend),
     ];
     return SafeArea(

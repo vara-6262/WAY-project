@@ -1167,6 +1167,7 @@ class S {
   // --- onboarding flow & nav ---
   String get navToday => _p('Oggi', 'Today', 'Hoy', 'Aujourd’hui');
   String get navHabits => _p('Abitudini', 'Habits', 'Hábitos', 'Habitudes');
+  String get navGoals => _p('Obiettivi', 'Goals', 'Objetivos', 'Objectifs');
   String get navTrend => _p('Andamento', 'Progress', 'Progreso', 'Progrès');
   String get habitsTasks => _p('Task', 'Tasks', 'Tareas', 'Tâches');
   String get habitsPlaces => _p('Ambienti', 'Places', 'Entornos', 'Lieux');

@@ -1219,7 +1219,9 @@ class AppController extends Notifier<AppData> {
   /// Aggiorna Today senza cambiare pagina: consolida i giorni chiusi (se e'
   /// passata la mezzanotte) e ricalcola finestre e ruggine dell'ora attuale.
   void refresh() {
-    final next = _consolidate(state);
+    // Rientro in app (resume, mezzanotte): rileva l'inattivita' (spec 16).
+    final next = _consolidate(state.withInactivityDetected())
+        .withWeekRecordBadges();
     if (!identical(next, state)) {
       _write(next);
     } else {
