@@ -2,6 +2,7 @@
 
 > Stato: **bozza di design, revisione 2**, nessuna implementazione ancora.
 > Revisione 1: brainstorming del 13/12/2026 (PR #28). Revisione 2: feedback sulla PR #28.
+> Revisione 2.1: definizione netta di task (input) e obiettivo (risultato).
 > Le costanti indicate come *tarabili* sono punti di partenza, da regolare con i dati
 > reali come già fatto per ruggine e bonus.
 
@@ -84,10 +85,52 @@ Termini nuovi:
 
 ## 3. Anatomia di un obiettivo
 
+### 3.1 Task e obiettivo: la regola
+
+- **Task = input.** Un comportamento che controlli: quello che fai. Si misura in
+  volume, costanza e qualità.
+- **Obiettivo = risultato.** Qualcosa che alla fine hai in mano, a prescindere da
+  come ci sei arrivato.
+
+**Test di validità:** *"Se arrivo a questo valore, ho qualcosa che prima non avevo?"*
+
+| Candidato | Passa il test? | Quindi |
+|---|---|---|
+| Perdere 5 kg | sì | obiettivo |
+| Correre 10 km di fila | sì | obiettivo |
+| Superare 30 CFU / 5 esami | sì | obiettivo |
+| Avere 3.000 € da parte | sì | obiettivo |
+| Studiare 15 ore a settimana | no | task (o identitario) |
+| Mangiare 1.800 kcal al giorno | no | task |
+| Correre 3 volte a settimana | no | task |
+
+**L'eccezione sono gli identitari:** lì il risultato *è* il comportamento
+mantenuto nel tempo ("essere ordinato" significa fare ogni giorno le cose da
+persona ordinata). Per questo sono gli unici obiettivi valutati sulle task stesse.
+"Studiare 15 ore a settimana" quindi non è un obiettivo numerico: è una task,
+oppure un identitario ("essere uno studente costante").
+
+### 3.2 Come le task toccano la roadmap
+
+- **La curva e il ritmo si calcolano solo dal risultato** (rilevazione o
+  massimo di una prestazione). Le task non spostano mai la curva da sole: fare
+  più ore non fa avanzare l'obiettivo, lo fa passare un esame.
+- Le task entrano in tre modi:
+  1. **fanno crescere l'albero**: i loro level up sbloccano rami (più input);
+  2. **alimentano il benchmark**: aderenza alta e risultato fermo significa che
+     sono le task sbagliate (sezione 14);
+  3. **mostrano lo sforzo** nel riepilogo (volume e record), senza confonderlo
+     con il progresso.
+- **Risultati rari** (esami): i passi si agganciano agli eventi invece di essere
+  mensili (6.3). Tra un evento e l'altro il progresso visibile è la crescita
+  dell'albero.
+
+### 3.3 Componenti
+
 Ogni obiettivo ha:
 
 1. **un modello** dal catalogo (o un modello personalizzato, premium);
-2. **una task valore**, spesso boostata, da cui si legge il valore corrente;
+2. **una task valore**, spesso boostata, da cui si legge il risultato corrente;
 3. **una valutazione**: di consistenza o di traguardo (sezione 4);
 4. **partenza e arrivo**;
 5. **una curva** e la roadmap di passi che ne deriva;
@@ -99,9 +142,8 @@ diverse. Esiste un solo oggetto, e cambiano la valutazione e la forma dell'alber
 
 | | Valutazione | Valore | Albero |
 |---|---|---|---|
-| **Identitario** (ordine, routine) | consistenza | salute e livello delle task dell'albero | più rami |
-| **Number di consistenza** (volume di studio) | consistenza | media mobile della task number | spesso solo la seed |
-| **Number di traguardo** (peso, risparmio, 10 km) | traguardo | massimo raggiunto (o ultima rilevazione) | seed più eventuali supporti |
+| **Identitario** (ordine, routine, studente costante) | consistenza | salute e livello delle task dell'albero | più rami |
+| **Risultato** (peso, risparmio, 10 km, esami) | traguardo | massimo di una prestazione o ultima rilevazione | seed (l'input principale) più eventuali supporti |
 | **Astinenza** | consistenza | streak della task boostata | solo la seed |
 
 ---
@@ -110,25 +152,25 @@ diverse. Esiste un solo oggetto, e cambiano la valutazione e la forma dell'alber
 
 Sono due sistemi di valutazione diversi e non si possono nascondere: cambia il
 modo in cui si legge il valore. Però **non li sceglie l'utente**: è scritto nel
-modello di obiettivo. Così la complessità resta nel catalogo e non nella creazione.
+modello di obiettivo. Con la regola della sezione 3.1 la scelta è automatica:
+**gli obiettivi di risultato sono di traguardo, gli identitari e le astinenze
+sono di consistenza.**
 
-**Obiettivo di consistenza.** Misura un comportamento da tenere nel tempo.
+**Obiettivo di consistenza** (solo identitari e astinenze). Il risultato è il
+comportamento mantenuto.
 
-- Valore: **media mobile** della task valore su una finestra (default 4
-  settimane, *tarabile*). Per una task settimanale, media del volume settimanale.
-- Il valore **può scendere**: se smetti, la media cala e l'obiettivo arretra.
-- Esempio: "studiare 15 ore di qualità a settimana". Concettualmente si
-  costruisce come un identitario, nella pratica la roadmap è numerica.
+- Valore: salute e livelli delle task dell'albero (identitari) o streak (astinenze).
+- Il valore **può scendere**: se smetti, la ruggine sale e l'obiettivo arretra.
 
 **Obiettivo di traguardo.** Misura un risultato che, una volta ottenuto, resta.
 
-- Valore: **massimo raggiunto** dalla task valore (es. 10 km di corsa), oppure
+- Valore: **massimo raggiunto** in una prestazione (es. 10 km di corsa di fila), oppure
   **ultima rilevazione** quando la grandezza è uno stato (peso, saldo).
 - Un passo raggiunto resta raggiunto.
 
 | Modello | Valutazione | Lettura del valore |
 |---|---|---|
-| Volume di studio | consistenza | media mobile settimanale |
+| Esami / crediti | traguardo | totale superati (rilevazione a evento) |
 | Correre 10 km | traguardo | massimo |
 | Peso | traguardo | ultima rilevazione (media di 7 giorni se più fitte) |
 | Risparmio | traguardo | ultima rilevazione |
@@ -142,11 +184,18 @@ modello di obiettivo. Così la complessità resta nel catalogo e non nella creaz
 Ogni obiettivo ha **una sola task valore**. Le altre task dell'albero servono a
 raggiungerlo ma non definiscono il valore.
 
-**Fonte di partenza: l'aggregato di una task number.** È il caso più semplice e
-il primo da implementare (km, ore, pagine, sessioni).
+La task valore misura il **risultato**, mai lo sforzo. Ammesse:
 
-**Rilevazione per gli stati** (peso, saldo): la task valore è una **task di
-rilevazione boostata**, settimanale, nel weekend. Non è un'autovalutazione ma
+- **massimo di una task number di prestazione** (distanza della singola corsa,
+  carico massimo): è il caso più semplice e il primo da implementare;
+- **rilevazione** di uno stato (peso, saldo);
+- **rilevazione a evento** di un risultato discreto (esame superato, con i crediti).
+
+Non ammessi come valore: somme e medie di volume (ore, sessioni, km totali),
+che restano input.
+
+**Rilevazione** (peso, saldo, esami): la task valore è una **task di
+rilevazione boostata**, settimanale nel weekend per gli stati, a evento per i risultati discreti. Non è un'autovalutazione ma
 l'inserimento di un dato misurato. Si registra come una number (il valore
 inserito è la misura), non dà punti per il valore in sé ma per averla fatta
 (come un check), così non premia un numero "buono" né punisce uno "cattivo".
@@ -173,7 +222,7 @@ Valore atteso: `V(t) = V0 + (V1 − V0) · f(t/T)`.
 
 | Curva | `f(u)` | Esempi |
 |---|---|---|
-| **Lineare** | `u` | Risparmio, volume di studio, pagine lette |
+| **Lineare** | `u` | Risparmio, esami/crediti nell'anno |
 | **Saturante** | `(1 − e^(−k·u)) / (1 − e^(−k))` | Peso, tempi e distanze di corsa, forza |
 | **Accelerata** | `(e^(k·u) − 1) / (e^k − 1)` | Follower, pubblico, crescita con effetto rete |
 | **A S** | logistica normalizzata | Apprendimento di una skill |
@@ -193,7 +242,13 @@ La distanza tra i passi è fissata **nel tempo**:
 1. durata massima di un passo `H = 30 giorni` (*tarabile*, minimo 14);
 2. numero di passi `N = ceil(T / H)`;
 3. il passo `i` scade a `t_i = i · T / N` e vale `V(t_i)`, arrotondato a una
-   granularità leggibile (0,5 kg, 50 €, 30 minuti…).
+   granularità leggibile (0,5 kg, 50 €, 1 esame…).
+
+**Passi agganciati agli eventi.** Quando il risultato arriva solo in momenti
+precisi (sessioni d'esame), i passi non sono mensili ma coincidono con gli
+eventi dichiarati alla creazione (es. date delle sessioni). Tra un evento e
+l'altro la regola del mese vale per l'albero: ogni ~30 giorni deve essere
+raggiungibile almeno un level up o un ramo nuovo.
 
 Adattamento:
 
@@ -488,8 +543,8 @@ I badge non danno punti, non si perdono mai.
 - **Traguardo**: banda di tolleranza attorno all'arrivo (es. ±2%, *tarabile*),
   rilevazioni meno frequenti; fuori banda per 2 rilevazioni di fila → mini
   obiettivo di rientro.
-- **Consistenza**: l'obiettivo resta raggiunto finché la media mobile resta
-  sopra una soglia (es. 90% dell'arrivo). Le task dell'albero possono passare a `locked`.
+- **Consistenza** (identitari): l'obiettivo resta raggiunto finché le task
+  dell'albero restano in buona salute; le task possono passare a `locked`.
 - **Astinenza**: la task si chiude come oggi e viene proposto un mantenimento
   classico di sorveglianza.
 
@@ -499,7 +554,8 @@ I badge non danno punti, non si perdono mai.
 
 | Categoria | Modello | Valutazione | Seed |
 |---|---|---|---|
-| Studio | Volume di studio di qualità | consistenza | Sessione di studio (number, ore) |
+| Studio | Esami superati / crediti | traguardo | Sessione di studio (number, ore) |
+| Studio | Studente costante | consistenza (identitario) | Sessione di studio (number, ore) |
 | Corsa | Correre X km | traguardo | Corsa (number, km) |
 | Corpo | Peso | traguardo | Rilevazione peso (boostata) |
 | Soldi | Risparmio | traguardo | Rilevazione saldo (boostata) |
@@ -510,12 +566,11 @@ I badge non danno punti, non si perdono mai.
 | Vita sociale | Presenza nelle uscite | consistenza | "Sono uscito" + mantenimenti a occasione |
 | Smettere | Fumo, alcol, social a letto, generico | consistenza | Astinenza (boostata) |
 
-**Studio: volume, esami o voto?** La task è la stessa (sessione di studio), ma
-l'unico valore controllabile e misurabile a passi mensili è il **volume**. Gli
-esami sono eventi rari e il voto dipende da fattori esterni, quindi nessuno dei
-due regge una curva. Il modello usa il volume come valore; gli **esami superati**
-si possono registrare come esito con un check, mostrati nel riepilogo e
-nell'obiettivo come risultato concreto, ma non guidano la roadmap.
+**Studio: volume, esami o voto?** Applicando la regola 3.1: il volume è input
+(come le calorie per il peso), quindi è la task seed, non l'obiettivo. Il valore
+è il numero di **esami superati** (o i crediti), registrato a evento. Il **voto**
+non è un modello: dipende troppo da fattori esterni per una curva. Chi vuole
+lavorare sulla costanza di studio in sé usa l'identitario "Studente costante".
 
 ---
 
@@ -524,7 +579,7 @@ nell'obiettivo come risultato concreto, ma non guidano la roadmap.
 ### 20.1 Modelli nuovi
 
 ```dart
-enum GoalEval { consistency, milestone }      // consistenza / traguardo
+enum GoalEval { consistency, milestone }      // consistenza (identitari, astinenze) / traguardo (risultati)
 enum GoalCurve { linear, saturating, accelerating, sCurve, steps }
 enum GoalStatus { active, paused, reached, maintenance, archived }
 enum TaskBoost { none, abstinence, exponential, reading, occasion }
@@ -605,8 +660,8 @@ guadagnabili, mai acquistabili), crediti e scambio di pack/task tra utenti.
 
 1. Il check "sono uscito" delle task a occasione: va segnato a mano o può
    coincidere con l'ingresso in un ambiente dedicato (es. "Fuori")?
-2. Gli esami superati come esito dello studio: un check libero o una task di
-   rilevazione boostata?
+2. Le date degli eventi (sessioni d'esame) si chiedono alla creazione o si
+   aggiungono quando si conoscono?
 3. Soglia di "salute piena" per completare un identitario: 0,05 di ruggine è
    abbastanza severa?
 4. Il set `starter` resta un pack di onboarding o diventa un albero con sblocchi a livello 0?
