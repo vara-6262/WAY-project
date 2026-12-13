@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../data/dates.dart';
 import '../data/packs.dart';
 import 'app_data.dart';
+import 'goals.dart';
 import 'models.dart';
 
 /// Logica di punteggio di Sabus, iniettata sul modello di WAY (additiva):
@@ -91,10 +92,20 @@ extension SabusScoring on AppData {
   /// rivisto, o ha confermato la presenza). I giorni assenti sono neutri.
   bool wasPresent(DateTime day) {
     final k = Dates.key(day);
+    // Pausa (spec 16): congelato anche se l'app e' stata aperta.
+    if (pausedOn(k)) return false;
     if (presentDays.contains(k)) return true;
     final l = log[k];
     if (l != null && l.isNotEmpty) return true;
     return reviewed.contains(k);
+  }
+
+  /// Il giorno [dayKey] cade in una pausa dell'app (docs/obiettivi.md, 16)?
+  bool pausedOn(String dayKey) {
+    for (final p in pauses) {
+      if (p.contains(dayKey)) return true;
+    }
+    return false;
   }
 
   // Soglie del ciclo di vita
@@ -164,7 +175,7 @@ extension SabusScoring on AppData {
     if (t.kind == TaskKind.measure) {
       pts = math.min(pts, _numBase * sabusMult(t));
     }
-    return pts * rustWeightOn(t, day);
+    return pts * rustWeightOn(t, day) * alignmentOn(t);
   }
 
   /// Eccedenza di una number sopra il target (punti, pesati dalla ruggine).
@@ -174,7 +185,7 @@ extension SabusScoring on AppData {
     if (!appliesOn(t, day)) return 0;
     if (isWeekly(t) && !taskCounts(t, day)) return 0;
     final over = taskPoints(t, day) - _numBase * sabusMult(t);
-    return over <= 0 ? 0 : over * rustWeightOn(t, day);
+    return over <= 0 ? 0 : over * rustWeightOn(t, day) * alignmentOn(t);
   }
 
   /// Eccedenza delle number del giorno come frazione dei punti previsti.
@@ -194,7 +205,22 @@ extension SabusScoring on AppData {
   double taskDayExpected(Task t, DateTime day) {
     if (!scheduledOn(t, day)) return 0;
     if (isWeekly(t) && !taskCounts(t, day)) return 0;
-    return expectedAtTarget(t) * rustWeightOn(t, day);
+    return expectedAtTarget(t) * rustWeightOn(t, day) * alignmentOn(t);
+  }
+
+  /// Bonus di allineamento (docs/obiettivi.md, 13): le task di un obiettivo
+  /// attivo pesano un po' di piu' nei PROPRI punti, come la ruggine (nella
+  /// base del giorno, non nel bonus costanza). Non dipende dalla curva.
+  static const double alignmentK = 1.1;
+
+  double alignmentOn(Task t) {
+    if (!isGoalPackId(t.packId)) return 1;
+    for (final g in goals) {
+      if (g.packId == t.packId && g.status != GoalStatus.paused) {
+        return alignmentK;
+      }
+    }
+    return 1;
   }
 
   /// Peso della ruggine sulla task: 1 = sana, fino a 1 + [rustWeightK] (2x)
@@ -320,6 +346,7 @@ extension SabusScoring on AppData {
   /// compagne in salute)?
   bool _upgradeEligible(Task t) {
     if (t.kind == TaskKind.abstinence || t.archived || t.locked) return false;
+    if (t.isRecord || t.boost == TaskBoost.occasionSignal) return false;
     if (upgradeBlockedBy(t).isNotEmpty) return false;
     if (t.isPackTask) {
       final seed = packSeed(t.packId!, t.packSeedKey);
@@ -632,6 +659,10 @@ extension SabusScoring on AppData {
   ///   completato, cioe' la finestra si e' aperta. Negli altri giorni e'
   ///   neutra: fuori da numeratore e denominatore, non spezza lo streak.
   bool appliesOn(Task t, DateTime day) {
+    // Task boostate (docs/obiettivi.md, 9-10): rilevazioni ed eventi contano
+    // solo quando li registri; il segnale d'occasione solo quando lo segni.
+    if (t.isRecord) return existsOn(t, day) && valueOf(t, day) > 0;
+    if (t.boost == TaskBoost.occasionSignal) return taskCounts(t, day);
     if (!t.configOn(day).activeOn(day)) return false;
     final trig = t.triggerId;
     if (trig == null) return true;
@@ -646,6 +677,13 @@ extension SabusScoring on AppData {
   /// checki il trigger, c'era gia' da inizio giornata, quindi deve contare
   /// fin dall'inizio (checkare il trigger fa salire la %, non scendere).
   bool scheduledOn(Task t, DateTime day) {
+    // Boostate: mai "in programma" prima che accadano (fuori dal denominatore
+    // finche' non le registri). Un mese senza uscite non pesa sulla %.
+    if (t.isRecord ||
+        t.boost == TaskBoost.occasionSignal ||
+        t.boost == TaskBoost.occasion) {
+      return appliesOn(t, day);
+    }
     if (!t.configOn(day).activeOn(day)) return false;
     final trig = t.triggerId;
     if (trig == null) return true;
@@ -686,6 +724,7 @@ extension SabusScoring on AppData {
   }
 
   bool _countsWith(Task c, double v) {
+    if (c.isRecord) return v > 0;
     if (c.kind == TaskKind.complete) return v > 0;
     if (c.kind == TaskKind.maintenance) return v == 0; // intatta
     if (c.kind == TaskKind.abstinence) return v == 0; // pulita
@@ -695,6 +734,7 @@ extension SabusScoring on AppData {
   /// Punti attesi completando al target (denominatore della percentuale).
   double expectedAtTarget(Task t) {
     final m = sabusMult(t);
+    if (t.isRecord) return m;
     if (t.kind == TaskKind.complete) return m;
     if (t.kind == TaskKind.maintenance) return m;
     if (t.kind == TaskKind.abstinence) return _bell(derivedStreak(t), t.tau, m);
@@ -707,6 +747,8 @@ extension SabusScoring on AppData {
     if (!existsOn(t, day)) return 0.0;
     final m = sabusMult(t);
     final v = valueOf(t, day);
+    // Rilevazione/evento: punti per averla fatta, non per il valore (spec 5).
+    if (t.isRecord) return v > 0 ? m : 0.0;
     if (t.kind == TaskKind.complete) return v > 0 ? m : 0.0;
     if (t.kind == TaskKind.maintenance) return v == 0 ? m : 0.0;
     if (t.kind == TaskKind.abstinence) {
