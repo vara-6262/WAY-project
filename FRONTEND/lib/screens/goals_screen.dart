@@ -923,6 +923,13 @@ class _BenchmarkView extends ConsumerWidget {
               'Not enough data: at least ${GoalEngine.benchWeeks} weeks and 3 readings are needed.'),
           style: WayFonts.ui(size: 13, color: c.inkFaint));
     }
+    if (bench!.isEmpty) {
+      return Text(
+          tr(context,
+              'L’albero ha solo la task valore: i rami da confrontare arrivano con i level up.',
+              'The tree only has the value task: branches to compare come with level ups.'),
+          style: WayFonts.ui(size: 13, color: c.inkFaint));
+    }
     String label(String l) => switch (l) {
           'driving' => tr(context, 'sembra trainante', 'seems to drive it'),
           'review' => tr(context, 'da rivedere: la fai ma l’obiettivo non si muove',

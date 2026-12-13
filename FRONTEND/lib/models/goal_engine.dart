@@ -141,8 +141,9 @@ extension GoalEngine on AppData {
     for (final s in tree.seeds) {
       final t = _seedTask(g, s.localKey);
       if (t == null) continue;
+      // Un ramo sbloccato vale gia' qualcosa: (livello + 1) / (livelli + 1).
       final maxLv = s.upgrades.length;
-      final lv = maxLv == 0 ? 1.0 : (t.level / maxLv).clamp(0.0, 1.0);
+      final lv = ((t.level + 1) / (maxLv + 1)).clamp(0.0, 1.0);
       sum += lv * taskHealth(t);
     }
     return sum / tree.seeds.length;

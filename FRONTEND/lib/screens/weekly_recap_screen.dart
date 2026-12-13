@@ -39,7 +39,8 @@ class _WeeklyRecapScreenState extends ConsumerState<WeeklyRecapScreen> {
     final end = Dates.addDays(m, 6);
 
     // 1. Obiettivi
-    final goals = data.goals.where((g) => g.status != GoalStatus.paused).toList();
+    final goals =
+        data.goals.where((g) => g.status != GoalStatus.paused).toList();
 
     // 2. Volume delle number, con record
     final numbers = [
@@ -65,15 +66,16 @@ class _WeeklyRecapScreenState extends ConsumerState<WeeklyRecapScreen> {
     final rusted = rustChanges
         .where((x) => x.r.after - x.r.before >= 0.1)
         .toList()
-      ..sort((a, b) => (b.r.after - b.r.before).compareTo(a.r.after - a.r.before));
-    final cleaned = rustChanges
-        .where((x) => x.r.before - x.r.after >= 0.1)
-        .toList();
+      ..sort(
+          (a, b) => (b.r.after - b.r.before).compareTo(a.r.after - a.r.before));
+    final cleaned =
+        rustChanges.where((x) => x.r.before - x.r.after >= 0.1).toList();
 
     // 4. Streak
     final streaks = [
       for (final t in data.tasksInScope())
-        if (!t.archived) (task: t, s: data.derivedStreak(t, asOf: end)),
+        if (!t.archived && !t.isRecord)
+          (task: t, s: data.derivedStreak(t, asOf: end)),
     ].where((x) => x.s >= 3).toList()
       ..sort((a, b) => b.s.compareTo(a.s));
 
@@ -88,15 +90,21 @@ class _WeeklyRecapScreenState extends ConsumerState<WeeklyRecapScreen> {
     Task? weakest;
     for (final g in goals) {
       final w = data.goalWeakestTask(g);
-      if (w != null && (weakest == null || data.derivedRust(w) > data.derivedRust(weakest))) {
+      if (w != null &&
+          (weakest == null ||
+              data.derivedRust(w) > data.derivedRust(weakest))) {
         weakest = w;
       }
     }
     if (weakest != null) {
-      tip = tr(context, '“${weakest.name}” è la task più arrugginita dei tuoi obiettivi: ripartire da lì sblocca il resto.',
+      tip = tr(
+          context,
+          '“${weakest.name}” è la task più arrugginita dei tuoi obiettivi: ripartire da lì sblocca il resto.',
           '“${weakest.name}” is the rustiest task of your goals: restarting there unlocks the rest.');
     } else if (rusted.isNotEmpty) {
-      tip = tr(context, '“${rusted.first.task.name}” si è arrugginita questa settimana: due completamenti di fila iniziano a ripararla.',
+      tip = tr(
+          context,
+          '“${rusted.first.task.name}” si è arrugginita questa settimana: due completamenti di fila iniziano a ripararla.',
           '“${rusted.first.task.name}” got rusty this week: two completions in a row start repairing it.');
     }
 
@@ -105,7 +113,8 @@ class _WeeklyRecapScreenState extends ConsumerState<WeeklyRecapScreen> {
 
     Widget block(String title, List<Widget> children) => Padding(
           padding: const EdgeInsets.only(bottom: 18),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             SectionLabel(title),
             ...children,
           ]),
@@ -113,7 +122,8 @@ class _WeeklyRecapScreenState extends ConsumerState<WeeklyRecapScreen> {
     Widget line(String a, String b, {Color? color}) => Padding(
           padding: const EdgeInsets.only(bottom: 6),
           child: Row(children: [
-            Expanded(child: Text(a, style: WayFonts.ui(size: 13.5, color: c.ink))),
+            Expanded(
+                child: Text(a, style: WayFonts.ui(size: 13.5, color: c.ink))),
             Text(b, style: WayFonts.mono(size: 12, color: color ?? c.inkSoft)),
           ]),
         );
@@ -142,8 +152,8 @@ class _WeeklyRecapScreenState extends ConsumerState<WeeklyRecapScreen> {
                 () {
                   final v = data.goalValue(g, end);
                   final exp = expectedValue(g, data.goalActiveDay(g, end));
-                  final ahead = g.family == GoalFamily.identity ||
-                      passes(g, v, exp);
+                  final ahead =
+                      g.family == GoalFamily.identity || passes(g, v, exp);
                   return line(
                     g.name,
                     g.family == GoalFamily.identity
@@ -153,14 +163,30 @@ class _WeeklyRecapScreenState extends ConsumerState<WeeklyRecapScreen> {
                   );
                 }(),
                 if (data.goalNextStep(g) case final s?)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8, left: 2),
-                    child: Text(
-                        tr(context,
-                            'Prossimo passo ${fmtNum(g.family == GoalFamily.identity ? s.value * 100 : s.value)}${g.family == GoalFamily.identity ? '%' : ' ${g.unit}'} · tra ${data.goalStepDate(g, s).difference(Dates.today()).inDays} giorni',
-                            'Next step ${fmtNum(g.family == GoalFamily.identity ? s.value * 100 : s.value)}${g.family == GoalFamily.identity ? '%' : ' ${g.unit}'} · in ${data.goalStepDate(g, s).difference(Dates.today()).inDays} days'),
-                        style: WayFonts.ui(size: 12, color: c.inkFaint)),
-                  ),
+                  if (data
+                          .goalStepDate(g, s)
+                          .difference(Dates.today())
+                          .inDays <=
+                      0)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8, left: 2),
+                      child: Text(
+                          tr(
+                              context,
+                              'Prossimo passo ${fmtNum(g.family == GoalFamily.identity ? s.value * 100 : s.value)}${g.family == GoalFamily.identity ? '%' : ' ${g.unit}'} · previsto adesso',
+                              'Next step ${fmtNum(g.family == GoalFamily.identity ? s.value * 100 : s.value)}${g.family == GoalFamily.identity ? '%' : ' ${g.unit}'} · due now'),
+                          style: WayFonts.ui(size: 12, color: c.inkFaint)),
+                    )
+                  else
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8, left: 2),
+                      child: Text(
+                          tr(
+                              context,
+                              'Prossimo passo ${fmtNum(g.family == GoalFamily.identity ? s.value * 100 : s.value)}${g.family == GoalFamily.identity ? '%' : ' ${g.unit}'} · tra ${data.goalStepDate(g, s).difference(Dates.today()).inDays} giorni',
+                              'Next step ${fmtNum(g.family == GoalFamily.identity ? s.value * 100 : s.value)}${g.family == GoalFamily.identity ? '%' : ' ${g.unit}'} · in ${data.goalStepDate(g, s).difference(Dates.today()).inDays} days'),
+                          style: WayFonts.ui(size: 12, color: c.inkFaint)),
+                    ),
               ],
             ]),
           if (volumes.isNotEmpty)
@@ -185,23 +211,29 @@ class _WeeklyRecapScreenState extends ConsumerState<WeeklyRecapScreen> {
             ]),
           block(tr(context, 'Task', 'Tasks'), [
             if (levelUps.isEmpty && rusted.isEmpty && cleaned.isEmpty)
-              Text(tr(context, 'Settimana tranquilla: nessun level up, nessuna ruggine nuova.',
+              Text(
+                  tr(
+                      context,
+                      'Settimana tranquilla: nessun level up, nessuna ruggine nuova.',
                       'A quiet week: no level ups, no new rust.'),
                   style: WayFonts.ui(size: 13, color: c.inkFaint)),
-            for (final t in levelUps) line(t.name, 'LV${t.level}', color: c.easy),
+            for (final t in levelUps)
+              line(t.name, 'LV${t.level}', color: c.easy),
             for (final x in rusted.take(3))
-              line(x.task.name, tr(context, 'più ruggine', 'more rust'), color: c.hard),
+              line(x.task.name, tr(context, 'più ruggine', 'more rust'),
+                  color: c.hard),
             for (final x in cleaned.take(3))
-              line(x.task.name, tr(context, 'ruggine pulita', 'rust cleaned'), color: c.easy),
+              line(x.task.name, tr(context, 'ruggine pulita', 'rust cleaned'),
+                  color: c.easy),
           ]),
           if (streaks.isNotEmpty)
             block(tr(context, 'Streak', 'Streaks'), [
               for (final x in streaks.take(5))
-                line(x.task.name,
-                    '${x.s} → ${nextStreak(x.s)}'),
+                line(x.task.name, '${x.s} → ${nextStreak(x.s)}'),
             ]),
           block(tr(context, 'Punti', 'Points'), [
-            line(tr(context, 'Questa settimana', 'This week'), delta(pts, ptsPrev)),
+            line(tr(context, 'Questa settimana', 'This week'),
+                delta(pts, ptsPrev)),
           ]),
           if (badges.isNotEmpty)
             block(tr(context, 'Badge', 'Badges'), [

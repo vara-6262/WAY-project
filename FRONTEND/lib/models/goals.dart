@@ -317,7 +317,9 @@ List<GoalStep> roadmap(Goal g) {
   final dir = g.descending ? -1.0 : 1.0;
   for (var i = 1; i <= n; i++) {
     final t = i * g.horizonDays / n;
-    var v = i == n ? g.target : roundTo(expectedValue(g, t), g.granularity);
+    final v = i == n ? g.target : roundTo(expectedValue(g, t), g.granularity);
+    // L'arrivo resta all'ultimo passo, anche se un arrotondamento lo anticipa.
+    if (i < n && v == g.target) continue;
     // Solo passi oltre l'ultimo raggiunto, nella direzione dell'obiettivo.
     if ((v - last) * dir <= 0) continue;
     if (steps.isNotEmpty && !steps.last.reached && steps.last.value == v) {
