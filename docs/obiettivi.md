@@ -1,48 +1,57 @@
 # Sistema degli Obiettivi — specifica di design
 
-> Stato: **bozza di design**, nessuna implementazione ancora.
-> Nasce dal brainstorming del 13/12/2026. Le costanti indicate come *tarabili* sono
-> punti di partenza, da regolare con i dati reali come già fatto per ruggine e bonus.
+> Stato: **bozza di design, revisione 2**, nessuna implementazione ancora.
+> Revisione 1: brainstorming del 13/12/2026 (PR #28). Revisione 2: feedback sulla PR #28.
+> Le costanti indicate come *tarabili* sono punti di partenza, da regolare con i dati
+> reali come già fatto per ruggine e bonus.
 
 ## Indice
 
 1. [Principi](#1-principi)
 2. [Terminologia e legame con il codice](#2-terminologia-e-legame-con-il-codice)
-3. [Le due famiglie di obiettivi](#3-le-due-famiglie-di-obiettivi)
-4. [Obiettivi numerici: curve e passi](#4-obiettivi-numerici-curve-e-passi)
-5. [Obiettivi identitari: task firma e streak](#5-obiettivi-identitari-task-firma-e-streak)
-6. [Pack obiettivo e task boostate](#6-pack-obiettivo-e-task-boostate)
-7. [Wizard semplificato](#7-wizard-semplificato)
-8. [Free e premium](#8-free-e-premium)
-9. [Legame obiettivo–task e bonus di allineamento](#9-legame-obiettivotask-e-bonus-di-allineamento)
-10. [Benchmark di efficienza delle task](#10-benchmark-di-efficienza-delle-task)
-11. [Riepilogo settimanale](#11-riepilogo-settimanale)
-12. [Congelamento per inattività](#12-congelamento-per-inattività)
-13. [Ricompense: solo badge](#13-ricompense-solo-badge)
-14. [Fine obiettivo e mantenimento](#14-fine-obiettivo-e-mantenimento)
-15. [Impatti sul codice esistente](#15-impatti-sul-codice-esistente)
-16. [Fasi di implementazione](#16-fasi-di-implementazione)
-17. [Futuro (fuori scope)](#17-futuro-fuori-scope)
-18. [Domande aperte](#18-domande-aperte)
+3. [Anatomia di un obiettivo](#3-anatomia-di-un-obiettivo)
+4. [Consistenza e traguardo](#4-consistenza-e-traguardo)
+5. [La task valore e la rilevazione](#5-la-task-valore-e-la-rilevazione)
+6. [Curve e passi](#6-curve-e-passi)
+7. [L'albero di task (task seed)](#7-lalbero-di-task-task-seed)
+8. [Pack o seed: valutazione](#8-pack-o-seed-valutazione)
+9. [Task boostate](#9-task-boostate)
+10. [Obiettivi a bassa correlazione: vita sociale](#10-obiettivi-a-bassa-correlazione-vita-sociale)
+11. [Wizard ed editor](#11-wizard-ed-editor)
+12. [Premium](#12-premium)
+13. [Punteggio: ruggine e allineamento](#13-punteggio-ruggine-e-allineamento)
+14. [Benchmark di efficienza delle task](#14-benchmark-di-efficienza-delle-task)
+15. [Riepilogo settimanale](#15-riepilogo-settimanale)
+16. [Congelamento per inattività](#16-congelamento-per-inattività)
+17. [Ricompense: solo badge](#17-ricompense-solo-badge)
+18. [Fine obiettivo e mantenimento](#18-fine-obiettivo-e-mantenimento)
+19. [Catalogo iniziale](#19-catalogo-iniziale)
+20. [Impatti sul codice esistente](#20-impatti-sul-codice-esistente)
+21. [Fasi di implementazione](#21-fasi-di-implementazione)
+22. [Futuro (fuori scope)](#22-futuro-fuori-scope)
+23. [Domande aperte](#23-domande-aperte)
 
 ---
 
 ## 1. Principi
 
-1. **L'app valuta, l'utente agisce.** Niente autovalutazioni ("quanto ti senti
-   soddisfatto…"). Un'app che esiste per dare un feedback esterno non può
-   chiedere all'utente di darselo da solo. Si usano solo dati osservabili:
-   task completate, quantità registrate, misurazioni oggettive (peso, saldo, tempo).
-2. **I punti restano sulle task.** Il punteggio è il feedback principale e non si
-   manipola. Gli obiettivi non danno né tolgono punti: danno direzione, passi e badge.
-3. **Mai punire il rallentamento.** Se il ritmo cala non si tolgono punti: si
-   allunga la roadmap e si aggiungono passi.
-4. **Ogni passo è raggiungibile entro un mese.** Il prossimo traguardo è sempre vicino.
-5. **Niente prescrizioni sulla salute.** Nessun piano alimentare, nessuna scheda di
-   allenamento. L'app disegna il percorso dei numeri con guardrail prudenti e
-   rimanda a un professionista; le task le sceglie l'utente.
-6. **Il wizard resta semplice.** Crea solo task classiche. Le meccaniche speciali
-   vivono negli obiettivi, come *task boostate*.
+1. **L'app valuta, l'utente agisce.** Niente autovalutazioni. Si usano solo dati
+   osservabili: task completate, quantità registrate, misure oggettive (peso, saldo).
+2. **I punti restano sulle task.** Gli obiettivi danno direzione, passi e badge,
+   non punti propri.
+3. **Mai punire il rallentamento.** Se il ritmo cala si allunga la roadmap e si
+   aggiungono passi.
+4. **Ogni passo è raggiungibile entro un mese.**
+5. **Nessuna eccezione per tema.** Niente regole speciali per la salute o per
+   altri ambiti: tutte le curve sono prudenti per costruzione (sezione 6.4) e
+   nessun obiettivo prescrive diete o allenamenti.
+6. **Niente domande personalizzate per tipo di obiettivo.** Ogni eccezione
+   complica l'app e chiede dati personali. Un obiettivo si crea con le stesse
+   tre informazioni: modello, partenza, arrivo.
+7. **Tutto pre-generato.** Le task di un obiettivo arrivano già scritte, con gli
+   upgrade già programmati. Si personalizza al massimo l'orario.
+8. **Riusare le meccaniche che esistono.** Level up, task compagne, ancore,
+   ruggine, streak: l'obiettivo le combina, non ne inventa di parallele.
 
 ---
 
@@ -52,597 +61,552 @@
 |---|---|---|
 | Task | Abitudine con livello, criteri, giorni, finestra | `Task` in `lib/models/models.dart` |
 | Tipo di task | `complete` (check), `measure` (number), `maintenance`, `abstinence` | `TaskKind` |
-| Curva di reward | `linear` / `exponential` per i number | `RewardCurve` |
-| Ruggine | Trascuramento [0,1], cresce asintotica, si ripara con la costanza | `Task.rust`, `foldRust` in `sabus_scoring.dart` |
-| Core | Task sempre in scope | `AppData.coreIds` |
-| Ambiente | Contesto con le sue task (Casa, Studio…) | `Place` |
-| Pack | Sistema di task pre-confezionate con upgrade pre-scriptati | `HabitPack`, `TaskSeed`, `PackUpgrade` in `lib/data/packs.dart` |
-| Presenza | Giorno in cui l'utente ha interagito; i giorni assenti sono neutri | `AppData.presentDays`, `wasPresent` |
-| Dormienza | Task fuori scope: lo streak si congela | `Task.dormantSince` |
+| Ruggine | Trascuramento [0,1]; pesa i punti della task fino a ×2 e mette in pausa il bonus | `Task.rust`, `rustWeightOn`, `bonusHealthOn` |
+| Task compagna | Task nata al level up di un'altra, legata al suo livello | `Task.companionOf`, `companionLevel` |
+| Ancora | Identità condivisa di una task tra blueprint (`wake`, `breakfast`…) | `anchorKey`, `triggerAnchorKey` |
+| Pack | Blueprint di task con upgrade pre-scriptati | `HabitPack`, `TaskSeed`, `PackUpgrade` |
+| Presenza | Giorno in cui l'utente ha interagito; i giorni assenti sono neutri | `presentDays`, `wasPresent` |
 
-Termini nuovi introdotti da questa specifica:
+Termini nuovi:
 
 | Termine | Significato |
 |---|---|
-| **Obiettivo** (`Goal`) | Traguardo con partenza, arrivo e roadmap di passi |
-| **Passo** (milestone) | Tappa intermedia della roadmap, raggiungibile entro ~1 mese |
-| **Task firma** | Task osservabile che rappresenta un obiettivo identitario |
-| **Task boostata** | Task con una meccanica speciale, ottenibile solo da un obiettivo |
-| **Pack obiettivo** (`GoalPack`) | Obiettivo pre-confezionato: definizione + task (anche boostate) |
-| **Leva** | Task collegata a un obiettivo, che dovrebbe farlo avanzare |
-| **Pausa** | Stato dell'app congelata per inattività prolungata |
+| **Obiettivo** (`Goal`) | Traguardo con partenza, arrivo, task valore e roadmap di passi |
+| **Modello di obiettivo** | Obiettivo pre-confezionato nel catalogo |
+| **Task valore** | La task che definisce il valore dell'obiettivo |
+| **Task seed** | La radice dell'albero di task dell'obiettivo (spesso coincide con la task valore) |
+| **Albero di task** | La task seed più le task che sblocca con i level up |
+| **Task boostata** | Task con una meccanica speciale, non disponibile nel wizard classico |
+| **Passo** | Tappa intermedia della roadmap, raggiungibile entro ~1 mese |
+| **Pausa** | Stato dell'app congelata per inattività |
 
 ---
 
-## 3. Le due famiglie di obiettivi
+## 3. Anatomia di un obiettivo
 
-| | **Numerici** (intuitivi) | **Identitari** (ambigui) |
-|---|---|---|
-| Esempi | Peso, km corsi, risparmi, ore di studio, sveglia | Essere ordinato, avere una routine, vita sociale, focus |
-| Cosa si misura | Un numero, da partenza ad arrivo | Streak su task firma |
-| Come si creano | Da soli, con 3–4 domande guidate | Da catalogo (pack); manuale solo premium |
-| Rischio | Basso: le variabili sono chiare | Alto: l'utente sceglie variabili sbagliate o non osservabili |
+Ogni obiettivo ha:
 
-La regola di prodotto: **più un obiettivo è ambiguo, meno libertà di creazione
-c'è.** Per gli identitari esiste un catalogo ampio (più pack per categoria) e un
-solo editor manuale, premium, che obbliga a scegliere task osservabili.
+1. **un modello** dal catalogo (o un modello personalizzato, premium);
+2. **una task valore**, spesso boostata, da cui si legge il valore corrente;
+3. **una valutazione**: di consistenza o di traguardo (sezione 4);
+4. **partenza e arrivo**;
+5. **una curva** e la roadmap di passi che ne deriva;
+6. **un albero di task**: la task seed e le eventuali task supplementari che si
+   sbloccano con i level up. In molti obiettivi basta la sola task seed.
 
-Per gli obiettivi **a bassa correlazione** (vita sociale, relazioni) non c'è un
-numero né un comportamento che misuri il risultato. Si misura l'unica cosa
-controllabile: **la costanza nel creare occasioni**, con *task di esposizione*
-settimanali e una streak in settimane (es. "un'iniziativa a settimana per 12 settimane").
+Non esistono più due famiglie separate (numerici e identitari) con meccaniche
+diverse. Esiste un solo oggetto, e cambiano la valutazione e la forma dell'albero:
 
----
-
-## 4. Obiettivi numerici: curve e passi
-
-### 4.1 Dati di partenza
-
-Le uniche informazioni sono:
-
-- **valore di partenza** `V0` (misurato alla creazione);
-- **valore di arrivo** `V1`;
-- **tipo di curva** (scelto dal tipo di obiettivo o dal profilo, vedi 4.3);
-- **ritmo stimato iniziale**: una durata ipotetica `T0` proposta dall'app per quel
-  tipo di obiettivo e quella distanza, modificabile dall'utente entro i guardrail.
-
-### 4.2 Fonte del valore
-
-Il valore corrente di un obiettivo numerico arriva da una di due fonti:
-
-1. **Aggregato di una task number collegata** (es. obiettivo "correre 10 km":
-   il valore è la miglior distanza o la media mobile della task "Corsa").
-2. **Rilevazione periodica**: un dato oggettivo che l'utente inserisce
-   (peso, saldo del conto). È una misura, non un'autovalutazione. Frequenza
-   proposta: settimanale, con promemoria. Per il peso si usa la **media mobile
-   di 7 giorni** se le rilevazioni sono più fitte, per non inseguire il rumore.
-
-### 4.3 Le curve
-
-Tutte le curve sono espresse come frazione di avanzamento `f(u)` in `[0,1]`, con
-`u = t / T` il tempo normalizzato sulla durata stimata `T`. Il valore atteso è
-`V(t) = V0 + (V1 − V0) · f(t/T)`.
-
-| Curva | Forma `f(u)` | Quando | Esempi |
+| | Valutazione | Valore | Albero |
 |---|---|---|---|
-| **Lineare** | `u` | Ritmo costante, controllabile | Risparmiatore, ore di studio, pagine lette |
-| **Saturante** | `(1 − e^(−k·u)) / (1 − e^(−k))` | Passi grandi all'inizio, piccoli alla fine | Peso, forza nei non principianti, tempi di corsa |
-| **Accelerata** | `(e^(k·u) − 1) / (e^k − 1)` | Effetto composto, palla di neve | Investitore, follower, clienti col passaparola, debiti col metodo valanga |
-| **A S** | logistica normalizzata `L(u) = 1/(1+e^(−k(u−0.5)))`, riscalata su `[0,1]` | Fase lenta, crescita rapida, plateau | Imprenditore (ricavi), apprendimento di una skill |
-| **A gradini** | scalini di ampiezza fissa con plateau di consolidamento | Cambiamenti che vanno assestati | Sveglia anticipata (−30 min per volta), riduzione caffè |
-
-`k` è la "curvatura" (*tarabile*, default 3). Per l'accelerata da investitore la
-curva non è generica ma si costruisce dai dati finanziari:
-
-```
-V(t) = C0·(1+r)^t + c·((1+r)^t − 1) / r
-```
-
-con capitale iniziale `C0`, versamento mensile `c`, rendimento mensile atteso `r`.
-L'adattamento (4.5) ricalcola `r` reale invece di `T`.
-
-**Soldi: il profilo sceglie la curva.** "Avere da parte X euro" cambia curva a
-seconda di chi lo stabilisce. Alla creazione una domanda sola:
-
-| Profilo | Curva | Passo mensile |
-|---|---|---|
-| Risparmiatore | Lineare | Costante: la quota accantonata |
-| Investitore | Accelerata (interesse composto) | Piccolo all'inizio, poi cresce |
-| Imprenditore | A S o a gradini | Fase piatta (o negativa) di investimento, poi crescita, poi plateau. I passi seguono i **ricavi**, non il saldo |
-
-**Il problema delle curve accelerate**: i primi mesi sembrano un fallimento.
-Con la regola dei passi mensili si risolve da solo, perché i primi passi sono
-piccoli in valore assoluto ma sempre raggiungibili. In più la schermata mostra
-la **proiezione** fino all'arrivo, così si vede la rampa che arriverà.
-
-### 4.4 Generazione dei passi
-
-La distanza tra i passi è fissata **nel tempo**, non nel valore.
-
-1. Durata massima di un passo: `H = 30 giorni` (*tarabile*; minimo 14).
-2. Numero di passi: `N = ceil(T / H)`.
-3. Il passo `i` scade a `t_i = i · T / N` e vale `V(t_i)` sulla curva.
-4. Il valore del passo si arrotonda a una granularità leggibile
-   (0,5 kg, 50 €, 5 minuti…), definita per tipo di obiettivo.
-
-Così un obiettivo lungo non ha passi enormi: ha più passi.
-
-### 4.5 Adattamento al ritmo reale
-
-L'app non chiede "quanto ci vuoi mettere" una volta per sempre: **stima il ritmo
-dai dati** e ricalcola la roadmap.
-
-- Si parte con `T = T0`.
-- Dopo almeno **3 rilevazioni su almeno 3 settimane**, si stima `T̂` con un fit ai
-  minimi quadrati della sola scala temporale della curva (forma e `k` restano
-  fissi; per l'investitore si stima `r`).
-- Smussatura: `T_nuovo = T + α·(T̂ − T)`, con `α = 0.5` (*tarabile*), e variazione
-  massima del ±30% per ricalcolo, per evitare roadmap che saltano.
-- Ricalcolo: al raggiungimento di un passo e alla chiusura di ogni settimana.
-
-Effetti del ricalcolo:
-
-- **I passi già raggiunti non si toccano mai.**
-- **Se il ritmo rallenta** (`T` cresce): la durata dei passi resta ≤ 30 giorni,
-  quindi si **aggiungono passi**. La data finale si allunga, i passi restano raggiungibili.
-- **Se il ritmo accelera** (`T` cala): i passi futuri si avvicinano e se ne tolgono,
-  ma senza scendere sotto i guardrail di sicurezza (4.6).
-- Un passo mancato non è un fallimento: il passo resta lì e la roadmap si sposta.
-
-### 4.6 Guardrail di sicurezza
-
-Per gli obiettivi che toccano la salute la curva viene **limitata**, qualunque
-cosa l'utente chieda. Se `V1` richiede un ritmo oltre il limite, `T0` viene
-allungato e l'utente lo vede spiegato.
-
-| Tipo | Guardrail (*tarabile*) |
-|---|---|
-| Perdita di peso | max 1% del peso corporeo a settimana |
-| Aumento di peso | max 0,5% a settimana |
-| Sveglia anticipata | gradini di max 30 minuti, plateau di almeno 7 giorni |
-| Sonno | non sotto 7 ore come obiettivo |
-| Carico in palestra / volume di corsa | max +10% a settimana |
-| Digiuno, calorie | **non supportati** come obiettivo numerico |
-
-Ogni obiettivo di salute mostra un avviso fisso: *"WAY ti aiuta a seguire i
-numeri, non sostituisce un medico o un professionista."*
-
-### 4.7 Creazione guidata (numerici)
-
-1. Cosa vuoi misurare? (lista di tipi + "altro numero")
-2. Da dove parti? (`V0`, con la data della rilevazione)
-3. Dove vuoi arrivare? (`V1`)
-4. Solo se serve: profilo (soldi), unità, fonte del valore (task collegata o rilevazione).
-5. Anteprima: curva, primi passi, data stimata, guardrail applicati.
+| **Identitario** (ordine, routine) | consistenza | salute e livello delle task dell'albero | più rami |
+| **Number di consistenza** (volume di studio) | consistenza | media mobile della task number | spesso solo la seed |
+| **Number di traguardo** (peso, risparmio, 10 km) | traguardo | massimo raggiunto (o ultima rilevazione) | seed più eventuali supporti |
+| **Astinenza** | consistenza | streak della task boostata | solo la seed |
 
 ---
 
-## 5. Obiettivi identitari: task firma e streak
+## 4. Consistenza e traguardo
 
-### 5.1 Struttura
+Sono due sistemi di valutazione diversi e non si possono nascondere: cambia il
+modo in cui si legge il valore. Però **non li sceglie l'utente**: è scritto nel
+modello di obiettivo. Così la complessità resta nel catalogo e non nella creazione.
 
-Un obiettivo identitario non ha un numero. Ha **2–5 task firma**: comportamenti
-osservabili che, se tenuti nel tempo, *sono* l'obiettivo.
+**Obiettivo di consistenza.** Misura un comportamento da tenere nel tempo.
 
-Esempio, **"Essere ordinato"**:
+- Valore: **media mobile** della task valore su una finestra (default 4
+  settimane, *tarabile*). Per una task settimanale, media del volume settimanale.
+- Il valore **può scendere**: se smetti, la media cala e l'obiettivo arretra.
+- Esempio: "studiare 15 ore di qualità a settimana". Concettualmente si
+  costruisce come un identitario, nella pratica la roadmap è numerica.
 
-| Task firma | Tipo | Target streak |
+**Obiettivo di traguardo.** Misura un risultato che, una volta ottenuto, resta.
+
+- Valore: **massimo raggiunto** dalla task valore (es. 10 km di corsa), oppure
+  **ultima rilevazione** quando la grandezza è uno stato (peso, saldo).
+- Un passo raggiunto resta raggiunto.
+
+| Modello | Valutazione | Lettura del valore |
 |---|---|---|
-| Letto rifatto entro 30 min dal risveglio | check, codipendente da `wake` | 30 giorni |
-| Niente vestiti per terra la sera | mantenimento | 30 giorni |
-| Scrivania sgombra a fine giornata | check | 14 → 30 giorni |
-| Riordino di 10 minuti | check settimanale | 8 settimane |
-
-### 5.2 Sblocco progressivo
-
-Le task firma **non arrivano tutte insieme**. Si sbloccano una alla volta:
-
-- la prossima si sblocca quando la precedente ha **streak ≥ 7** e **ruggine < 0,2**
-  (*tarabili*);
-- l'ordine di sblocco è scritto nel pack (dalla più facile alla più identitaria).
-
-È lo stesso principio dei level up: aggiungere carico solo su basi solide.
-
-### 5.3 Streak target e passi
-
-I passi di un identitario sono le soglie di streak: **7, 14, 30, 60 giorni**
-(o settimane per le task settimanali). L'obiettivo è raggiunto quando **tutte le
-task firma sono attive e hanno raggiunto la streak target contemporaneamente**.
-Lo streak è quello esistente (`derivedStreak`): congelato nei giorni assenti e
-nella dormienza.
-
-### 5.4 Obiettivi a bassa correlazione
-
-Per vita sociale, relazioni, networking:
-
-- **task di esposizione** settimanali (`DomainPeriod.weekly`), es. "proponi
-  un'uscita", "scrivi a una persona che non senti da un mese";
-- streak in **settimane** (target tipico 12);
-- l'app non giudica l'esito (se l'uscita c'è stata o è andata bene): valuta solo
-  la costanza nel creare l'occasione.
-
-### 5.5 Creazione manuale (premium)
-
-Un solo editor guidato per creare un identitario da zero:
-
-- nome dell'identità ("Voglio essere una persona che…");
-- 2–5 task firma, ognuna deve superare un **controllo di osservabilità**:
-  deve avere un momento (finestra o trigger) e un criterio verificabile con un
-  sì/no o un numero. Frasi vaghe ("essere più calmo") sono rifiutate con
-  esempi di riformulazione;
-- ordine di sblocco e streak target.
+| Volume di studio | consistenza | media mobile settimanale |
+| Correre 10 km | traguardo | massimo |
+| Peso | traguardo | ultima rilevazione (media di 7 giorni se più fitte) |
+| Risparmio | traguardo | ultima rilevazione |
+| Ordine, routine, focus | consistenza | salute e livelli dell'albero |
+| Astinenza | consistenza | streak |
 
 ---
 
-## 6. Pack obiettivo e task boostate
+## 5. La task valore e la rilevazione
 
-### 6.1 Cos'è una task boostata
+Ogni obiettivo ha **una sola task valore**. Le altre task dell'albero servono a
+raggiungerlo ma non definiscono il valore.
 
-Una task con una **meccanica speciale** che il wizard classico non offre. Si
-ottiene **solo** attivando un obiettivo (tipicamente da un pack obiettivo).
-Separa nettamente le task classiche (gratuite, semplici) dalle funzioni avanzate.
+**Fonte di partenza: l'aggregato di una task number.** È il caso più semplice e
+il primo da implementare (km, ore, pagine, sessioni).
+
+**Rilevazione per gli stati** (peso, saldo): la task valore è una **task di
+rilevazione boostata**, settimanale, nel weekend. Non è un'autovalutazione ma
+l'inserimento di un dato misurato. Si registra come una number (il valore
+inserito è la misura), non dà punti per il valore in sé ma per averla fatta
+(come un check), così non premia un numero "buono" né punisce uno "cattivo".
+
+---
+
+## 6. Curve e passi
+
+### 6.1 Dati di partenza
+
+- **partenza** `V0`: il valore corrente della task valore alla creazione;
+- **arrivo** `V1`;
+- **curva**: scritta nel modello;
+- **durata stimata iniziale** `T0`: proposta dal modello in base alla distanza.
+
+**La durata iniziale è dichiaratamente una stima imprecisa.** L'anteprima lo dice
+("stima di partenza, verrà corretta sui tuoi dati") e la roadmap si corregge da
+sola con il ritmo reale (6.3).
+
+### 6.2 Le curve
+
+Frazione di avanzamento `f(u)` in `[0,1]`, con `u = t / T`.
+Valore atteso: `V(t) = V0 + (V1 − V0) · f(t/T)`.
+
+| Curva | `f(u)` | Esempi |
+|---|---|---|
+| **Lineare** | `u` | Risparmio, volume di studio, pagine lette |
+| **Saturante** | `(1 − e^(−k·u)) / (1 − e^(−k))` | Peso, tempi e distanze di corsa, forza |
+| **Accelerata** | `(e^(k·u) − 1) / (e^k − 1)` | Follower, pubblico, crescita con effetto rete |
+| **A S** | logistica normalizzata | Apprendimento di una skill |
+| **A gradini** | scalini fissi con plateau di consolidamento | Sveglia anticipata, riduzioni graduali |
+
+`k` è la curvatura (*tarabile*, default 3).
+
+**Soldi: solo il risparmio.** Esiste un solo modello, "Risparmio", lineare.
+L'investitore non ha un modello: il risultato dipende dal mercato più che da lui,
+e nella pratica il suo comportamento è versare periodicamente, cioè un
+risparmio. L'imprenditore usa l'obiettivo personalizzato premium.
+
+### 6.3 Passi e adattamento
+
+La distanza tra i passi è fissata **nel tempo**:
+
+1. durata massima di un passo `H = 30 giorni` (*tarabile*, minimo 14);
+2. numero di passi `N = ceil(T / H)`;
+3. il passo `i` scade a `t_i = i · T / N` e vale `V(t_i)`, arrotondato a una
+   granularità leggibile (0,5 kg, 50 €, 30 minuti…).
+
+Adattamento:
+
+- dopo almeno 3 rilevazioni su 3 settimane si stima `T̂` con un fit della sola
+  scala temporale della curva;
+- smussatura `T_nuovo = T + 0,5·(T̂ − T)`, variazione massima ±30% per ricalcolo;
+- ricalcolo a ogni passo raggiunto e a ogni chiusura settimanale;
+- i passi raggiunti non si toccano; se il ritmo rallenta **si aggiungono passi**,
+  se accelera si avvicinano.
+
+### 6.4 Curve prudenti per tutti
+
+Nessun guardrail per tema. Una sola regola, uguale per ogni modello: **la stima
+iniziale `T0` è prudente** (calibrata su un ritmo sostenibile per chiunque) e
+solo i dati reali possono accorciarla, al massimo del 30% per ricalcolo. Un
+utente veloce arriva prima perché lo dimostra, non perché lo chiede.
+Nessun modello prescrive diete, calorie o schede di allenamento.
+
+### 6.5 Creazione
+
+1. Scegli il modello dal catalogo.
+2. Partenza: letta dalla task valore se ha già dati, altrimenti chiesta una volta.
+3. Arrivo.
+4. Anteprima: curva, primi passi, data stimata (con l'avviso che è una stima
+   di partenza), albero di task.
+
+Nessuna domanda di profilo o questionario per tipo.
+
+---
+
+## 7. L'albero di task (task seed)
+
+### 7.1 Il meccanismo
+
+Un obiettivo non applica un pack intero. Parte da **una task seed** (spesso
+boostata) e le altre task si sbloccano **con i level up**, usando la meccanica
+delle task compagne che esiste già (`companionOf`, `companionLevel`):
+
+- ogni task dell'albero ha **upgrade pre-scriptati** come quelle dei pack;
+- alcuni upgrade portano con sé una **task supplementare** che nasce come
+  compagna della task che sale di livello;
+- la compagna resta legata al livello della principale: se la principale scende
+  sotto quel livello, il ramo si ritira (comportamento attuale);
+- la principale può salire ancora solo se la compagna è in buona salute
+  (comportamento attuale).
+
+Ne viene un **albero che cresce con l'obiettivo**, facile da rappresentare in
+un'immagine: la radice in basso, un ramo nuovo a ogni level up che lo prevede.
+
+### 7.2 Regole
+
+- **Tutte le task dell'albero sono pre-generate**: nome, criteri, tipo e upgrade
+  non si modificano. Si può cambiare solo la finestra oraria.
+- **Obiettivo identitario completato** quando tutte le task dell'albero sono
+  sbloccate, al **livello massimo** del loro percorso e in **salute piena**
+  (ruggine sotto una soglia minima, *tarabile* 0,05).
+- **Le task dell'utente non possono diventare task dell'albero**: non hanno
+  upgrade pre-definiti. Unica eccezione: se una task dell'utente soddisfa già lo
+  stato finale di un ramo, l'obiettivo può riconoscerla come ramo completato.
+- Se il ramo richiede un'ancora già presente (es. `wake`), si riusa la task
+  esistente come nei pack.
+
+### 7.3 Esempio: "Essere ordinato"
+
+```
+Letto rifatto entro 30 min dal risveglio   (seed, check codipendente da wake)
+ ├─ LV2 → Niente vestiti per terra la sera (mantenimento)
+ │         └─ LV2 → Riordino di 10 minuti (check settimanale)
+ └─ LV3 → Scrivania sgombra a fine giornata (check)
+```
+
+---
+
+## 8. Pack o seed: valutazione
+
+Abbiamo classificato tutti i gruppi di task progettati finora (i 5 pack in
+`lib/data/packs.dart` e gli obiettivi emersi nel brainstorming), chiedendoci se
+le task sono varianti graduali o in catena causale di una task radice (seed) o
+abitudini indipendenti accostate (pack).
+
+| Gruppo | Task | Relazione | Forma naturale |
+|---|---|---|---|
+| Parti leggero (`starter`) | acqua, tende, respiri, letto | indipendenti, micro-abitudini | **pack** |
+| Ritmo circadiano (`circadian`) | sveglia → luce, melatonina, a letto | catena causale dalla sveglia (`light` dipende già da `wake`) | **seed** (radice: sveglia) |
+| Routine mattutina (`morning`) | doccia, colazione, pranzo | doccia e colazione dipendono già da `wake`; i pasti sono varianti graduali | **seed** (radice: colazione, oppure ramo dell'albero circadiano) |
+| Allenamento (`training`) | allenamento → reintegro | il reintegro dipende dall'allenamento | **seed** |
+| Produttività (`focus`) | ambiente, sessione mattina, sessione pomeriggio | sessioni graduali (ancorate a colazione e pranzo), ambiente di supporto | **seed** (radice: sessione mattina) |
+| Ordine | letto, vestiti, scrivania, riordino | stesso dominio, crescita graduale | **seed** |
+| Digital detox | telefono fuori camera → social a orari | catena | **seed** |
+| Studio | sessione → seconda sessione | varianti graduali | **seed** |
+| Astinenze | una task boostata | albero di un solo nodo | **seed** |
+| Vita sociale | mantenimenti + check asincroni | stesso dominio | **seed** |
+| Risparmio, peso, corsa | task valore + supporti | radice chiara | **seed** |
+
+**Risultato:** 10 gruppi su 11 hanno una forma naturale a seed. L'unico pack
+"vero" è `starter`, che però non è un obiettivo: è contenuto di onboarding.
+
+**Raccomandazione: tenere una sola meccanica, la seed**, e implementarla
+**estendendo il blueprint dei pack**, non affiancandolo:
+
+- `TaskSeed` e `PackUpgrade` restano;
+- si aggiunge a `PackUpgrade` un campo `unlocks` (chiave di un altro seed del
+  blueprint, che nasce come compagna);
+- un blueprint applica subito solo la radice; il resto arriva con i level up.
+
+I pack esistenti diventano alberi (radici indicate in tabella); `starter` resta
+come set di partenza dell'onboarding. Un pack con tutte le task subito è solo un
+albero i cui sblocchi sono a livello 0, quindi non serve una seconda meccanica.
+
+---
+
+## 9. Task boostate
+
+Task con una meccanica speciale, assente dal wizard classico.
 
 | Boost | Base | Meccanica |
 |---|---|---|
-| **Astinenza** | mantenimento | Reward a campana (`_bell`), ruggine sulle ricadute, nessun level up, data di chiusura = chiusura dell'obiettivo |
-| **Number esponenziale** | number | `RewardCurve.exponential` (le ultime unità valgono di più) |
-| **Su misura** | qualsiasi | Meccaniche specifiche di un pack, aggiunte nel tempo senza toccare il wizard |
+| **Astinenza** | mantenimento | Reward a campana (`_bell`), ruggine sulle ricadute, nessun level up, chiusura = chiusura dell'obiettivo (`abstinenceConcluded`, ~3τ) |
+| **Number esponenziale** | number | `RewardCurve.exponential` |
+| **Rilevazione** | number settimanale | Registra una misura; punti per averla fatta, non per il valore (5) |
+| **Mantenimento a occasione** | mantenimento | Conta solo nei giorni in cui c'è stato il trigger (10) |
 
-### 6.2 Astinenza come obiettivo
+**Astinenza come obiettivo.** Si crea solo da un obiettivo "Smettere di…". La
+task è di **mantenimento** (intatta = pulita, segnalare = ricaduta), mantiene
+campana e ruggine, e la sua chiusura chiude l'obiettivo. Un solo oggetto
+contenitore (l'obiettivo) e un solo motore giornaliero (la task).
 
-L'astinenza è già più simile a un obiettivo che a una task: non ha level up,
-segue una curva personalizzata e ha una data di chiusura
-(`abstinenceConcluded`: streak ≥ `absEndK · tau`, cioè ~3τ). Quindi:
-
-- **non si crea più dal wizard**; si crea scegliendo un obiettivo "Smettere di…"
-  (fumare, social a letto, cibo spazzatura serale, …) o il generico "Astinenza";
-- l'obiettivo genera automaticamente **una task di mantenimento boostata**
-  (registrazione come mantenimento: intatta = pulita, segnalare = ricaduta);
-- si mantengono i due vantaggi della task: il **rinforzo a campana**, utile nella
-  fase critica, e la **ruggine**, che limita le ricadute lunghe;
-- la roadmap dell'obiettivo coincide con la campana: passi a τ (picco), 2τ, 3τ;
-- la **chiusura della task chiude l'obiettivo** (e viceversa), poi si passa al
-  mantenimento (sezione 14).
-
-Così non esistono due oggetti per lo stesso concetto: l'obiettivo è il
-contenitore, la task boostata è il suo motore giornaliero.
-
-### 6.3 Pack obiettivo
-
-Un `GoalPack` estende l'idea di `HabitPack`: definizione dell'obiettivo + seed
-delle task (anche boostate) + ordine di sblocco + upgrade pre-scriptati
-(riusando `TaskSeed` e `PackUpgrade`).
-
-Dove si usano:
-
-- **Identitari: sì**, è il caso ideale. Il catalogo è lo strumento contro
-  l'ambiguità.
-- **Astinenze: sì**, con la task boostata.
-- **Numerici di salute: no** contenuti prescrittivi. Il pack, se esiste, contiene
-  solo la definizione della curva, i guardrail e task *generiche di supporto*
-  (es. "pesati il lunedì"), mai diete o allenamenti.
-
-Catalogo iniziale proposto (identitari e astinenze):
-
-| Categoria | Pack | Tipo |
-|---|---|---|
-| Ordine | Casa in ordine, Scrivania pulita | identitario |
-| Routine | Mattina solida, Sera che chiude la giornata | identitario (si integra con i pack `morning` e `circadian`) |
-| Focus | Lavoro profondo, Studio senza distrazioni | identitario (si integra con `focus`) |
-| Digital detox | Telefono fuori dalla camera, Social a orari | identitario + astinenza |
-| Puntualità | Sempre in anticipo | identitario |
-| Vita sociale | Un'iniziativa a settimana, Coltiva i legami | esposizione |
-| Smettere | Fumo, Alcol nei giorni feriali, Cibo spazzatura serale, Generico | astinenza boostata |
-| Soldi | Risparmiatore, Investitore, Imprenditore | numerico (solo curva, nessun consiglio finanziario) |
-
-Rapporto tra catalogo e creazione: **molti pack per categoria, un solo
-obiettivo identitario manuale** (premium). È più facile aggiungere libertà dopo
-che toglierla.
-
-### 6.4 Conflitti con i pack esistenti
-
-Le ancore condivise (`anchorKey`, `triggerAnchorKey`) valgono anche per i pack
-obiettivo: se un pack obiettivo porta `wake` e l'utente ha già il pack
-`circadian`, si riusa la task esistente e la si collega all'obiettivo come leva
-o firma, invece di duplicarla.
+**Dove si ottengono:** dagli obiettivi del catalogo e, per chi ha il premium,
+dall'editor premium (11).
 
 ---
 
-## 7. Wizard semplificato
+## 10. Obiettivi a bassa correlazione: vita sociale
 
-Il wizard principale (`screens/task_wizard.dart`) crea **solo task classiche**:
+Dalla prova sul campo: durante un'interazione è difficile forzarsi a *fare*
+qualcosa (es. "guarda negli occhi 5 volte"), mentre è sostenibile *stare attenti
+a non fare* qualcosa ("non bere troppo", "non ridere alle tue battute"). Le
+proposte di uscite sono sostenibili come check, ma dipendono da fattori esterni
+(vita sociale attuale, disponibilità degli amici).
 
-- tipi: **check**, **number** (solo lineare), **mantenimento**;
-- **rimossa** la scelta "Astinenza" (e lo stage τ collegato);
-- **rimossa** la scelta della curva `exponential` per i number;
-- lo stesso vale per l'editor (`task_editor_screen.dart`): non si può convertire
-  una task classica in astinenza o in esponenziale.
+Quindi gli obiettivi sociali usano solo:
 
-Le task esistenti non cambiano comportamento (vedi migrazione, 15.3).
+- **mantenimenti** sui comportamenti da evitare durante le interazioni;
+- **check asincroni**, fuori dall'interazione (es. "scrivi a una persona che non
+  senti da un mese").
 
----
+**Il buco dei mantenimenti.** Senza trigger un mantenimento si considera
+rispettato: chi non esce per un mese li rispetta tutti e la streak cresce.
 
-## 8. Free e premium
+**Mantenimento a occasione (boostata).** Ibrido tra check e mantenimento:
 
-Proposta (da validare con i limiti già disegnati nelle schermate di paywall):
+- l'utente segna **"c'è stata l'occasione"** (un tocco, es. "sono uscito");
+- solo in quei giorni la task è valutata: intatta = riuscita, segnalata = mancata;
+- **i giorni senza occasione sono neutri**: non contano, non spezzano lo streak,
+  non riparano la ruggine;
+- lo streak conta le occasioni, non i giorni.
 
-| | Free | Premium |
-|---|---|---|
-| Obiettivi attivi | 1 | illimitati |
-| Numerici (tutte le curve) | ✓ | ✓ |
-| Pack obiettivo identitari | selezione base | catalogo completo |
-| Astinenze (task boostata) | 1 attiva | illimitate |
-| Number esponenziale | — | ✓ |
-| Identitario manuale | — | ✓ (uno per volta) |
-| Benchmark di efficienza | sintesi | dettaglio per task |
-| Riepilogo settimanale | ✓ | ✓ con storico |
-
-Il manuale è premium anche perché è la funzione più rischiosa: ha senso darla
-a utenti più ingaggiati.
+Più task a occasione dello stesso obiettivo condividono lo stesso segnale (si
+segna l'uscita una volta sola). Tecnicamente è un'ancora: la seed è il check
+"sono uscito", le altre sono codipendenti da quell'ancora con valutazione da
+mantenimento.
 
 ---
 
-## 9. Legame obiettivo–task e bonus di allineamento
+## 11. Wizard ed editor
 
-- Una task può essere collegata a **più obiettivi** come **leva** (numerici) o
-  **firma** (identitari).
-- Le task collegate a un obiettivo **attivo** ricevono un piccolo **bonus di
-  allineamento** sui propri punti: moltiplicatore `×1.1` (*tarabile*), non
-  cumulabile tra più obiettivi, soggetto alla ruggine come il resto del bonus.
-- Il bonus non dipende dall'avanzamento della curva: se l'obiettivo rallenta, i
-  punti della task non cambiano.
-
----
-
-## 10. Benchmark di efficienza delle task
-
-Domanda a cui risponde: *"Le task che fai stanno muovendo l'obiettivo?"*
-
-**Numerici.** Per ogni leva, settimana per settimana:
-
-- aderenza della task (occorrenze riuscite / previste) e punti;
-- scarto dell'obiettivo rispetto alla curva (avanzamento reale − atteso).
-
-Dopo **almeno 4 settimane e 3 rilevazioni** (*tarabili*) si calcola la
-correlazione tra aderenza e scarto. Etichette:
-
-| Etichetta | Condizione indicativa |
-|---|---|
-| **Trainante** | correlazione positiva e aderenza alta |
-| **Neutra** | nessuna relazione visibile |
-| **Da rivedere** | aderenza alta ma l'obiettivo non si muove |
-| **Dati insufficienti** | prima della soglia |
-
-Il linguaggio è prudente ("sembra", "nelle ultime settimane"): è correlazione,
-non causalità, e con pochi dati non si mostra nulla.
-
-**Identitari.** Il benchmark è la **ruggine delle task firma** e il tempo per
-sbloccare la successiva: la task più arrugginita è il punto debole dell'identità.
+- **Wizard classico** (`task_wizard.dart`): solo check, number lineare e
+  mantenimento. Rimossi astinenza (con lo stage τ) e curva esponenziale.
+- **Editor classico** (`task_editor_screen.dart`): non converte una task in boostata.
+- **Editor premium**: per chi ha il premium, permette di creare task boostate
+  e un obiettivo personalizzato (modello, task valore, valutazione, curva,
+  albero). Le task boostate create qui seguono le stesse regole di quelle del catalogo.
 
 ---
 
-## 11. Riepilogo settimanale
+## 12. Premium
 
-Una schermata che si apre alla prima apertura dopo la chiusura della settimana
-(la domenica, già usata per valutare le task settimanali). Solo dati osservati,
-nessuna domanda all'utente.
+**Limiti del free:** si definiscono per ultimi, prima del lancio vero
+(campagna organica). Fino ad allora tutto è sbloccato per i tester.
 
-Contenuto:
+Funzioni pensate come premium: catalogo completo, obiettivi personalizzati,
+editor delle task boostate, benchmark nel dettaglio, storico dei riepiloghi.
 
-1. **Obiettivi**: avanzamento della settimana rispetto alla curva, prossimo passo
-   e giorni stimati per raggiungerlo, passi raggiunti.
-2. **Task**: trainanti e da rivedere (dal benchmark), task che si sono
-   arrugginite o ripulite, level up della settimana.
-3. **Streak**: streak firma in corso e prossima soglia (7/14/30/60).
-4. **Punti**: totale settimana rispetto alla precedente (dal `ledger`).
-5. **Badge** ottenuti.
-6. **Un suggerimento** solo: la singola azione più utile per la settimana
-   (es. "la task X è la più arrugginita tra le firma di Ordine").
+**Abbonamento scaduto (proposta):**
 
-Le settimane in pausa (sezione 12) non generano riepilogo.
-
----
-
-## 12. Congelamento per inattività
-
-### 12.1 Cosa esiste già
-
-Oggi il congelamento è **per giorno**: un giorno senza presenza
-(`wasPresent` falso) è neutro, non conta né spezza lo streak, e lo scoring lo salta.
-
-### 12.2 Il problema
-
-Un utente che si allontana dall'app ma la apre ogni tanto rende "presenti"
-giorni in cui non ha usato davvero l'app. In quei giorni:
-
-- le task di **mantenimento** e le **astinenze** contano come riuscite (valore 0 = intatte);
-- le streak crescono, la ruggine si ripara, gli obiettivi sembrano avanzare.
-
-Sono dati che non esistono.
-
-### 12.3 La pausa
-
-Uno stato dell'app, **Pausa**, che congela Core e ambienti insieme.
-
-**Rilevazione** (*tarabile*), basta una delle due:
-
-- **assenza**: nessun giorno presente negli ultimi **5 giorni**;
-- **presenza vuota**: negli ultimi **7 giorni** presenti, meno del **20%** delle
-  occorrenze di task *attive* (check e number, escluse mantenimento e astinenza)
-  è stato registrato.
-
-**Effetti**, dal primo giorno del periodo rilevato (retroattivo):
-
-- tutti i giorni del periodo diventano neutri, anche se "presenti";
-- streak e ruggine congelati, come la dormienza (`dormantSince`);
-- le scadenze dei passi degli obiettivi slittano della durata della pausa;
-- il riepilogo settimanale e le notifiche di task si fermano
-  (resta un solo promemoria morbido dopo 7 giorni).
-
-**Ripresa**: alla prima apertura dopo una pausa, una schermata "Bentornato":
-riassume da quando l'app era ferma e offre di ripartire. Si riparte dal giorno
-stesso, con livelli, ruggine e streak al valore del congelamento.
-
-**Pausa manuale**: lo stesso stato si può attivare a mano (vacanza, malattia).
+- **nulla si cancella** e nessun dato si perde;
+- gli obiettivi in corso oltre il limite free **vanno in pausa** (congelati come
+  la pausa per inattività: streak, ruggine e scadenze ferme). L'utente sceglie
+  quali tenere attivi entro il limite;
+- le task boostate di un obiettivo in pausa dormono con lui (`dormantSince`);
+- **eccezione: le astinenze in corso continuano fino alla chiusura.** Interrompere
+  un percorso di astinenza a metà perché scade un abbonamento è dannoso;
+- l'editor premium si blocca; quello che ha già creato resta visibile e
+  riattivabile al rinnovo.
 
 ---
 
-## 13. Ricompense: solo badge
+## 13. Punteggio: ruggine e allineamento
 
-Per ora l'unica ricompensa aggiuntiva sono i **badge**. Niente magazzino di
-oggetti, niente temi sbloccabili, niente acceleratori: la varietà è ancora
-esigua e troppa gamification farebbe perdere professionalità all'app.
+**Com'è oggi** (`sabus_scoring.dart`): il peso della ruggine (`rustWeightOn`, da
+×1 a ×2) moltiplica **i punti della task**, sia quelli fatti sia quelli attesi:
+entra nella base del giorno, non nel bonus. Separatamente, la ruggine
+dell'ambiente mette in pausa una parte del **bonus costanza** (`bonusHealthOn`).
+Quindi la ruggine non si mangia il proprio peso.
 
-Badge proposti:
+Unica eccezione: l'**eccedenza delle number** sopra il target è pesata dalla
+ruggine ma va nel bonus, dove la ruggine può metterla in pausa. Proposta:
+lasciarla così (superare il target su una task non deve compensare le altre
+lasciate andare), ed è già il comportamento documentato.
+
+**Bonus di allineamento.** Le task di un obiettivo attivo ricevono un
+moltiplicatore sui **propri punti**, come la ruggine: `×1,1` (*tarabile*), non
+cumulabile tra obiettivi. Entra nella base, non nel bonus, così il sistema
+bonus non diventa più opaco. Non dipende dall'avanzamento della curva.
+
+---
+
+## 14. Benchmark di efficienza delle task
+
+*"Le task dell'albero stanno muovendo l'obiettivo?"*
+
+- **Number:** per ogni task dell'albero, aderenza settimanale confrontata con lo
+  scarto della task valore rispetto alla curva. Dopo almeno 4 settimane e 3
+  rilevazioni: trainante, neutra, da rivedere, dati insufficienti. Linguaggio
+  prudente: è correlazione, non causalità.
+- **Identitari:** la task più arrugginita dell'albero e il tempo per sbloccare
+  il ramo successivo.
+
+---
+
+## 15. Riepilogo settimanale
+
+Alla prima apertura dopo la chiusura della settimana (domenica). Solo dati osservati.
+
+1. **Obiettivi**: avanzamento rispetto alla curva, prossimo passo e giorni stimati.
+2. **Volume della settimana** per ogni task number (km, ore, pagine…), con il
+   confronto con la settimana prima e i **record personali** segnalati
+   (miglior settimana, miglior giorno, miglior singola occorrenza).
+3. **Task**: trainanti e da rivedere, ruggine cresciuta o pulita, level up e rami sbloccati.
+4. **Streak** in corso e prossima soglia.
+5. **Punti** della settimana rispetto alla precedente.
+6. **Badge** ottenuti.
+7. **Un suggerimento** solo, l'azione più utile della settimana.
+
+Le settimane in pausa non generano riepilogo.
+
+---
+
+## 16. Congelamento per inattività
+
+**Esiste già** il congelamento per giorno: un giorno senza presenza è neutro.
+
+**Il problema:** chi apre l'app ogni tanto senza usarla rende "presenti" giorni
+in cui mantenimenti e astinenze contano come riusciti. Sono dati che non esistono.
+
+**Pausa.** Stato dell'app che congela Core e ambienti insieme.
+
+- **Rilevazione** (*tarabile*): nessun giorno presente per **3 giorni**, oppure
+  presenza vuota (negli ultimi 7 giorni registrato meno del 20% delle occorrenze
+  di check e number). Soglie da rivalutare con i dati reali.
+- **Effetti**, retroattivi dall'inizio del periodo: giorni neutri anche se
+  "presenti", streak e ruggine congelati, scadenze dei passi spostate in avanti,
+  riepilogo e notifiche fermi (resta un promemoria morbido dopo 7 giorni).
+- **Ripresa**: schermata "Bentornato", si riparte dal giorno stesso con i valori
+  del congelamento.
+- **Pausa manuale** per vacanze o malattia.
+
+---
+
+## 17. Ricompense: solo badge
+
+Niente magazzino, temi sbloccabili o acceleratori per ora: la varietà è esigua e
+troppa gamification toglie professionalità.
 
 | Badge | Quando |
 |---|---|
-| Primo passo | primo passo di un obiettivo raggiunto |
-| Passo N | ogni passo raggiunto (una medaglia per obiettivo, che sale di grado) |
-| Obiettivo raggiunto | arrivo di un obiettivo |
-| Identità 30 / 60 / 100 | streak di tutte le task firma di un obiettivo |
+| Primo passo | primo passo di un obiettivo |
+| Passo N | ogni passo (medaglia per obiettivo che sale di grado) |
+| Ramo | ogni ramo sbloccato dell'albero |
+| Obiettivo raggiunto | arrivo |
 | Pulito | astinenza conclusa |
-| Mantenuto | 90 giorni di mantenimento senza uscire dalla banda |
-| Ritorno | obiettivo ripreso e passo raggiunto dopo una pausa |
+| Record | record personale di volume settimanale |
+| Mantenuto | 90 giorni di mantenimento nella banda |
+| Ritorno | passo raggiunto dopo una pausa |
 
-Regole:
-
-- i badge non danno punti e non cambiano il punteggio;
-- non si perdono mai;
-- sono visibili nel dettaglio obiettivo e in una sezione del profilo.
+I badge non danno punti, non si perdono mai.
 
 ---
 
-## 14. Fine obiettivo e mantenimento
+## 18. Fine obiettivo e mantenimento
 
-Raggiunto l'arrivo, l'obiettivo passa in **mantenimento**:
-
-- **numerici**: banda di tolleranza attorno a `V1` (es. ±2% del peso, *tarabile*).
-  Le rilevazioni continuano a frequenza ridotta; se il valore esce dalla banda
-  per 2 rilevazioni di fila, si propone un mini obiettivo di rientro;
-- **identitari**: le task firma restano, con una **streak di conferma** (es. 30
-  giorni) sopra la quale l'obiettivo è "consolidato" e le task possono passare a
-  `locked`;
-- **astinenze**: la task boostata si chiude come oggi (`abstinenceConcluded`) e
-  viene proposta una task di mantenimento classica di sorveglianza.
+- **Traguardo**: banda di tolleranza attorno all'arrivo (es. ±2%, *tarabile*),
+  rilevazioni meno frequenti; fuori banda per 2 rilevazioni di fila → mini
+  obiettivo di rientro.
+- **Consistenza**: l'obiettivo resta raggiunto finché la media mobile resta
+  sopra una soglia (es. 90% dell'arrivo). Le task dell'albero possono passare a `locked`.
+- **Astinenza**: la task si chiude come oggi e viene proposto un mantenimento
+  classico di sorveglianza.
 
 ---
 
-## 15. Impatti sul codice esistente
+## 19. Catalogo iniziale
 
-### 15.1 Modelli nuovi
+| Categoria | Modello | Valutazione | Seed |
+|---|---|---|---|
+| Studio | Volume di studio di qualità | consistenza | Sessione di studio (number, ore) |
+| Corsa | Correre X km | traguardo | Corsa (number, km) |
+| Corpo | Peso | traguardo | Rilevazione peso (boostata) |
+| Soldi | Risparmio | traguardo | Rilevazione saldo (boostata) |
+| Sonno | Ritmo circadiano | consistenza | Sveglia (gradini) |
+| Ordine | Essere ordinato | consistenza | Letto rifatto |
+| Focus | Lavoro profondo | consistenza | Sessione mattina |
+| Digital detox | Telefono fuori camera | consistenza | Telefono fuori camera (mantenimento) |
+| Vita sociale | Presenza nelle uscite | consistenza | "Sono uscito" + mantenimenti a occasione |
+| Smettere | Fumo, alcol, social a letto, generico | consistenza | Astinenza (boostata) |
+
+**Studio: volume, esami o voto?** La task è la stessa (sessione di studio), ma
+l'unico valore controllabile e misurabile a passi mensili è il **volume**. Gli
+esami sono eventi rari e il voto dipende da fattori esterni, quindi nessuno dei
+due regge una curva. Il modello usa il volume come valore; gli **esami superati**
+si possono registrare come esito con un check, mostrati nel riepilogo e
+nell'obiettivo come risultato concreto, ma non guidano la roadmap.
+
+---
+
+## 20. Impatti sul codice esistente
+
+### 20.1 Modelli nuovi
 
 ```dart
-enum GoalFamily { numeric, identity, abstinence }
-enum GoalCurve { linear, saturating, accelerating, sCurve, steps, compound }
+enum GoalEval { consistency, milestone }      // consistenza / traguardo
+enum GoalCurve { linear, saturating, accelerating, sCurve, steps }
 enum GoalStatus { active, paused, reached, maintenance, archived }
-enum TaskBoost { none, abstinence, exponential }
-
-class Milestone {
-  final int index;
-  final double? value;      // numerici
-  final int? streakTarget;  // identitari
-  final DateTime due;
-  final DateTime? reachedOn;
-}
+enum TaskBoost { none, abstinence, exponential, reading, occasion }
 
 class Goal {
   final String id;
+  final String templateId;          // modello dal catalogo, o 'custom'
   final String name;
-  final GoalFamily family;
-  final GoalCurve? curve;
-  final double? start, target;      // V0, V1
+  final GoalEval eval;
+  final GoalCurve curve;
+  final double start, target;       // V0, V1
   final String? unit;
   final DateTime createdOn;
   final double horizonDays;         // T, ricalcolata
-  final double curvature;           // k
-  final Map<String, double>? compound; // C0, c, r per l'investitore
-  final String? sourceTaskId;       // fonte del valore (task number)
-  final Map<String, double> readings; // dataKey -> rilevazione
+  final String valueTaskId;         // task valore
+  final String seedTaskId;          // radice dell'albero
   final List<Milestone> milestones;
-  final List<String> leverTaskIds;
-  final List<String> signatureTaskIds; // in ordine di sblocco
-  final String? goalPackId;
   final GoalStatus status;
 }
 ```
 
-### 15.2 Modifiche ai modelli esistenti
+### 20.2 Modifiche
 
-- `Task`: nuovi campi `goalId` (obiettivo che l'ha generata, per le boostate) e
-  `boost` (`TaskBoost`). Le task boostate, come quelle di pack, non si
-  convertono di tipo dall'editor.
-- `TaskKind.abstinence` → in prospettiva diventa `maintenance` + `boost: abstinence`.
-  Nella fase 1 si può tenere l'enum e trattarlo come alias, per non toccare lo
-  scoring (`_bell`, `abstinenceConcluded`, fold della ruggine).
-- `RewardCurve.exponential` resta nel modello ma è disponibile solo con `boost: exponential`.
-- `AppData`: nuovi campi `goals`, `badges`, `pauses` (intervalli di pausa).
-  Tutti con default vuoti in `fromJson`, come gli altri campi aggiunti negli
-  aggiornamenti, così backup e salvataggi vecchi restano leggibili.
-- `wasPresent`: un giorno dentro un intervallo di `pauses` è assente.
+- `Task`: campi `goalId` e `boost` (`TaskBoost`). L'albero si ricava da
+  `goalId` + `companionOf`.
+- `PackUpgrade`: campo `unlocks` (chiave del seed che nasce come compagna).
+- `HabitPack.applyPack`: applica solo la radice quando il blueprint è un albero.
+- `TaskKind.abstinence`: in prospettiva `maintenance` + `boost: abstinence`;
+  nella prima fase alias, per non toccare lo scoring.
+- Nuova valutazione per `boost: occasion` in `taskCounts`, `derivedStreak` e
+  `foldRust`: giorno senza occasione = neutro.
+- `AppData`: `goals`, `badges`, `pauses`, tutti con default vuoti in `fromJson`.
+- `wasPresent`: un giorno dentro una pausa è assente.
+- Bonus di allineamento: un fattore accanto a `rustWeightOn` in `taskDayEarned`
+  e `taskDayExpected`.
 
-### 15.3 Migrazione
+### 20.3 Migrazione
 
-- Le **astinenze esistenti** restano attive e vengono avvolte in un obiettivo
-  "Astinenza" creato automaticamente, con la stessa data di inizio e la stessa τ.
-- I **number esponenziali esistenti** restano esponenziali e ricevono
-  `boost: exponential` senza obiettivo (eccezione storica, non conta nei limiti free).
+- Astinenze esistenti → avvolte in un obiettivo "Astinenza" con stessa data e τ.
+- Number esponenziali esistenti → restano tali, con `boost: exponential` e senza obiettivo.
+- Pack applicati → restano come sono; solo le nuove applicazioni seguono l'albero.
 
-### 15.4 Schermate
+### 20.4 Schermate
 
-- **Nuova tab "Obiettivi"** in `shell.dart`, tra Abitudini e Trend: lista degli
-  obiettivi con curva, prossimo passo e stato.
-- **Dettaglio obiettivo**: curva con proiezione, passi, rilevazioni, leve/firma,
-  benchmark, badge.
-- **Creazione**: wizard numerico (4.7), catalogo pack, editor identitario premium.
-- **Riepilogo settimanale** e schermata **Bentornato**.
-- `task_wizard.dart` e `task_editor_screen.dart`: rimozione di astinenza ed esponenziale.
-- `notifications.dart`: promemoria rilevazioni, scadenza passo, stop in pausa.
-- `l10n/strings.dart`: nuove stringhe in it/en/es/fr.
+- Tab **Obiettivi** in `shell.dart` tra Abitudini e Trend.
+- Dettaglio obiettivo: curva con proiezione, passi, albero, benchmark, badge.
+- Catalogo, editor premium, riepilogo settimanale, schermata Bentornato.
+- `task_wizard.dart` ed editor: rimozione di astinenza ed esponenziale.
+- `notifications.dart`: promemoria della rilevazione, scadenza passo, stop in pausa.
+- `l10n/strings.dart`: stringhe in it/en/es/fr.
 
 ---
 
-## 16. Fasi di implementazione
+## 21. Fasi di implementazione
 
-1. **Fondamenta**: modelli `Goal`/`Milestone`, persistenza, tab Obiettivi,
-   obiettivi numerici lineari con rilevazione manuale, passi mensili.
-2. **Curve e adattamento**: saturante, accelerata, a S, a gradini, investitore;
-   ricalcolo del ritmo; guardrail.
-3. **Identitari e pack obiettivo**: task firma, sblocco progressivo, catalogo
-   iniziale.
-4. **Task boostate**: astinenza come obiettivo, esponenziale, migrazione,
-   wizard semplificato.
-5. **Pausa per inattività** (indipendente dalle altre fasi, si può anticipare).
+1. **Pausa per inattività** (indipendente, utile già al lancio).
+2. **Fondamenta**: `Goal`, persistenza, tab Obiettivi, obiettivi number con
+   task valore, consistenza e traguardo, passi mensili, curva lineare.
+3. **Curve e adattamento.**
+4. **Alberi**: `unlocks` sui blueprint, conversione dei pack in alberi,
+   identitari.
+5. **Task boostate**: astinenza, rilevazione, occasione, esponenziale; wizard
+   semplificato; migrazione.
 6. **Benchmark e riepilogo settimanale.**
 7. **Badge.**
-8. **Premium**: limiti e paywall sugli obiettivi.
+8. **Premium**: editor, limiti, abbonamento scaduto.
 
 ---
 
-## 17. Futuro (fuori scope)
+## 22. Futuro (fuori scope)
 
-Idee emerse, rimandate a quando l'app avrà più varietà di contenuti. Non
-specificate qui:
-
-- **temi sbloccabili** come ricompensa;
-- **acceleratori di restauro**: ricompense che accelerano la rimozione della
-  ruggine solo mentre si è costanti (non la puliscono, non sono pay to win);
-- **chest** di ricompense (solo guadagnabili, mai acquistabili: altrimenti
-  diventano loot box);
-- **crediti e scambio di pack/task tra utenti** (richiede backend e account, e
-  moderazione dei contenuti di salute).
+Non specificati qui: temi sbloccabili, acceleratori di restauro, chest (solo
+guadagnabili, mai acquistabili), crediti e scambio di pack/task tra utenti.
 
 ---
 
-## 18. Domande aperte
+## 23. Domande aperte
 
-1. Limiti free: 1 obiettivo attivo è compatibile con i limiti su ambienti e
-   astinenze già disegnati nel paywall?
-2. La fonte del valore per i numerici: si parte solo con la rilevazione manuale,
-   o subito anche con l'aggregato di una task number?
-3. Il bonus di allineamento (×1.1) entra nella base del giorno o nel bonus
-   costanza (dove la ruggine lo può mangiare)?
-4. Soglie della pausa (5 giorni di assenza, 20% di registrazioni): da validare sui
-   dati reali di chi usa solo mantenimenti.
-5. Un obiettivo identitario può riusare task già esistenti dell'utente come firma,
-   o le firma nascono sempre dal pack?
+1. Il check "sono uscito" delle task a occasione: va segnato a mano o può
+   coincidere con l'ingresso in un ambiente dedicato (es. "Fuori")?
+2. Gli esami superati come esito dello studio: un check libero o una task di
+   rilevazione boostata?
+3. Soglia di "salute piena" per completare un identitario: 0,05 di ruggine è
+   abbastanza severa?
+4. Il set `starter` resta un pack di onboarding o diventa un albero con sblocchi a livello 0?
