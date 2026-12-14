@@ -1,4 +1,5 @@
 import '../data/dates.dart';
+import 'goals.dart';
 import 'models.dart';
 
 enum TrendRange { week, month, year }
@@ -68,7 +69,25 @@ class AppData {
     this.doneAt = const {},
     this.pausedPackIds = const {},
     this.scopeDays = const {},
+    this.goals = const [],
+    this.pauses = const [],
+    this.badges = const {},
+    this.recapSeenWeek = '',
   });
+
+  /// Obiettivi (docs/obiettivi.md). Le loro task sono task di pack con id
+  /// 'goal:<modello>'.
+  final List<Goal> goals;
+
+  /// Pause dell'app per inattivita' o manuali (spec 16): i giorni dentro una
+  /// pausa sono assenti per lo scoring, anche se l'app e' stata aperta.
+  final List<AppPause> pauses;
+
+  /// Badge ottenuti: id -> dataKey (spec 17). Non si perdono mai.
+  final Map<String, String> badges;
+
+  /// Lunedi' (dataKey) della settimana il cui riepilogo e' gia' stato visto.
+  final String recapSeenWeek;
 
   final List<Task> tasks;
 
@@ -191,6 +210,10 @@ class AppData {
     Map<String, Map<String, int>>? doneAt,
     Set<String>? pausedPackIds,
     Map<String, List<String>>? scopeDays,
+    List<Goal>? goals,
+    List<AppPause>? pauses,
+    Map<String, String>? badges,
+    String? recapSeenWeek,
   }) {
     return AppData(
       tasks: tasks ?? this.tasks,
@@ -211,6 +234,10 @@ class AppData {
       doneAt: doneAt ?? this.doneAt,
       pausedPackIds: pausedPackIds ?? this.pausedPackIds,
       scopeDays: scopeDays ?? this.scopeDays,
+      goals: goals ?? this.goals,
+      pauses: pauses ?? this.pauses,
+      badges: badges ?? this.badges,
+      recapSeenWeek: recapSeenWeek ?? this.recapSeenWeek,
     );
   }
 
@@ -236,6 +263,10 @@ class AppData {
         ),
         'pausedPackIds': pausedPackIds.toList(),
         'scopeDays': scopeDays,
+        'goals': goals.map((g) => g.toJson()).toList(),
+        'pauses': pauses.map((p) => p.toJson()).toList(),
+        'badges': badges,
+        'recapSeenWeek': recapSeenWeek,
       };
 
   factory AppData.fromJson(Map<String, dynamic> j) {
@@ -294,6 +325,15 @@ class AppData {
         (day, ids) => MapEntry(
             day, (ids as List<dynamic>).map((e) => e as String).toList()),
       ),
+      goals: (j['goals'] as List<dynamic>? ?? const [])
+          .map((e) => Goal.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList(),
+      pauses: (j['pauses'] as List<dynamic>? ?? const [])
+          .map((e) => AppPause.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList(),
+      badges: (j['badges'] as Map<String, dynamic>? ?? const {})
+          .map((k, v) => MapEntry(k, v as String)),
+      recapSeenWeek: j['recapSeenWeek'] as String? ?? '',
     ).linkAnchors(
       // Scelte di primaria dei salvataggi vecchi: decidono quale doppione resta.
       primary: (j['anchorPrimary'] as Map<String, dynamic>? ?? const {})

@@ -12,6 +12,9 @@ import '../data/dates.dart';
 import '../l10n/strings.dart';
 import '../data/seed.dart';
 import '../data/packs.dart';
+import '../data/goal_catalog.dart';
+import '../models/goals.dart';
+import '../models/goal_engine.dart';
 import '../models/app_data.dart';
 import '../models/sabus_scoring.dart';
 import '../theme/way_colors.dart';
@@ -118,15 +121,24 @@ class ModeController extends Notifier<PrototypeMode> {
 
 class AppController extends Notifier<AppData> {
   @override
-  AppData build() =>
-      _reconcileDormancy(_consolidate(ref.read(bootstrapProvider).data));
+  AppData build() => _reconcileDormancy(_consolidate(ref
+          .read(bootstrapProvider)
+          .data
+          // Pausa per inattivita' (docs/obiettivi.md, 16): prima del
+          // consolidamento, cosi' i giorni in pausa restano neutri.
+          .withInactivityDetected()))
+      .withGoalsRefreshed()
+      .withWeekRecordBadges();
 
   PrototypeMode get _mode => ref.read(modeProvider);
 
   Timer? _backupTimer;
 
   void _write(AppData next) {
-    final reconciled = _reconcileDormancy(next).withScopeRecorded();
+    final reconciled = _reconcileDormancy(next)
+        .withScopeRecorded()
+        // Passi, arrivo, ritmo e badge degli obiettivi (spec 6, 17).
+        .withGoalsRefreshed();
     state = reconciled;
     final prefs = ref.read(prefsProvider);
     // Salvataggio non atteso: la UI non deve mai fermarsi per una scrittura.
@@ -454,7 +466,14 @@ class AppController extends Notifier<AppData> {
     _write(state.copyWith(
       tasks: [
         for (final t in state.tasks)
-          if (drop.contains(t.id)) t.copyWith(clearCompanion: true) else t,
+          if (drop.contains(t.id))
+            // Ramo di un albero obiettivo: si ritira (spec 7.1) e rinasce,
+            // con il suo stato, quando la principale torna a quel livello.
+            isGoalPackId(t.packId)
+                ? t.copyWith(archived: true)
+                : t.copyWith(clearCompanion: true)
+          else
+            t,
       ],
       coreIds: state.coreIds.where((id) => !drop.contains(id)).toList(),
       places: [
@@ -898,7 +917,236 @@ class AppController extends Notifier<AppData> {
       up = up.copyWith(target: step.target);
     }
     updateTask(up);
+    // Albero di task (docs/obiettivi.md, 7): il level up fa nascere i rami.
+    for (final key in step.unlocks) {
+      _unlockBranch(up, key);
+    }
   }
+
+  /// Fa nascere (o rinascere, se ritirato) il ramo [key] come compagna di
+  /// [main], legata al suo nuovo livello. Vive nello scope dell'albero
+  /// (packId), non in Core o ambienti.
+  void _unlockBranch(Task main, String key) {
+    final packId = main.packId;
+    if (packId == null) return;
+    final seed = packSeed(packId, key);
+    if (seed == null) return;
+    Task? existing;
+    for (final t in state.tasks) {
+      if (t.packId == packId && t.packSeedKey == key) existing = t;
+    }
+    final today = Dates.today();
+    final Task branch;
+    if (existing != null) {
+      if (!existing.archived) return;
+      branch = existing.copyWith(
+        archived: false,
+        companionOf: main.id,
+        companionLevel: main.level,
+        streakSince: today,
+      );
+    } else {
+      branch = _taskFromSeed(seed, packId).copyWith(
+        companionOf: main.id,
+        companionLevel: main.level,
+      );
+    }
+    _write(state.copyWith(
+      tasks: [
+        for (final t in state.tasks)
+          if (t.id != branch.id) t,
+        branch,
+      ],
+      badges: {
+        ...state.badges,
+        'branch:${branch.id}': state.badges['branch:${branch.id}'] ??
+            Dates.key(today),
+      },
+    ).linkAnchors());
+  }
+
+  /// Una task vera da un seed di blueprint (pack o albero obiettivo).
+  Task _taskFromSeed(TaskSeed s, String packId, {String? name, int? tau}) {
+    final lang = ref.read(localeProvider);
+    final today = Dates.today();
+    final isCodep = s.triggerAnchorKey != null;
+    return Task(
+      id: newId(),
+      name: name ?? s.name(lang),
+      iconKey: s.iconKey,
+      description: '',
+      days: s.days,
+      criteria: _mkCriteria([for (final c in s.criteria) c(lang)]),
+      kind: s.kind,
+      reward: s.reward,
+      target: s.target,
+      start: isCodep ? 0 : s.start,
+      end: isCodep ? 23 : s.end,
+      period: s.period,
+      tau: tau ?? 14,
+      triggerAnchorKey: s.triggerAnchorKey,
+      anchorKey: s.anchorKey,
+      windowMinutes: s.windowMinutes,
+      packId: packId,
+      packSeedKey: s.localKey,
+      boost: s.boost,
+      level: 0,
+      createdOn: today,
+      streakSince: today,
+      editableUntil: DateTime.now().add(const Duration(hours: 12)),
+    );
+  }
+
+  // --- Obiettivi (docs/obiettivi.md) -----------------------------------------
+
+  /// Crea un obiettivo da un modello del catalogo: applica le radici
+  /// dell'albero (i rami arrivano con i level up) e calcola T0.
+  /// [linkTaskId]: astinenza esistente da collegare invece di crearne una.
+  String createGoal(
+    GoalTemplate tpl, {
+    required double start,
+    required double target,
+    String? name,
+    int tau = 14,
+    String? linkTaskId,
+  }) {
+    final lang = ref.read(localeProvider);
+    final packId = goalPackId(tpl.id);
+    final ids = <String, String>{};
+    final newTasks = <Task>[];
+    final existingAnchor = <String, String>{
+      for (final t in state.tasks)
+        if (t.anchorKey != null && !t.archived) t.anchorKey!: t.id,
+    };
+    for (final s in tpl.seeds) {
+      if (!s.root) continue;
+      if (linkTaskId != null && s.localKey == tpl.valueSeedKey) {
+        ids[s.localKey] = linkTaskId;
+        continue;
+      }
+      if (s.anchorKey != null && existingAnchor.containsKey(s.anchorKey)) {
+        ids[s.localKey] = existingAnchor[s.anchorKey]!;
+        continue;
+      }
+      final isAbst = tpl.family == GoalFamily.abstinence;
+      final t = _taskFromSeed(s, packId,
+          name: isAbst && name != null ? name : null, tau: tau);
+      ids[s.localKey] = t.id;
+      newTasks.add(t);
+    }
+    var tgt = target;
+    if (tpl.family == GoalFamily.abstinence) {
+      tgt = (SabusScoring.absEndK * tau).roundToDouble();
+    }
+    if (tpl.family == GoalFamily.identity) tgt = 1;
+    final h = tpl.initialHorizon(start, tgt);
+    final goal = Goal(
+      id: newId(),
+      templateId: tpl.id,
+      name: name ?? tpl.name(lang),
+      family: tpl.family,
+      eval: tpl.eval,
+      curve: tpl.curve,
+      valueMode: tpl.valueMode,
+      start: tpl.family == GoalFamily.result ? start : 0,
+      target: tgt,
+      unit: tpl.unit(lang),
+      createdOn: Dates.today(),
+      horizonDays: h,
+      initialHorizonDays: h,
+      valueTaskId:
+          tpl.valueSeedKey == null ? null : ids[tpl.valueSeedKey!],
+      granularity: tpl.family == GoalFamily.identity ? 0.05 : tpl.granularity,
+      fitWeek: Dates.key(Dates.mondayOf(Dates.today())),
+    );
+    _write(state
+        .copyWith(
+          tasks: [...state.tasks, ...newTasks],
+          goals: [...state.goals, goal],
+          pausedPackIds:
+              state.pausedPackIds.where((id) => id != packId).toSet(),
+        )
+        .linkAnchors());
+    return goal.id;
+  }
+
+  /// Elimina un obiettivo e il suo albero (non la task valore collegata da
+  /// fuori, es. un'astinenza gia' esistente).
+  void removeGoal(String goalId) {
+    final g = state.goalById(goalId);
+    if (g == null) return;
+    final remaining = state.goals.where((x) => x.id != goalId).toList();
+    _write(state.copyWith(
+      goals: remaining,
+      tasks: state.tasks.where((t) => t.packId != g.packId).toList(),
+      pausedPackIds: state.pausedPackIds.where((id) => id != g.packId).toSet(),
+    ));
+  }
+
+  /// Sospende/riattiva un obiettivo: le task dell'albero escono dallo scope
+  /// (streak congelato) come un pack sospeso.
+  void toggleGoalPaused(String goalId) {
+    final g = state.goalById(goalId);
+    if (g == null) return;
+    final paused = {...state.pausedPackIds};
+    final GoalStatus status;
+    if (g.status == GoalStatus.paused) {
+      paused.remove(g.packId);
+      status = g.reachedOn != null ? GoalStatus.reached : GoalStatus.active;
+    } else {
+      paused.add(g.packId);
+      status = GoalStatus.paused;
+    }
+    _write(state.copyWith(
+      pausedPackIds: paused,
+      goals: [
+        for (final x in state.goals)
+          if (x.id == goalId) x.copyWith(status: status) else x,
+      ],
+    ));
+  }
+
+  /// Registra una rilevazione (peso, saldo) o un evento (esame) per la task
+  /// valore dell'obiettivo. Gli eventi dello stesso giorno si sommano.
+  void recordGoalValue(Goal g, double value, {DateTime? day}) {
+    final t = state.goalValueTask(g);
+    if (t == null) return;
+    final d = day ?? DateTime.now();
+    final prev = state.valueOf(t, d);
+    setValue(t, t.boost == TaskBoost.event ? prev + value : value, day: d);
+  }
+
+  // --- Pausa dell'app (spec 16) --------------------------------------------
+
+  void startManualPause() {
+    if (state.activePause != null) return;
+    _write(state.copyWith(pauses: [
+      ...state.pauses,
+      AppPause(from: Dates.key(Dates.today()), manual: true, acknowledged: true),
+    ]));
+  }
+
+  /// Fine pausa: si riparte da oggi. Una pausa iniziata oggi si annulla.
+  void endPause() {
+    final today = Dates.key(Dates.today());
+    final yesterday = Dates.key(Dates.addDays(Dates.today(), -1));
+    final next = <AppPause>[];
+    for (final p in state.pauses) {
+      if (!p.contains(today)) {
+        next.add(p);
+      } else if (p.from.compareTo(today) < 0) {
+        next.add(p.copyWith(to: yesterday, acknowledged: true));
+      }
+    }
+    _write(state.copyWith(pauses: next));
+  }
+
+  void acknowledgePauses() => _write(state.copyWith(pauses: [
+        for (final p in state.pauses) p.copyWith(acknowledged: true),
+      ]));
+
+  void markRecapSeen() => _write(state.copyWith(
+      recapSeenWeek: Dates.key(state.lastClosedMonday)));
 
   // --- Esecuzione giornaliera ----------------------------------------------
 
@@ -971,7 +1219,9 @@ class AppController extends Notifier<AppData> {
   /// Aggiorna Today senza cambiare pagina: consolida i giorni chiusi (se e'
   /// passata la mezzanotte) e ricalcola finestre e ruggine dell'ora attuale.
   void refresh() {
-    final next = _consolidate(state);
+    // Rientro in app (resume, mezzanotte): rileva l'inattivita' (spec 16).
+    final next = _consolidate(state.withInactivityDetected())
+        .withWeekRecordBadges();
     if (!identical(next, state)) {
       _write(next);
     } else {

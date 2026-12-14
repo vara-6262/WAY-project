@@ -1,5 +1,6 @@
 import '../l10n/strings.dart';
 import '../models/models.dart';
+import 'goal_catalog.dart' show goalTreeById;
 
 /// Testo bilingue per i contenuti statici dei pack (non possono usare context).
 class LT {
@@ -25,7 +26,12 @@ class PackUpgrade {
     this.target,
     this.toNumber = false,
     this.windowMinutes,
+    this.unlocks = const [],
   });
+
+  /// Albero di task (obiettivi, spec 7): chiavi dei seed che nascono con
+  /// questo level up, come task compagne della task che sale.
+  final List<String> unlocks;
 
   /// Spiegazione del passo, mostrata sulla card di upgrade.
   final LT note;
@@ -59,7 +65,16 @@ class TaskSeed {
     this.triggerAnchorKey,
     this.windowMinutes = 120,
     this.upgrades = const [],
+    this.boost = TaskBoost.none,
+    this.root = true,
   });
+
+  /// Meccanica speciale (task boostata, solo negli obiettivi).
+  final TaskBoost boost;
+
+  /// Radice: nasce all'applicazione. false = nasce solo quando un upgrade la
+  /// sblocca (ramo dell'albero, spec 7).
+  final bool root;
 
   /// Chiave locale al pack: genera l'id della task e viene salvata su
   /// Task.packSeedKey per ritrovare gli upgrade pre-scriptati.
@@ -578,7 +593,8 @@ HabitPack? habitPackById(String id) {
   for (final p in habitPacks) {
     if (p.id == id) return p;
   }
-  return null;
+  // Gli alberi degli obiettivi usano lo stesso blueprint (spec 8).
+  return goalTreeById(id);
 }
 
 /// Ritrova il seed di un pack dalla sua chiave locale.

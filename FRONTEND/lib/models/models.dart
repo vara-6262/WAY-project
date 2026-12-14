@@ -21,6 +21,26 @@ Difficulty difficultyForLevel(int level) {
 /// Come si registra l'esecuzione: una spunta oppure una quantita'.
 enum TaskKind { complete, measure, maintenance, abstinence }
 
+/// Task boostata: meccanica speciale che il wizard classico non offre, si
+/// ottiene dagli obiettivi (docs/obiettivi.md, sezione 9).
+enum TaskBoost {
+  none,
+
+  /// Registra una misura (peso, saldo): punti per averla fatta, non per il
+  /// valore; non e' mai "in programma" (fuori dal denominatore).
+  reading,
+
+  /// Evento raro (esame superato): come la rilevazione, ma il valore si somma.
+  event,
+
+  /// Segnale d'occasione ("sono uscito"): conta solo quando lo segni, i giorni
+  /// senza occasione sono neutri (spec 10).
+  occasionSignal,
+
+  /// Mantenimento a occasione: valutato solo nei giorni con l'occasione.
+  occasion,
+}
+
 /// Come cresce il valore di quello che fai oltre la soglia.
 enum RewardCurve { linear, exponential }
 
@@ -85,7 +105,16 @@ class Task {
     this.rustSince,
     this.companionOf,
     this.companionLevel = 0,
+    this.boost = TaskBoost.none,
   });
+
+  /// Meccanica speciale (task boostata), vedi [TaskBoost].
+  final TaskBoost boost;
+
+  bool get isBoosted => boost != TaskBoost.none;
+
+  /// Rilevazione o evento: si registra dalla schermata dell'obiettivo.
+  bool get isRecord => boost == TaskBoost.reading || boost == TaskBoost.event;
 
   final String id;
   final String name;
@@ -242,6 +271,7 @@ class Task {
     String? companionOf,
     int? companionLevel,
     bool clearCompanion = false,
+    TaskBoost? boost,
   }) {
     return Task(
       id: id,
@@ -280,6 +310,7 @@ class Task {
       companionOf: clearCompanion ? null : (companionOf ?? this.companionOf),
       companionLevel:
           clearCompanion ? 0 : (companionLevel ?? this.companionLevel),
+      boost: boost ?? this.boost,
     );
   }
 
@@ -317,6 +348,7 @@ class Task {
         'rustSince': rustSince?.toIso8601String(),
         'companionOf': companionOf,
         'companionLevel': companionLevel,
+        if (boost != TaskBoost.none) 'boost': boost.name,
       };
 
   factory Task.fromJson(Map<String, dynamic> j) => Task(
@@ -380,6 +412,10 @@ class Task {
             : null,
         companionOf: j['companionOf'] as String?,
         companionLevel: (j['companionLevel'] as num?)?.toInt() ?? 0,
+        boost: TaskBoost.values.firstWhere(
+          (b) => b.name == j['boost'],
+          orElse: () => TaskBoost.none,
+        ),
       );
 
   // --- Storico livelli ------------------------------------------------------
