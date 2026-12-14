@@ -75,12 +75,11 @@ class AppData {
     this.recapSeenWeek = '',
   });
 
-  /// Obiettivi (docs/obiettivi.md). Le loro task sono task di pack con id
-  /// 'goal:<modello>'.
+  /// Obiettivi: oggetti liberi con unita', rilevazioni e task collegate.
   final List<Goal> goals;
 
-  /// Pause dell'app per inattivita' o manuali (spec 16): i giorni dentro una
-  /// pausa sono assenti per lo scoring, anche se l'app e' stata aperta.
+  /// Congelamenti automatici per inattivita': i giorni dentro sono assenti
+  /// per lo scoring, anche se l'app e' stata aperta.
   final List<AppPause> pauses;
 
   /// Badge ottenuti: id -> dataKey (spec 17). Non si perdono mai.
@@ -271,13 +270,42 @@ class AppData {
 
   factory AppData.fromJson(Map<String, dynamic> j) {
     final rawLog = (j['log'] as Map<String, dynamic>? ?? const {});
+    // Obiettivi v1: le task degli alberi erano task di pack 'goal:<modello>'.
+    // Nella v2 diventano task normali nella Core, collegate al loro obiettivo.
+    final legacyGoalTasks = <String, List<String>>{}; // packId -> task ids
+    final rawTasks = [
+      for (final e in (j['tasks'] as List<dynamic>? ?? const []))
+        Map<String, dynamic>.from(e as Map),
+    ];
+    for (final t in rawTasks) {
+      final pid = t['packId'] as String?;
+      if (pid != null && pid.startsWith('goal:')) {
+        legacyGoalTasks.putIfAbsent(pid, () => []).add(t['id'] as String);
+        t['packId'] = null;
+        t['packSeedKey'] = null;
+      }
+    }
+    final legacyIds = legacyGoalTasks.values.expand((x) => x).toList();
+    final rawGoals = [
+      for (final e in (j['goals'] as List<dynamic>? ?? const []))
+        Map<String, dynamic>.from(e as Map),
+    ];
+    for (final g in rawGoals) {
+      final tpl = g['templateId'] as String?;
+      if (tpl != null && g['taskIds'] == null) {
+        g['taskIds'] = legacyGoalTasks['goal:$tpl'] ?? const <String>[];
+      }
+    }
+    final rawCore = (j['coreIds'] as List<dynamic>? ?? const [])
+        .map((e) => e as String)
+        .toList();
     return AppData(
-      tasks: (j['tasks'] as List<dynamic>? ?? const [])
-          .map((e) => Task.fromJson(e as Map<String, dynamic>))
-          .toList(),
-      coreIds: (j['coreIds'] as List<dynamic>? ?? const [])
-          .map((e) => e as String)
-          .toList(),
+      tasks: rawTasks.map(Task.fromJson).toList(),
+      coreIds: [
+        ...rawCore,
+        for (final id in legacyIds)
+          if (!rawCore.contains(id)) id,
+      ],
       places: (j['places'] as List<dynamic>? ?? const [])
           .map((e) => Place.fromJson(e as Map<String, dynamic>))
           .toList(),
@@ -320,14 +348,13 @@ class AppData {
       ),
       pausedPackIds: ((j['pausedPackIds'] as List<dynamic>? ?? const [])
           .map((e) => e as String)
+          .where((id) => !id.startsWith('goal:'))
           .toSet()),
       scopeDays: (j['scopeDays'] as Map<String, dynamic>? ?? const {}).map(
         (day, ids) => MapEntry(
             day, (ids as List<dynamic>).map((e) => e as String).toList()),
       ),
-      goals: (j['goals'] as List<dynamic>? ?? const [])
-          .map((e) => Goal.fromJson(Map<String, dynamic>.from(e as Map)))
-          .toList(),
+      goals: rawGoals.map(Goal.fromJson).toList(),
       pauses: (j['pauses'] as List<dynamic>? ?? const [])
           .map((e) => AppPause.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(),

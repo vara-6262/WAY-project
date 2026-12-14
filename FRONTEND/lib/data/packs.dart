@@ -1,6 +1,5 @@
 import '../l10n/strings.dart';
 import '../models/models.dart';
-import 'goal_catalog.dart' show goalTreeById;
 
 /// Testo bilingue per i contenuti statici dei pack (non possono usare context).
 class LT {
@@ -593,8 +592,7 @@ HabitPack? habitPackById(String id) {
   for (final p in habitPacks) {
     if (p.id == id) return p;
   }
-  // Gli alberi degli obiettivi usano lo stesso blueprint (spec 8).
-  return goalTreeById(id);
+  return null;
 }
 
 /// Ritrova il seed di un pack dalla sua chiave locale.

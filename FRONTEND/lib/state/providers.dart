@@ -12,7 +12,6 @@ import '../data/dates.dart';
 import '../l10n/strings.dart';
 import '../data/seed.dart';
 import '../data/packs.dart';
-import '../data/goal_catalog.dart';
 import '../models/goals.dart';
 import '../models/goal_engine.dart';
 import '../models/app_data.dart';
@@ -467,11 +466,7 @@ class AppController extends Notifier<AppData> {
       tasks: [
         for (final t in state.tasks)
           if (drop.contains(t.id))
-            // Ramo di un albero obiettivo: si ritira (spec 7.1) e rinasce,
-            // con il suo stato, quando la principale torna a quel livello.
-            isGoalPackId(t.packId)
-                ? t.copyWith(archived: true)
-                : t.copyWith(clearCompanion: true)
+            t.copyWith(clearCompanion: true)
           else
             t,
       ],
@@ -997,149 +992,124 @@ class AppController extends Notifier<AppData> {
     );
   }
 
-  // --- Obiettivi (docs/obiettivi.md) -----------------------------------------
+  // --- Obiettivi -----------------------------------------------------------
 
-  /// Crea un obiettivo da un modello del catalogo: applica le radici
-  /// dell'albero (i rami arrivano con i level up) e calcola T0.
-  /// [linkTaskId]: astinenza esistente da collegare invece di crearne una.
-  String createGoal(
-    GoalTemplate tpl, {
+  /// Crea un obiettivo libero: nome, partenza, arrivo e unita'. Curva e tempi
+  /// arrivano dai dati, dopo la raccolta.
+  String createGoal({
+    required String name,
+    required GoalUnit unit,
     required double start,
     required double target,
-    String? name,
-    int tau = 14,
-    String? linkTaskId,
+    String customUnit = '',
+    List<String> taskIds = const [],
+    String? sourceTaskId,
   }) {
-    final lang = ref.read(localeProvider);
-    final packId = goalPackId(tpl.id);
-    final ids = <String, String>{};
-    final newTasks = <Task>[];
-    final existingAnchor = <String, String>{
-      for (final t in state.tasks)
-        if (t.anchorKey != null && !t.archived) t.anchorKey!: t.id,
-    };
-    for (final s in tpl.seeds) {
-      if (!s.root) continue;
-      if (linkTaskId != null && s.localKey == tpl.valueSeedKey) {
-        ids[s.localKey] = linkTaskId;
-        continue;
-      }
-      if (s.anchorKey != null && existingAnchor.containsKey(s.anchorKey)) {
-        ids[s.localKey] = existingAnchor[s.anchorKey]!;
-        continue;
-      }
-      final isAbst = tpl.family == GoalFamily.abstinence;
-      final t = _taskFromSeed(s, packId,
-          name: isAbst && name != null ? name : null, tau: tau);
-      ids[s.localKey] = t.id;
-      newTasks.add(t);
-    }
-    var tgt = target;
-    if (tpl.family == GoalFamily.abstinence) {
-      tgt = (SabusScoring.absEndK * tau).roundToDouble();
-    }
-    if (tpl.family == GoalFamily.identity) tgt = 1;
-    final h = tpl.initialHorizon(start, tgt);
     final goal = Goal(
       id: newId(),
-      templateId: tpl.id,
-      name: name ?? tpl.name(lang),
-      family: tpl.family,
-      eval: tpl.eval,
-      curve: tpl.curve,
-      valueMode: tpl.valueMode,
-      start: tpl.family == GoalFamily.result ? start : 0,
-      target: tgt,
-      unit: tpl.unit(lang),
+      name: name.trim(),
+      unit: unit,
+      customUnit: customUnit.trim(),
+      start: start,
+      target: target,
       createdOn: Dates.today(),
-      horizonDays: h,
-      initialHorizonDays: h,
-      valueTaskId:
-          tpl.valueSeedKey == null ? null : ids[tpl.valueSeedKey!],
-      granularity: tpl.family == GoalFamily.identity ? 0.05 : tpl.granularity,
+      taskIds: taskIds,
+      sourceTaskId: sourceTaskId,
       fitWeek: Dates.key(Dates.mondayOf(Dates.today())),
     );
-    _write(state
-        .copyWith(
-          tasks: [...state.tasks, ...newTasks],
-          goals: [...state.goals, goal],
-          pausedPackIds:
-              state.pausedPackIds.where((id) => id != packId).toSet(),
-        )
-        .linkAnchors());
+    _write(state.copyWith(goals: [...state.goals, goal]));
     return goal.id;
   }
 
-  /// Elimina un obiettivo e il suo albero (non la task valore collegata da
-  /// fuori, es. un'astinenza gia' esistente).
-  void removeGoal(String goalId) {
+  void _replaceGoal(Goal g) => _write(state.copyWith(goals: [
+        for (final x in state.goals) x.id == g.id ? g : x,
+      ]));
+
+  void renameGoal(String goalId, String name) {
+    final g = state.goalById(goalId);
+    if (g == null || name.trim().isEmpty) return;
+    _replaceGoal(g.copyWith(name: name.trim()));
+  }
+
+  /// Toglie l'obiettivo. Le task restano: perdono solo il collegamento.
+  void removeGoal(String goalId) => _write(state.copyWith(
+      goals: state.goals.where((x) => x.id != goalId).toList()));
+
+  /// Rilevazione del tracker (una per giorno: la nuova sostituisce).
+  /// Restituisce cosa festeggiare.
+  ({bool progress, bool milestone, bool reached}) addGoalReading(
+    String goalId,
+    double value, {
+    bool confirmed = false,
+    DateTime? day,
+  }) {
+    final g = state.goalById(goalId);
+    const none = (progress: false, milestone: false, reached: false);
+    if (g == null) return none;
+    final before = state.goalValue(g);
+    final steps = g.reached.length;
+    final k = Dates.key(day ?? Dates.today());
+    final readings = [
+      for (final r in g.readings)
+        if (r.day != k) r,
+      GoalReading(day: k, value: value, confirmed: confirmed),
+    ]..sort((a, b) => a.day.compareTo(b.day));
+    _replaceGoal(g.copyWith(readings: readings));
+    final after = state.goalById(goalId)!;
+    final v = state.goalValue(after);
+    final dir = g.descending ? -1 : 1;
+    return (
+      progress: (v - before) * dir > 0,
+      milestone: after.reached.length > steps,
+      reached: after.status == GoalStatus.reached &&
+          g.status != GoalStatus.reached,
+    );
+  }
+
+  void linkTaskToGoal(String goalId, String taskId) {
+    final g = state.goalById(goalId);
+    if (g == null || g.taskIds.contains(taskId)) return;
+    _replaceGoal(g.copyWith(taskIds: [...g.taskIds, taskId]));
+  }
+
+  void unlinkTaskFromGoal(String goalId, String taskId) {
     final g = state.goalById(goalId);
     if (g == null) return;
-    final remaining = state.goals.where((x) => x.id != goalId).toList();
-    _write(state.copyWith(
-      goals: remaining,
-      tasks: state.tasks.where((t) => t.packId != g.packId).toList(),
-      pausedPackIds: state.pausedPackIds.where((id) => id != g.packId).toSet(),
+    _replaceGoal(g.copyWith(
+      taskIds: g.taskIds.where((id) => id != taskId).toList(),
+      clearSource: g.sourceTaskId == taskId,
     ));
   }
 
-  /// Sospende/riattiva un obiettivo: le task dell'albero escono dallo scope
-  /// (streak congelato) come un pack sospeso.
-  void toggleGoalPaused(String goalId) {
+  /// Task trascinata nel tracker: il valore si aggiorna da solo. null = torna
+  /// alle rilevazioni a mano.
+  void setGoalSource(String goalId, String? taskId) {
     final g = state.goalById(goalId);
     if (g == null) return;
-    final paused = {...state.pausedPackIds};
-    final GoalStatus status;
-    if (g.status == GoalStatus.paused) {
-      paused.remove(g.packId);
-      status = g.reachedOn != null ? GoalStatus.reached : GoalStatus.active;
-    } else {
-      paused.add(g.packId);
-      status = GoalStatus.paused;
-    }
-    _write(state.copyWith(
-      pausedPackIds: paused,
-      goals: [
-        for (final x in state.goals)
-          if (x.id == goalId) x.copyWith(status: status) else x,
-      ],
-    ));
+    _replaceGoal(taskId == null
+        ? g.copyWith(clearSource: true)
+        : g.copyWith(
+            sourceTaskId: taskId,
+            taskIds: g.taskIds.contains(taskId)
+                ? g.taskIds
+                : [...g.taskIds, taskId],
+          ));
   }
 
-  /// Registra una rilevazione (peso, saldo) o un evento (esame) per la task
-  /// valore dell'obiettivo. Gli eventi dello stesso giorno si sommano.
-  void recordGoalValue(Goal g, double value, {DateTime? day}) {
-    final t = state.goalValueTask(g);
-    if (t == null) return;
-    final d = day ?? DateTime.now();
-    final prev = state.valueOf(t, d);
-    setValue(t, t.boost == TaskBoost.event ? prev + value : value, day: d);
+  /// Seed consigliata: applica il pack e collega le sue task all'obiettivo.
+  void addPackForGoal(HabitPack pack, String goalId) {
+    applyPack(pack);
+    final g = state.goalById(goalId);
+    if (g == null) return;
+    final ids = [
+      for (final t in state.tasks)
+        if (t.packId == pack.id && !g.taskIds.contains(t.id)) t.id,
+    ];
+    if (ids.isEmpty) return;
+    _replaceGoal(g.copyWith(taskIds: [...g.taskIds, ...ids]));
   }
 
-  // --- Pausa dell'app (spec 16) --------------------------------------------
-
-  void startManualPause() {
-    if (state.activePause != null) return;
-    _write(state.copyWith(pauses: [
-      ...state.pauses,
-      AppPause(from: Dates.key(Dates.today()), manual: true, acknowledged: true),
-    ]));
-  }
-
-  /// Fine pausa: si riparte da oggi. Una pausa iniziata oggi si annulla.
-  void endPause() {
-    final today = Dates.key(Dates.today());
-    final yesterday = Dates.key(Dates.addDays(Dates.today(), -1));
-    final next = <AppPause>[];
-    for (final p in state.pauses) {
-      if (!p.contains(today)) {
-        next.add(p);
-      } else if (p.from.compareTo(today) < 0) {
-        next.add(p.copyWith(to: yesterday, acknowledged: true));
-      }
-    }
-    _write(state.copyWith(pauses: next));
-  }
+  // --- Congelamento automatico ---------------------------------------------
 
   void acknowledgePauses() => _write(state.copyWith(pauses: [
         for (final p in state.pauses) p.copyWith(acknowledged: true),

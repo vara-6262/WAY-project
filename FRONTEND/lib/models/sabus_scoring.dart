@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import '../data/dates.dart';
 import '../data/packs.dart';
 import 'app_data.dart';
-import 'goals.dart';
+import 'goal_engine.dart';
 import 'models.dart';
 
 /// Logica di punteggio di Sabus, iniettata sul modello di WAY (additiva):
@@ -208,17 +208,15 @@ extension SabusScoring on AppData {
     return expectedAtTarget(t) * rustWeightOn(t, day) * alignmentOn(t);
   }
 
-  /// Bonus di allineamento (docs/obiettivi.md, 13): le task di un obiettivo
-  /// attivo pesano un po' di piu' nei PROPRI punti, come la ruggine (nella
-  /// base del giorno, non nel bonus costanza). Non dipende dalla curva.
+  /// Bonus di allineamento: una task che contribuisce ad almeno un obiettivo
+  /// attivo pesa un po' di piu' nei PROPRI punti, come la ruggine (nella base
+  /// del giorno, non nel bonus costanza). Si applica una volta sola anche se
+  /// la task contribuisce a piu' obiettivi.
   static const double alignmentK = 1.1;
 
   double alignmentOn(Task t) {
-    if (!isGoalPackId(t.packId)) return 1;
     for (final g in goals) {
-      if (g.packId == t.packId && g.status != GoalStatus.paused) {
-        return alignmentK;
-      }
+      if (g.active && g.taskIds.contains(t.id)) return alignmentK;
     }
     return 1;
   }
@@ -823,7 +821,8 @@ extension SabusScoring on AppData {
     for (final t in tasksInScope()) {
       sum += taskDayEarned(t, day);
     }
-    return sum;
+    // Task Tracking della domenica: 2% del valore giornaliero massimo.
+    return sum + trackingPoints(day);
   }
 
   double expectedPointsFor(DateTime day) {

@@ -1,15 +1,40 @@
 import 'dart:math' as math;
 
 import '../data/dates.dart';
-import '../data/goal_catalog.dart';
-import '../data/packs.dart';
 import 'app_data.dart';
 import 'goals.dart';
 import 'models.dart';
 import 'sabus_scoring.dart';
 
-/// Letture derivate degli obiettivi (docs/obiettivi.md). Come per lo scoring,
-/// niente stato proprio: tutto si ricava dal log, dalle task e dai goal salvati.
+/// Stato d'animo del commento motivazionale. Mai "sei in ritardo": i segnali
+/// sono l'impegno (punti e salute delle task collegate) e i progressi.
+enum GoalMood {
+  /// Prime settimane: l'app sta imparando il ritmo.
+  collecting,
+
+  /// Nessuna task collegata: l'impegno non si puo' leggere.
+  noTasks,
+  keepGoing,
+
+  /// Ti stai impegnando meno di prima.
+  lessEffort,
+
+  /// Procedi piano nonostante gli sforzi: continua o riprogetta le task.
+  slowDespiteEffort,
+
+  /// Impegno e progressi in calo: ripartire da una task piccola.
+  restart,
+  reached,
+}
+
+/// Energia di una task collegata: punti delle ultime 4 settimane.
+typedef TaskEnergy = ({Task task, double points, double share, double health});
+
+/// Quota del valore giornaliero massimo data dalla task Tracking (domenica).
+const double trackingShare = 0.02;
+
+/// Letture derivate degli obiettivi. Niente stato proprio: tutto si ricava
+/// dagli obiettivi salvati, dal log e dalle task.
 extension GoalEngine on AppData {
   Goal? goalById(String id) {
     for (final g in goals) {
@@ -18,290 +43,258 @@ extension GoalEngine on AppData {
     return null;
   }
 
-  /// Task dell'albero di un obiettivo (spec 7), rami ritirati esclusi.
+  List<Goal> get activeGoals => [
+        for (final g in goals)
+          if (g.active) g
+      ];
+  List<Goal> get reachedGoals => [
+        for (final g in goals)
+          if (g.status == GoalStatus.reached) g,
+      ]..sort((a, b) => (b.reachedOn ?? '').compareTo(a.reachedOn ?? ''));
+
   List<Task> goalTasks(Goal g) => [
-        for (final t in tasks)
-          if (t.packId == g.packId && !t.archived) t,
+        for (final id in g.taskIds)
+          if (taskById(id) case final t? when !t.archived) t,
       ];
 
-  Task? goalValueTask(Goal g) =>
-      g.valueTaskId == null ? null : taskById(g.valueTaskId!);
+  List<Goal> goalsOfTask(Task t) => [
+        for (final g in goals)
+          if (g.taskIds.contains(t.id)) g
+      ];
 
-  /// L'obiettivo a cui appartiene una task (albero o task valore).
-  Goal? goalOfTask(Task t) {
-    for (final g in goals) {
-      if (g.valueTaskId == t.id) return g;
-      if (t.packId != null && g.packId == t.packId) return g;
+  /// Giorno ATTIVO dell'obiettivo: giorni dalla creazione, congelamenti esclusi.
+  double goalActiveDay(Goal g, [DateTime? at]) => activeDaysBetween(g.createdOn,
+      Dates.addDays(Dates.dayOf(at ?? Dates.today()), 1), pausedOn);
+
+  // ---------------------------------------------------------------- valore
+
+  Task? goalSourceTask(Goal g) =>
+      g.sourceTaskId == null ? null : taskById(g.sourceTaskId!);
+
+  /// Valore automatico dalla task trascinata nel tracker. null = nessuna
+  /// task o nessun dato.
+  double? goalAutoValue(Goal g, [DateTime? at]) {
+    final t = goalSourceTask(g);
+    if (t == null) return null;
+    final day = Dates.dayOf(at ?? Dates.today());
+    if (t.kind == TaskKind.abstinence || g.unit == GoalUnit.abstinence) {
+      return derivedStreak(t, asOf: day).toDouble();
     }
-    return null;
+    if (g.unit == GoalUnit.perWeek || t.kind != TaskKind.measure) {
+      var n = 0;
+      for (var i = 0; i < 7; i++) {
+        final d = Dates.addDays(day, -i);
+        if (taskCounts(t, d)) n++;
+      }
+      return n.toDouble();
+    }
+    // Misura: il meglio degli ultimi 7 giorni, altrimenti l'ultimo valore.
+    double? best;
+    for (var i = 0; i < 7; i++) {
+      final v = valueOf(t, Dates.addDays(day, -i));
+      if (v <= 0) continue;
+      best = best == null
+          ? v
+          : (g.descending ? math.min(best, v) : math.max(best, v));
+    }
+    if (best != null) return best;
+    final until = Dates.key(day);
+    String? lastKey;
+    for (final e in log.entries) {
+      if (e.key.compareTo(until) > 0 || (e.value[t.id] ?? 0) <= 0) continue;
+      if (lastKey == null || e.key.compareTo(lastKey) > 0) lastKey = e.key;
+    }
+    return lastKey == null ? null : log[lastKey]![t.id];
   }
 
-  /// Giorno ATTIVO dell'obiettivo: giorni dalla partenza, pause escluse (16).
-  double goalActiveDay(Goal g, [DateTime? at]) => activeDaysBetween(
-      g.createdOn, Dates.addDays(Dates.dayOf(at ?? Dates.today()), 1), pausedOn);
-
-  // -------------------------------------------------------------- valore (5)
+  GoalReading? goalLastReading(Goal g, [DateTime? at]) {
+    final until = Dates.key(at ?? Dates.today());
+    GoalReading? last;
+    for (final r in g.readings) {
+      if (r.day.compareTo(until) <= 0) last = r;
+    }
+    return last;
+  }
 
   /// Valore dell'obiettivo a fine giorno [at] (oggi incluso).
-  double goalValue(Goal g, [DateTime? at]) {
-    final until = Dates.key(at ?? Dates.today());
-    final from = Dates.key(g.createdOn);
-    switch (g.valueMode) {
-      case ValueMode.maxOfTask:
-        final t = goalValueTask(g);
-        var best = g.start;
-        if (t == null) return best;
-        for (final e in log.entries) {
-          if (e.key.compareTo(until) > 0) continue;
-          final v = e.value[t.id];
-          if (v == null || v <= 0) continue;
-          best = g.descending ? math.min(best, v) : math.max(best, v);
-        }
-        return best;
-      case ValueMode.reading:
-        final r = goalReadings(g, until: until);
-        if (r.isEmpty) return g.start;
-        // Media dell'ultima settimana se le rilevazioni sono piu' fitte.
-        final last = Dates.parse(r.last.day);
-        final recent = r
-            .where((x) =>
-                !Dates.parse(x.day).isBefore(Dates.addDays(last, -6)))
-            .map((x) => x.value)
-            .toList();
-        return recent.reduce((a, b) => a + b) / recent.length;
-      case ValueMode.eventCount:
-        final t = goalValueTask(g);
-        var sum = g.start;
-        if (t == null) return sum;
-        for (final e in log.entries) {
-          if (e.key.compareTo(from) < 0 || e.key.compareTo(until) > 0) {
-            continue;
-          }
-          sum += e.value[t.id] ?? 0;
-        }
-        return sum;
-      case ValueMode.tree:
-        return goalTreeFraction(g);
-      case ValueMode.streak:
-        final t = goalValueTask(g);
-        if (t == null) return 0;
-        return derivedStreak(t, asOf: at).toDouble();
-    }
+  double goalValue(Goal g, [DateTime? at]) =>
+      goalAutoValue(g, at) ?? goalLastReading(g, at)?.value ?? g.start;
+
+  /// Avanzamento [0,1] da partenza ad arrivo.
+  double goalProgress(Goal g, [DateTime? at]) {
+    if (g.target == g.start) return 1;
+    return ((goalValue(g, at) - g.start) / (g.target - g.start))
+        .clamp(0.0, 1.0);
   }
 
-  /// Rilevazioni registrate (giorno, valore), in ordine.
-  List<({String day, double value})> goalReadings(Goal g, {String? until}) {
-    final t = goalValueTask(g);
-    if (t == null) return const [];
-    final out = <({String day, double value})>[];
-    final keys = log.keys.toList()..sort();
-    for (final k in keys) {
-      if (until != null && k.compareTo(until) > 0) continue;
-      final v = log[k]?[t.id];
-      if (v != null && v > 0) out.add((day: k, value: v));
-    }
-    return out;
-  }
-
-  /// Osservazioni per l'adattamento del ritmo: (giorno attivo, valore).
+  /// Osservazioni per la calibrazione: (giorno attivo, valore). Le
+  /// rilevazioni, piu' un campione a settimana per i valori automatici.
   List<({double t, double v})> goalObservations(Goal g) {
-    if (g.family != GoalFamily.result) return const [];
-    final t = goalValueTask(g);
-    if (t == null) return const [];
     final from = Dates.key(g.createdOn);
-    final keys = log.keys.where((k) => k.compareTo(from) >= 0).toList()..sort();
-    final out = <({double t, double v})>[];
-    var run = g.start;
-    var sum = g.start;
-    for (final k in keys) {
-      final v = log[k]?[t.id];
-      if (v == null || v <= 0) continue;
-      final day = Dates.parse(k);
-      final at = goalActiveDay(g, day);
-      switch (g.valueMode) {
-        case ValueMode.maxOfTask:
-          run = g.descending ? math.min(run, v) : math.max(run, v);
-          out.add((t: at, v: run));
-        case ValueMode.eventCount:
-          sum += v;
-          out.add((t: at, v: sum));
-        default:
-          out.add((t: at, v: v));
+    final out = <({double t, double v})>[
+      for (final r in g.readings)
+        if (r.day.compareTo(from) >= 0)
+          (t: goalActiveDay(g, Dates.parse(r.day)), v: r.value),
+    ];
+    if (goalSourceTask(g) != null) {
+      var d = Dates.addDays(Dates.dayOf(g.createdOn), 6);
+      while (!d.isAfter(Dates.today())) {
+        final v = goalAutoValue(g, d);
+        if (v != null) out.add((t: goalActiveDay(g, d), v: v));
+        d = Dates.addDays(d, 7);
       }
     }
+    out.sort((a, b) => a.t.compareTo(b.t));
     return out;
   }
 
-  /// Albero (identitari): media, su tutti i seed, di livello raggiunto per
-  /// salute. Un ramo non ancora sbloccato vale 0 (spec 7.2).
-  double goalTreeFraction(Goal g) {
-    final tree = habitPackById(g.packId);
-    if (tree == null || tree.seeds.isEmpty) return 0;
-    var sum = 0.0;
-    for (final s in tree.seeds) {
-      final t = _seedTask(g, s.localKey);
-      if (t == null) continue;
-      // Un ramo sbloccato vale gia' qualcosa: (livello + 1) / (livelli + 1).
-      final maxLv = s.upgrades.length;
-      final lv = ((t.level + 1) / (maxLv + 1)).clamp(0.0, 1.0);
-      sum += lv * taskHealth(t);
-    }
-    return sum / tree.seeds.length;
-  }
+  // ------------------------------------------------------------- milestone
 
-  Task? _seedTask(Goal g, String key) {
-    for (final t in tasks) {
-      if (t.packId == g.packId && t.packSeedKey == key && !t.archived) return t;
-    }
-    return null;
-  }
-
-  /// Identitario completato (spec 7.2): tutto sbloccato, livello massimo,
-  /// salute piena (ruggine sotto [identityRustMax]).
-  static const double identityRustMax = 0.05;
-
-  bool goalTreeComplete(Goal g) {
-    final tree = habitPackById(g.packId);
-    if (tree == null) return false;
-    for (final s in tree.seeds) {
-      final t = _seedTask(g, s.localKey);
-      if (t == null) return false;
-      if (t.level < s.upgrades.length) return false;
-      if (derivedRust(t) > identityRustMax) return false;
-    }
-    return true;
-  }
-
-  // ------------------------------------------------------------ roadmap (6)
-
-  List<GoalStep> goalRoadmap(Goal g) {
-    if (g.family == GoalFamily.abstinence) {
-      // Passi a tau, 2 tau, 3 tau: coincidono con la campana (spec 9).
-      final tau = goalValueTask(g)?.tau ?? (g.target / 3).round();
-      final reachedVals = {for (final r in g.reached) r.value};
-      return [
-        for (final r in g.reached)
-          GoalStep(value: r.value, atDay: r.value, reachedOn: r.day),
-        for (var i = 1; i <= 3; i++)
-          if (!reachedVals.contains((tau * i).toDouble()))
-            GoalStep(
-                value: i == 3 ? g.target : (tau * i).toDouble(),
-                atDay: (tau * i).toDouble()),
-      ];
-    }
-    return roadmap(g);
-  }
+  List<GoalStep> goalRoadmap(Goal g) => roadmap(g);
 
   GoalStep? goalNextStep(Goal g) {
-    for (final s in goalRoadmap(g)) {
+    for (final s in roadmap(g)) {
       if (!s.reached) return s;
     }
     return null;
   }
 
-  /// Data stimata per un passo futuro (le pause future non si conoscono).
+  /// Data stimata di una milestone (i congelamenti futuri non si conoscono).
   DateTime goalStepDate(Goal g, GoalStep s) {
     final left = (s.atDay - goalActiveDay(g)).ceil();
     return Dates.addDays(Dates.today(), math.max(0, left));
   }
 
-  DateTime goalEndDate(Goal g) {
-    final left = (g.horizonDays - goalActiveDay(g)).ceil();
-    return Dates.addDays(Dates.today(), math.max(0, left));
+  /// Giorni attivi che mancano alla fine della raccolta dati.
+  int goalCollectingDaysLeft(Goal g) =>
+      math.max(0, (fitMinActiveDays - goalActiveDay(g)).ceil());
+
+  // --------------------------------------------------------------- tracker
+
+  bool goalTrackedInWeek(Goal g, DateTime monday, {DateTime? until}) {
+    final a = Dates.key(monday);
+    final b = Dates.key(until ?? Dates.addDays(monday, 6));
+    return g.readings
+        .any((r) => r.day.compareTo(a) >= 0 && r.day.compareTo(b) <= 0);
   }
 
-  /// Valore atteso oggi dalla curva.
-  double goalExpectedNow(Goal g) => expectedValue(g, goalActiveDay(g));
-
-  /// Avanzamento [0,1] da partenza ad arrivo.
-  double goalProgress(Goal g) {
-    if (g.target == g.start) return 1;
-    return ((goalValue(g) - g.start) / (g.target - g.start)).clamp(0.0, 1.0);
-  }
-
-  // ----------------------------------------------------------- benchmark (14)
-
-  /// Settimane minime prima di mostrare il benchmark (tarabile).
-  static const int benchWeeks = 4;
-
-  /// Benchmark delle task dell'albero di un obiettivo di risultato.
-  /// null = dati insufficienti.
-  List<({Task task, String label, double? r})>? goalBenchmark(Goal g) {
-    if (g.family != GoalFamily.result) return null;
-    final weeks = goalActiveDay(g) / 7;
-    if (weeks < benchWeeks || goalObservations(g).length < fitMinObservations) {
-      return null;
-    }
-    var monday = Dates.mondayOf(Dates.dayOf(g.createdOn));
-    final thisMonday = Dates.mondayOf(Dates.today());
-    final mondays = <DateTime>[];
-    while (monday.isBefore(thisMonday)) {
-      mondays.add(monday);
-      monday = Dates.addDays(monday, 7);
-    }
-    if (mondays.length < 3) return null;
-    final delta = [
-      for (final m in mondays)
-        (goalValue(g, Dates.addDays(m, 6)) - goalValue(g, Dates.addDays(m, -1))) *
-            (g.descending ? -1 : 1),
+  /// Obiettivi attivi senza rilevazioni nella settimana in corso.
+  List<Goal> get goalsToTrack {
+    final m = Dates.mondayOf(Dates.today());
+    return [
+      for (final g in activeGoals)
+        if (!goalTrackedInWeek(g, m)) g
     ];
-    final out = <({Task task, String label, double? r})>[];
-    for (final t in goalTasks(g)) {
-      if (t.id == g.valueTaskId || t.isRecord) continue;
-      final adh = [for (final m in mondays) weekAdherence(t, m)];
-      final r = pearson(adh, delta);
-      final avgAdh = adh.reduce((a, b) => a + b) / adh.length;
-      final moved = delta.reduce((a, b) => a + b);
-      String label;
-      if (r != null && r >= 0.3) {
-        label = 'driving';
-      } else if (avgAdh >= 0.7 && moved.abs() < g.granularity) {
-        label = 'review';
-      } else {
-        label = 'neutral';
+  }
+
+  /// La task Tracking esiste nel giorno [d]: domenica, con obiettivi attivi.
+  bool trackingDueOn(DateTime d) =>
+      d.weekday == DateTime.sunday && _goalsLiveOn(d).isNotEmpty;
+
+  List<Goal> _goalsLiveOn(DateTime d) {
+    final k = Dates.key(d);
+    return [
+      for (final g in goals)
+        if (Dates.key(g.createdOn).compareTo(k) <= 0 &&
+            (g.status == GoalStatus.active ||
+                (g.status == GoalStatus.reached &&
+                    (g.reachedOn ?? '').compareTo(k) >= 0)))
+          g,
+    ];
+  }
+
+  /// Tracking fatto nella domenica [d]: ogni obiettivo vivo ha almeno una
+  /// rilevazione nella settimana, entro quella domenica.
+  bool trackingDoneOn(DateTime d) {
+    if (!trackingDueOn(d)) return false;
+    final m = Dates.mondayOf(d);
+    return _goalsLiveOn(d).every((g) => goalTrackedInWeek(g, m, until: d));
+  }
+
+  /// Punti della task Tracking: 2% del valore giornaliero massimo (punti
+  /// previsti del giorno), nella base e non nel bonus.
+  double trackingPoints(DateTime d) =>
+      trackingDoneOn(d) ? trackingShare * expectedPointsFor(d) : 0;
+
+  // ----------------------------------------------------- energia e commento
+
+  double _taskPointsBetween(Task t, DateTime from, DateTime to) {
+    var s = 0.0;
+    var d = Dates.dayOf(from);
+    while (!d.isAfter(to)) {
+      if (wasPresent(d) || Dates.sameDay(d, Dates.today())) {
+        s += taskDayEarned(t, d);
       }
-      out.add((task: t, label: label, r: r));
+      d = Dates.addDays(d, 1);
     }
-    return out;
+    return s;
   }
 
-  /// Aderenza di una task nella settimana [monday]: occorrenze riuscite /
-  /// occorrenze valutate (giorni presenti in cui si applicava).
-  double weekAdherence(Task t, DateTime monday) {
-    var due = 0, done = 0;
-    for (var i = 0; i < 7; i++) {
-      final d = Dates.addDays(monday, i);
-      if (d.isAfter(Dates.today())) break;
-      if (!wasPresent(d) || !existsOn(t, d) || !scheduledOn(t, d)) continue;
-      due++;
-      if (taskCounts(t, d)) done++;
-    }
-    return due == 0 ? 0 : done / due;
+  /// Energia delle task collegate (ultime 4 settimane), dalla piu' alta.
+  List<TaskEnergy> goalEnergy(Goal g) {
+    final today = Dates.today();
+    final from = Dates.addDays(today, -27);
+    final rows = [
+      for (final t in goalTasks(g))
+        (task: t, points: _taskPointsBetween(t, from, today)),
+    ];
+    final total = rows.fold<double>(0, (s, r) => s + r.points);
+    return [
+      for (final r in rows)
+        (
+          task: r.task,
+          points: r.points,
+          share: total <= 0 ? 0.0 : r.points / total,
+          health: taskHealth(r.task),
+        ),
+    ]..sort((a, b) => b.points.compareTo(a.points));
   }
 
-  /// La task piu' arrugginita dell'albero (benchmark degli identitari).
-  Task? goalWeakestTask(Goal g) {
-    Task? worst;
-    var r = 0.0;
-    for (final t in goalTasks(g)) {
-      final x = derivedRust(t);
-      if (x > r) {
-        r = x;
-        worst = t;
-      }
+  /// Impegno recente rispetto a prima: punti delle ultime 2 settimane sulle 2
+  /// precedenti (null se prima non c'era nulla da confrontare) e salute media.
+  ({double? ratio, double health}) goalEffort(Goal g) {
+    final ts = goalTasks(g);
+    if (ts.isEmpty) return (ratio: null, health: 1);
+    final today = Dates.today();
+    var recent = 0.0, prev = 0.0, h = 0.0;
+    for (final t in ts) {
+      recent += _taskPointsBetween(t, Dates.addDays(today, -13), today);
+      prev += _taskPointsBetween(
+          t, Dates.addDays(today, -27), Dates.addDays(today, -14));
+      h += taskHealth(t);
     }
-    return worst;
+    return (ratio: prev <= 0 ? null : recent / prev, health: h / ts.length);
   }
 
-  // ---------------------------------------------------------- pausa (16)
-
-  AppPause? get activePause {
-    final k = Dates.key(Dates.today());
-    for (final p in pauses) {
-      if (p.contains(k)) return p;
-    }
-    return null;
+  /// Progressi lenti: nelle ultime 3 settimane meno della meta' di quanto la
+  /// curva calibrata prevedeva per lo stesso tratto.
+  bool goalProgressSlow(Goal g) {
+    if (g.collecting) return false;
+    final now = goalActiveDay(g);
+    if (now < 21) return false;
+    final ago = Dates.addDays(Dates.today(), -21);
+    final gained = goalProgress(g) - goalProgress(g, ago);
+    final span = g.target - g.start;
+    final expected =
+        (expectedValue(g, now) - expectedValue(g, now - 21)) / span;
+    if (expected <= 0.001) return false;
+    return gained < expected * 0.5;
   }
+
+  GoalMood goalMood(Goal g) {
+    if (g.status == GoalStatus.reached) return GoalMood.reached;
+    if (goalTasks(g).isEmpty) return GoalMood.noTasks;
+    final e = goalEffort(g);
+    final lessEffort = e.health < 0.6 || (e.ratio != null && e.ratio! < 0.8);
+    final slow = goalProgressSlow(g);
+    if (lessEffort && slow) return GoalMood.restart;
+    if (lessEffort) return GoalMood.lessEffort;
+    if (slow) return GoalMood.slowDespiteEffort;
+    if (g.collecting) return GoalMood.collecting;
+    return GoalMood.keepGoing;
+  }
+
+  // ---------------------------------------------------------- congelamento
 
   AppPause? get pauseToAcknowledge {
     for (final p in pauses.reversed) {
@@ -316,7 +309,7 @@ extension GoalEngine on AppData {
     return l != null && l.isNotEmpty;
   }
 
-  /// Rileva l'inattivita' e apre una pausa retroattiva (spec 16).
+  /// Rileva l'inattivita' e apre un congelamento retroattivo:
   /// - assenza: nessun giorno presente per [pauseAbsenceDays] giorni;
   /// - presenza vuota: negli ultimi [pauseEmptyWindow] giorni chiusi, meno
   ///   del [pauseEmptyShare] delle occorrenze di check e number registrato.
@@ -324,7 +317,6 @@ extension GoalEngine on AppData {
     if (tasks.isEmpty) return this;
     final today = Dates.today();
     final yesterday = Dates.addDays(today, -1);
-    // 1. Assenza: ultimo giorno presente prima di oggi.
     DateTime? lastPresent;
     for (var i = 1; i <= 120; i++) {
       final d = Dates.addDays(today, -i);
@@ -340,7 +332,6 @@ extension GoalEngine on AppData {
         return _addPause(Dates.key(gapFrom), Dates.key(yesterday));
       }
     }
-    // 2. Presenza vuota.
     final from = Dates.addDays(today, -pauseEmptyWindow);
     if (pausedOn(Dates.key(from)) || pausedOn(Dates.key(yesterday))) {
       return this;
@@ -368,13 +359,11 @@ extension GoalEngine on AppData {
   AppData _addPause(String from, String to) =>
       copyWith(pauses: [...pauses, AppPause(from: from, to: to)]);
 
-  // ------------------------------------------------- riepilogo settimanale (15)
+  // ------------------------------------------------- riepilogo settimanale
 
-  /// Lunedi' dell'ultima settimana chiusa.
   DateTime get lastClosedMonday =>
       Dates.addDays(Dates.mondayOf(Dates.today()), -7);
 
-  /// La settimana chiusa era tutta in pausa? (niente riepilogo)
   bool weekPaused(DateTime monday) {
     for (var i = 0; i < 7; i++) {
       if (!pausedOn(Dates.key(Dates.addDays(monday, i)))) return false;
@@ -393,7 +382,6 @@ extension GoalEngine on AppData {
     return false;
   }
 
-  /// Volume di una task number nella settimana [monday].
   double weekVolume(Task t, DateTime monday) {
     var s = 0.0;
     for (var i = 0; i < 7; i++) {
@@ -402,8 +390,6 @@ extension GoalEngine on AppData {
     return s;
   }
 
-  /// Record personali della settimana [monday] per una task number:
-  /// miglior settimana e miglior singola occorrenza di sempre.
   ({bool bestWeek, bool bestDay}) weekRecords(Task t, DateTime monday) {
     final vol = weekVolume(t, monday);
     if (vol <= 0) return (bestWeek: false, bestDay: false);
@@ -434,7 +420,6 @@ extension GoalEngine on AppData {
     );
   }
 
-  /// Punti della settimana (dal ledger e dai punti di oggi).
   double weekPoints(DateTime monday) {
     var s = 0.0;
     for (var i = 0; i < 7; i++) {
@@ -445,7 +430,6 @@ extension GoalEngine on AppData {
     return s;
   }
 
-  /// Level up avvenuti nella settimana (dallo storico dei livelli).
   List<Task> weekLevelUps(DateTime monday) {
     final start = Dates.key(monday);
     final end = Dates.key(Dates.addDays(monday, 6));
@@ -453,13 +437,14 @@ extension GoalEngine on AppData {
       for (final t in tasks)
         if (t.levelHistory.any((s) {
           final u = s['until'];
-          return u is String && u.compareTo(start) >= 0 && u.compareTo(end) <= 0;
+          return u is String &&
+              u.compareTo(start) >= 0 &&
+              u.compareTo(end) <= 0;
         }))
           t,
     ];
   }
 
-  /// Ruggine di una task a fine della settimana precedente e di questa.
   ({double before, double after}) weekRust(Task t, DateTime monday) => (
         before: foldRustUpTo(t, Dates.addDays(monday, -1)),
         after: foldRustUpTo(t, Dates.addDays(monday, 6)),
@@ -474,10 +459,10 @@ extension GoalEngine on AppData {
     ];
   }
 
-  // ------------------------------------------------- aggiornamento (6, 17)
+  // ---------------------------------------------------------- aggiornamento
 
-  /// Aggiorna passi raggiunti, arrivo, ricalcolo settimanale del ritmo e
-  /// badge. Idempotente: si puo' chiamare a ogni salvataggio.
+  /// Calibrazione (fine raccolta dati e ricalcolo settimanale silenzioso),
+  /// milestone raggiunte, traguardo e badge. Idempotente.
   AppData withGoalsRefreshed() {
     if (goals.isEmpty) return this;
     final today = Dates.key(Dates.today());
@@ -486,29 +471,43 @@ extension GoalEngine on AppData {
     var changed = false;
     final next = <Goal>[];
     for (var g in goals) {
-      if (g.status == GoalStatus.paused) {
+      if (!g.active) {
         next.add(g);
         continue;
       }
-      // Ricalcolo del ritmo, una volta a settimana (spec 6.3).
-      if (g.fitWeek != monday && g.family == GoalFamily.result) {
-        final fitted = fitHorizon(g, goalObservations(g));
-        g = g.copyWith(
-          fitWeek: monday,
-          horizonDays:
-              fitted == null ? null : adaptHorizon(g.horizonDays, fitted),
-        );
-        changed = true;
-      }
       final v = goalValue(g);
+      if (g.unit == GoalUnit.abstinence) {
+        // Segue il calendario: mancano (arrivo - valore) giorni.
+        final h = goalActiveDay(g) + (g.target - v).abs();
+        if (g.horizonDays != h) {
+          g = g.copyWith(horizonDays: h, curve: GoalCurve.linear);
+          changed = true;
+        }
+      } else if (g.fitWeek != monday || g.collecting) {
+        final ready = goalActiveDay(g) >= fitMinActiveDays;
+        final fit = ready ? fitCurve(g, goalObservations(g)) : null;
+        if (fit != null) {
+          g = g.copyWith(
+            curve: fit.curve,
+            horizonDays: g.horizonDays == null
+                ? fit.horizon
+                : adaptHorizon(g.horizonDays!, fit.horizon),
+            fitWeek: monday,
+          );
+          changed = true;
+        } else if (!g.collecting && g.fitWeek != monday) {
+          g = g.copyWith(fitWeek: monday);
+          changed = true;
+        }
+      }
       final reached = [...g.reached];
-      for (final s in goalRoadmap(g)) {
+      for (final s in roadmap(g)) {
         if (s.reached) continue;
         if (!passes(g, v, s.value)) break;
         reached.add(ReachedStep(value: s.value, day: today));
         final n = reached.length;
-        newBadges.putIfAbsent(n == 1 ? 'first_step:${g.id}' : 'step:${g.id}:$n',
-            () => today);
+        newBadges.putIfAbsent(
+            n == 1 ? 'first_step:${g.id}' : 'step:${g.id}:$n', () => today);
         if (_recentlyPaused()) {
           newBadges.putIfAbsent('comeback:${g.id}', () => today);
         }
@@ -517,15 +516,9 @@ extension GoalEngine on AppData {
         g = g.copyWith(reached: reached);
         changed = true;
       }
-      final done = g.family == GoalFamily.identity
-          ? goalTreeComplete(g)
-          : passes(g, v, g.target);
-      if (done && g.reachedOn == null) {
+      if (passes(g, v, g.target)) {
         g = g.copyWith(status: GoalStatus.reached, reachedOn: today);
         newBadges.putIfAbsent('goal:${g.id}', () => today);
-        if (g.family == GoalFamily.abstinence) {
-          newBadges.putIfAbsent('clean:${g.id}', () => today);
-        }
         changed = true;
       }
       next.add(g);
@@ -539,7 +532,6 @@ extension GoalEngine on AppData {
     return pauses.any((p) => p.to != null && p.to!.compareTo(limit) >= 0);
   }
 
-  /// Badge dei record della settimana chiusa (spec 15, 17).
   AppData withWeekRecordBadges() {
     final m = lastClosedMonday;
     final id = 'record:${Dates.key(m)}';
@@ -557,6 +549,3 @@ extension GoalEngine on AppData {
     return this;
   }
 }
-
-/// Modello di un obiettivo salvato.
-GoalTemplate? templateOf(Goal g) => goalTemplateById(g.templateId);

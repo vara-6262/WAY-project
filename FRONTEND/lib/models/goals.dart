@@ -2,52 +2,206 @@ import 'dart:math' as math;
 
 import '../data/dates.dart';
 
-// Sistema degli Obiettivi: modelli e matematica pura (nessuno stato dell'app).
-// Specifica: docs/obiettivi.md (sezioni 3-6, 16, 17, 20).
+// Obiettivi v2: oggetti liberi creati dall'utente (nome, partenza, arrivo,
+// unita'). La curva e i tempi non si chiedono: si ricavano dalle rilevazioni
+// dopo una fase di raccolta dati, e le milestone si ricalibrano in silenzio.
+// Documento di progetto: "Obiettivi: elementi comuni e variabili" (Claude Docs).
 
-/// Come si legge il valore di un obiettivo (spec 4).
-/// - consistency: il risultato e' il comportamento mantenuto (identitari,
-///   astinenze). Il valore puo' scendere.
-/// - milestone: il risultato, una volta ottenuto, resta (traguardo).
-enum GoalEval { consistency, milestone }
+/// Unita' di misura: decide la prima curva da provare, la forchetta interna di
+/// durata, la precisione e da dove puo' arrivare il valore in automatico.
+enum GoalUnit {
+  kg,
+  cfu,
 
-/// Famiglia dell'obiettivo: decide la fonte del valore (spec 3.3, 5).
-enum GoalFamily {
-  /// Risultato misurato da una task valore (massimo, rilevazione, eventi).
-  result,
+  /// Secondi su uno sprint: scendono.
+  sprint,
 
-  /// Identitario: valore = crescita dell'albero di task (livelli e salute).
-  identity,
-
-  /// Astinenza: valore = streak della task boostata.
+  /// Secondi o minuti di durata (plank, apnea, corsa continua): salgono.
+  duration,
+  distance,
+  reps,
+  perWeek,
+  eur,
   abstinence,
+  custom,
 }
 
-/// Forma della curva attesa (spec 6.2).
+/// Forma della curva (prima solo da modello, ora scelta sui dati).
 enum GoalCurve { linear, saturating, accelerating, sCurve, steps }
 
-enum GoalStatus { active, paused, reached }
+/// active: in corso. reached: nella collezione degli obiettivi raggiunti.
+/// archived: tolto dall'utente, resta solo nello storico dei badge.
+enum GoalStatus { active, reached, archived }
 
-/// Come la task valore diventa il valore dell'obiettivo (spec 5).
-enum ValueMode {
-  /// Massimo di una prestazione (es. la corsa piu' lunga).
-  maxOfTask,
+class UnitSpec {
+  const UnitSpec({
+    required this.symbolIt,
+    required this.symbolEn,
+    required this.nameIt,
+    required this.nameEn,
+    required this.curve,
+    required this.granularity,
+    required this.category,
+  });
 
-  /// Ultima rilevazione di uno stato (peso, saldo), media dell'ultima
-  /// settimana se le rilevazioni sono piu' fitte.
-  reading,
+  final String symbolIt;
+  final String symbolEn;
+  final String nameIt;
+  final String nameEn;
 
-  /// Somma degli eventi registrati (esami superati).
-  eventCount,
+  /// Prima curva da provare (finche' i dati non dicono altro).
+  final GoalCurve curve;
+  final double granularity;
 
-  /// Albero (identitari): frazione dei livelli conquistati.
-  tree,
-
-  /// Streak dell'astinenza.
-  streak,
+  /// Categoria per le seed consigliate.
+  final GoalCategory category;
 }
 
-/// Un passo raggiunto: non si tocca piu' (spec 6.3).
+enum GoalCategory { body, study, sport, money, quit, habit }
+
+const Map<GoalUnit, UnitSpec> unitSpecs = {
+  GoalUnit.kg: UnitSpec(
+      symbolIt: 'kg',
+      symbolEn: 'kg',
+      nameIt: 'Peso corporeo',
+      nameEn: 'Body weight',
+      curve: GoalCurve.saturating,
+      granularity: 0.5,
+      category: GoalCategory.body),
+  GoalUnit.cfu: UnitSpec(
+      symbolIt: 'CFU',
+      symbolEn: 'credits',
+      nameIt: 'CFU ed esami',
+      nameEn: 'Credits and exams',
+      curve: GoalCurve.steps,
+      granularity: 1,
+      category: GoalCategory.study),
+  GoalUnit.sprint: UnitSpec(
+      symbolIt: 's',
+      symbolEn: 's',
+      nameIt: 'Tempo sullo sprint',
+      nameEn: 'Sprint time',
+      curve: GoalCurve.saturating,
+      granularity: 0.05,
+      category: GoalCategory.sport),
+  GoalUnit.duration: UnitSpec(
+      symbolIt: 'min',
+      symbolEn: 'min',
+      nameIt: 'Durata (plank, apnea, corsa)',
+      nameEn: 'Duration (plank, breath hold, run)',
+      curve: GoalCurve.saturating,
+      granularity: 0.5,
+      category: GoalCategory.sport),
+  GoalUnit.distance: UnitSpec(
+      symbolIt: 'km',
+      symbolEn: 'km',
+      nameIt: 'Distanza',
+      nameEn: 'Distance',
+      curve: GoalCurve.saturating,
+      granularity: 0.5,
+      category: GoalCategory.sport),
+  GoalUnit.reps: UnitSpec(
+      symbolIt: 'rip.',
+      symbolEn: 'reps',
+      nameIt: 'Ripetizioni o carico',
+      nameEn: 'Reps or load',
+      curve: GoalCurve.saturating,
+      granularity: 1,
+      category: GoalCategory.sport),
+  GoalUnit.perWeek: UnitSpec(
+      symbolIt: 'volte/sett.',
+      symbolEn: 'times/week',
+      nameIt: 'Volte a settimana',
+      nameEn: 'Times a week',
+      curve: GoalCurve.saturating,
+      granularity: 1,
+      category: GoalCategory.habit),
+  GoalUnit.eur: UnitSpec(
+      symbolIt: '€',
+      symbolEn: '€',
+      nameIt: 'Risparmi',
+      nameEn: 'Savings',
+      curve: GoalCurve.linear,
+      granularity: 10,
+      category: GoalCategory.money),
+  GoalUnit.abstinence: UnitSpec(
+      symbolIt: 'giorni',
+      symbolEn: 'days',
+      nameIt: 'Giorni di astinenza',
+      nameEn: 'Days clean',
+      curve: GoalCurve.linear,
+      granularity: 1,
+      category: GoalCategory.quit),
+  GoalUnit.custom: UnitSpec(
+      symbolIt: '',
+      symbolEn: '',
+      nameIt: 'Altro',
+      nameEn: 'Other',
+      curve: GoalCurve.linear,
+      granularity: 1,
+      category: GoalCategory.habit),
+};
+
+/// Forchetta interna di durata in giorni, dalla sola unita' (mai mostrata).
+/// Serve a scegliere la prima curva e a limitare il fit. null = nessuna idea
+/// (risparmi, unita' libere): si aspettano i dati.
+({double lo, double hi})? priorDays(GoalUnit u, double start, double target) {
+  final d = (target - start).abs();
+  if (d == 0) return null;
+  double log2Ratio() {
+    final a = math.max(start.abs(), 1e-6), b = math.max(target.abs(), 1e-6);
+    final lo = math.min(a, b), hi = math.max(a, b);
+    // Partenza da zero: si ragiona come se partisse da un decimo dell'arrivo.
+    final base = start <= 0 ? hi / 10 : lo;
+    return math.max(0.25, math.log(hi / base) / math.ln2);
+  }
+
+  ({double lo, double hi}) r(double lo, double hi) =>
+      (lo: math.max(14.0, lo), hi: math.max(28.0, hi));
+  switch (u) {
+    case GoalUnit.kg:
+      return r(12 * d, 70 * d); // 10 kg: 4 mesi - 2 anni
+    case GoalUnit.cfu:
+      return r(6 * d, 18 * d); // 60 CFU: 1 - 3 anni
+    case GoalUnit.sprint:
+      final double pct = start > 0 ? d / start * 100 : 5;
+      return r(45 * pct, 180 * pct); // 11 -> 8 s: 3 - 13 anni
+    case GoalUnit.duration:
+      final l = log2Ratio();
+      return r(30 * l, 180 * l); // raddoppio: 1 - 6 mesi
+    case GoalUnit.distance:
+    case GoalUnit.reps:
+      final l = log2Ratio();
+      return r(60 * l, 365 * l); // raddoppio: 2 - 12 mesi
+    case GoalUnit.perWeek:
+      return r(30 * d, 90 * d); // +1: 1 - 3 mesi
+    case GoalUnit.abstinence:
+      return (lo: d, hi: d); // segue il calendario
+    case GoalUnit.eur:
+    case GoalUnit.custom:
+      return null;
+  }
+}
+
+/// Una rilevazione del tracker. [confirmed]: "nessun cambiamento" o conferma
+/// di un valore automatico (conta per il tracking della settimana).
+class GoalReading {
+  const GoalReading(
+      {required this.day, required this.value, this.confirmed = false});
+  final String day; // dataKey
+  final double value;
+  final bool confirmed;
+
+  Map<String, dynamic> toJson() =>
+      {'day': day, 'value': value, if (confirmed) 'confirmed': true};
+  factory GoalReading.fromJson(Map<String, dynamic> j) => GoalReading(
+        day: j['day'] as String,
+        value: (j['value'] as num).toDouble(),
+        confirmed: j['confirmed'] == true,
+      );
+}
+
+/// Una milestone raggiunta: non si tocca piu'.
 class ReachedStep {
   const ReachedStep({required this.value, required this.day});
   final double value;
@@ -58,7 +212,7 @@ class ReachedStep {
       value: (j['value'] as num).toDouble(), day: j['day'] as String);
 }
 
-/// Un passo della roadmap: valore e scadenza (giorni attivi dalla partenza).
+/// Una milestone della roadmap: valore e giorno attivo previsto.
 class GoalStep {
   const GoalStep({required this.value, required this.atDay, this.reachedOn});
   final double value;
@@ -70,160 +224,181 @@ class GoalStep {
 class Goal {
   const Goal({
     required this.id,
-    required this.templateId,
     required this.name,
-    required this.family,
-    required this.eval,
-    required this.curve,
-    required this.valueMode,
+    required this.unit,
     required this.start,
     required this.target,
-    required this.unit,
     required this.createdOn,
-    required this.horizonDays,
-    required this.initialHorizonDays,
-    this.valueTaskId,
-    this.granularity = 1,
+    this.customUnit = '',
+    this.readings = const [],
+    this.taskIds = const [],
+    this.sourceTaskId,
+    this.curve,
+    this.horizonDays,
+    this.fitWeek = '',
     this.reached = const [],
     this.status = GoalStatus.active,
     this.reachedOn,
-    this.fitWeek = '',
   });
 
   final String id;
-
-  /// Modello del catalogo (lib/data/goal_catalog.dart).
-  final String templateId;
   final String name;
-  final GoalFamily family;
-  final GoalEval eval;
-  final GoalCurve curve;
-  final ValueMode valueMode;
+  final GoalUnit unit;
 
-  /// V0 e V1. Per identitari 0..1 (frazione dell'albero), per astinenze in giorni.
+  /// Etichetta dell'unita' scritta dall'utente (solo [GoalUnit.custom]).
+  final String customUnit;
   final double start;
   final double target;
-  final String unit;
   final DateTime createdOn;
 
-  /// T: durata stimata in giorni ATTIVI (le pause non contano), ricalcolata
-  /// sul ritmo reale (spec 6.3).
-  final double horizonDays;
+  /// Rilevazioni del tracker, in ordine di giorno.
+  final List<GoalReading> readings;
 
-  /// T0: la stima di partenza, per mostrare quanto si e' spostata.
-  final double initialHorizonDays;
+  /// Task che contribuiscono (una task puo' stare su piu' obiettivi).
+  final List<String> taskIds;
 
-  /// Task da cui si legge il valore (null per gli identitari).
-  final String? valueTaskId;
+  /// Task trascinata nel tracker: il valore si aggiorna da solo.
+  final String? sourceTaskId;
 
-  /// Arrotondamento leggibile dei passi (0,5 kg, 50 euro, 1 esame...).
-  final double granularity;
+  /// Curva scelta sui dati. null = ancora in raccolta dati.
+  final GoalCurve? curve;
+
+  /// Durata stimata in giorni ATTIVI (i congelamenti non contano).
+  /// null = in raccolta dati: niente milestone ne' previsioni.
+  final double? horizonDays;
+
+  /// Lunedi' (dataKey) dell'ultimo ricalcolo.
+  final String fitWeek;
   final List<ReachedStep> reached;
   final GoalStatus status;
-
-  /// Giorno in cui l'arrivo e' stato raggiunto (poi mantenimento, spec 18).
   final String? reachedOn;
 
-  /// Settimana (lunedi', dataKey) dell'ultimo ricalcolo del ritmo.
-  final String fitWeek;
-
-  /// Pack id delle task dell'albero: le task di un obiettivo sono task "di
-  /// pack" con questo id, cosi' riusano scope, sospensione e upgrade
-  /// pre-scriptati dei pack (spec 8).
-  String get packId => goalPackId(templateId);
-
+  UnitSpec get spec => unitSpecs[unit]!;
   bool get descending => target < start;
+  bool get collecting => horizonDays == null;
+  bool get active => status == GoalStatus.active;
+
+  String symbol(bool it) => unit == GoalUnit.custom
+      ? customUnit
+      : (it ? spec.symbolIt : spec.symbolEn);
 
   Goal copyWith({
     String? name,
-    double? start,
     double? target,
+    String? customUnit,
+    List<GoalReading>? readings,
+    List<String>? taskIds,
+    String? sourceTaskId,
+    bool clearSource = false,
+    GoalCurve? curve,
     double? horizonDays,
-    String? valueTaskId,
+    String? fitWeek,
     List<ReachedStep>? reached,
     GoalStatus? status,
     String? reachedOn,
-    bool clearReachedOn = false,
-    String? fitWeek,
   }) =>
       Goal(
         id: id,
-        templateId: templateId,
         name: name ?? this.name,
-        family: family,
-        eval: eval,
-        curve: curve,
-        valueMode: valueMode,
-        start: start ?? this.start,
-        target: target ?? this.target,
         unit: unit,
+        customUnit: customUnit ?? this.customUnit,
+        start: start,
+        target: target ?? this.target,
         createdOn: createdOn,
+        readings: readings ?? this.readings,
+        taskIds: taskIds ?? this.taskIds,
+        sourceTaskId: clearSource ? null : (sourceTaskId ?? this.sourceTaskId),
+        curve: curve ?? this.curve,
         horizonDays: horizonDays ?? this.horizonDays,
-        initialHorizonDays: initialHorizonDays,
-        valueTaskId: valueTaskId ?? this.valueTaskId,
-        granularity: granularity,
+        fitWeek: fitWeek ?? this.fitWeek,
         reached: reached ?? this.reached,
         status: status ?? this.status,
-        reachedOn: clearReachedOn ? null : (reachedOn ?? this.reachedOn),
-        fitWeek: fitWeek ?? this.fitWeek,
+        reachedOn: reachedOn ?? this.reachedOn,
       );
 
   Map<String, dynamic> toJson() => {
+        'v': 2,
         'id': id,
-        'templateId': templateId,
         'name': name,
-        'family': family.name,
-        'eval': eval.name,
-        'curve': curve.name,
-        'valueMode': valueMode.name,
+        'unit': unit.name,
+        if (customUnit.isNotEmpty) 'customUnit': customUnit,
         'start': start,
         'target': target,
-        'unit': unit,
         'createdOn': createdOn.toIso8601String(),
+        'readings': readings.map((r) => r.toJson()).toList(),
+        'taskIds': taskIds,
+        'sourceTaskId': sourceTaskId,
+        'curve': curve?.name,
         'horizonDays': horizonDays,
-        'initialHorizonDays': initialHorizonDays,
-        'valueTaskId': valueTaskId,
-        'granularity': granularity,
+        'fitWeek': fitWeek,
         'reached': reached.map((r) => r.toJson()).toList(),
         'status': status.name,
         'reachedOn': reachedOn,
-        'fitWeek': fitWeek,
       };
 
+  /// Legge anche gli obiettivi della prima versione (modelli del catalogo):
+  /// diventano obiettivi liberi con la stessa partenza, arrivo e unita'.
   factory Goal.fromJson(Map<String, dynamic> j) {
-    T pick<T extends Enum>(List<T> values, Object? name, T fallback) =>
-        values.firstWhere((v) => v.name == name, orElse: () => fallback);
-    final h = (j['horizonDays'] as num?)?.toDouble() ?? 90;
+    T? pick<T extends Enum>(List<T> values, Object? name) {
+      for (final v in values) {
+        if (v.name == name) return v;
+      }
+      return null;
+    }
+
+    final legacyTpl = j['templateId'] as String?;
+    var unit = pick(GoalUnit.values, j['unit']);
+    var custom = j['customUnit'] as String? ?? '';
+    if (legacyTpl != null) {
+      unit = switch (legacyTpl) {
+        'weight' => GoalUnit.kg,
+        'run' => GoalUnit.distance,
+        'savings' => GoalUnit.eur,
+        'quit' => GoalUnit.abstinence,
+        _ => GoalUnit.custom,
+      };
+      if (unit == GoalUnit.custom) {
+        custom = j['family'] == 'identity' ? '%' : (j['unit'] as String? ?? '');
+      }
+    }
+    final legacyStatus = j['status'] == 'paused' ? 'active' : j['status'];
+    var start = (j['start'] as num?)?.toDouble() ?? 0;
+    var target = (j['target'] as num?)?.toDouble() ?? 1;
+    if (legacyTpl != null && j['family'] == 'identity') {
+      start = start * 100;
+      target = target * 100;
+    }
     return Goal(
       id: j['id'] as String,
-      templateId: j['templateId'] as String,
       name: j['name'] as String? ?? '',
-      family: pick(GoalFamily.values, j['family'], GoalFamily.result),
-      eval: pick(GoalEval.values, j['eval'], GoalEval.milestone),
-      curve: pick(GoalCurve.values, j['curve'], GoalCurve.linear),
-      valueMode: pick(ValueMode.values, j['valueMode'], ValueMode.maxOfTask),
-      start: (j['start'] as num?)?.toDouble() ?? 0,
-      target: (j['target'] as num?)?.toDouble() ?? 1,
-      unit: j['unit'] as String? ?? '',
+      unit: unit ?? GoalUnit.custom,
+      customUnit: custom,
+      start: start,
+      target: target,
       createdOn: DateTime.parse(j['createdOn'] as String),
-      horizonDays: h,
-      initialHorizonDays: (j['initialHorizonDays'] as num?)?.toDouble() ?? h,
-      valueTaskId: j['valueTaskId'] as String?,
-      granularity: (j['granularity'] as num?)?.toDouble() ?? 1,
+      readings: (j['readings'] as List<dynamic>? ?? const [])
+          .map((e) => GoalReading.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList(),
+      taskIds: (j['taskIds'] as List<dynamic>? ?? const [])
+          .map((e) => e as String)
+          .toList(),
+      sourceTaskId: (j['sourceTaskId'] ?? j['valueTaskId']) as String?,
+      // La v1 aveva una stima del ritmo da modello: la v2 riparte dai dati.
+      curve: legacyTpl != null ? null : pick(GoalCurve.values, j['curve']),
+      horizonDays:
+          legacyTpl != null ? null : (j['horizonDays'] as num?)?.toDouble(),
+      fitWeek: legacyTpl != null ? '' : j['fitWeek'] as String? ?? '',
       reached: (j['reached'] as List<dynamic>? ?? const [])
           .map((e) => ReachedStep.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(),
-      status: pick(GoalStatus.values, j['status'], GoalStatus.active),
+      status: pick(GoalStatus.values, legacyStatus) ?? GoalStatus.active,
       reachedOn: j['reachedOn'] as String?,
-      fitWeek: j['fitWeek'] as String? ?? '',
     );
   }
 }
 
-String goalPackId(String templateId) => 'goal:$templateId';
-bool isGoalPackId(String? packId) => packId != null && packId.startsWith('goal:');
-
-/// Intervallo di pausa dell'app (spec 16). [to] null = pausa manuale in corso.
+/// Intervallo di congelamento per inattivita' (sempre chiuso: va da un giorno
+/// passato a ieri). Il campo manual resta solo per leggere i dati vecchi.
 class AppPause {
   const AppPause({
     required this.from,
@@ -233,7 +408,7 @@ class AppPause {
   });
 
   final String from; // dataKey, incluso
-  final String? to; // dataKey, incluso; null = ancora in pausa
+  final String? to; // dataKey, incluso
   final bool manual;
 
   /// L'utente ha gia' visto il "Bentornato" per questa pausa.
@@ -254,20 +429,18 @@ class AppPause {
 
   factory AppPause.fromJson(Map<String, dynamic> j) => AppPause(
         from: j['from'] as String,
-        to: j['to'] as String?,
+        // Una pausa manuale rimasta aperta (v1) si chiude il giorno stesso.
+        to: j['to'] as String? ?? j['from'] as String,
         manual: j['manual'] == true,
         acknowledged: j['ack'] == true,
       );
 }
 
 // ---------------------------------------------------------------------------
-// Curve (spec 6.2)
+// Curve
 // ---------------------------------------------------------------------------
 
-/// Curvatura k (tarabile).
 const double curveK = 3.0;
-
-/// Gradini della curva a gradini.
 const int curveSteps = 4;
 
 /// Frazione di avanzamento f(u) in [0,1], u = t/T in [0,1].
@@ -285,100 +458,117 @@ double curveFraction(GoalCurve c, double u) {
       final lo = l(0), hi = l(1);
       return (l(x) - lo) / (hi - lo);
     case GoalCurve.steps:
-      // Scalino all'inizio di ogni tratto, poi plateau di consolidamento.
       if (x >= 1) return 1;
       return ((x * curveSteps).floor() + 1) / curveSteps;
   }
 }
 
-/// Valore atteso al giorno attivo [t] (spec 6.2).
+/// Valore atteso al giorno attivo [t]. Serve un obiettivo gia' calibrato.
 double expectedValue(Goal g, double t) =>
-    g.start + (g.target - g.start) * curveFraction(g.curve, t / g.horizonDays);
+    g.start +
+    (g.target - g.start) *
+        curveFraction(g.curve ?? g.spec.curve, t / (g.horizonDays ?? 1));
 
 // ---------------------------------------------------------------------------
-// Passi (spec 6.3)
+// Milestone
 // ---------------------------------------------------------------------------
 
-/// Durata massima di un passo, in giorni (tarabile).
+/// Durata massima tra due milestone, in giorni.
 const double stepMaxDays = 30;
 
 double roundTo(double v, double g) => g <= 0 ? v : (v / g).round() * g;
 
-/// Roadmap: passi raggiunti (intoccabili) + passi futuri ricavati dalla curva
-/// con durata <= [stepMaxDays]. Se il ritmo rallenta, T cresce e i passi
-/// futuri aumentano di numero; quelli raggiunti restano.
+/// Precisione dei passi: quella dell'unita', ma mai piu' fine di 1/20 del
+/// percorso (un'unita' libera da 0 a 10.000 non fa passi da 1).
+double stepGranularity(Goal g) {
+  final span = (g.target - g.start).abs();
+  var gr = g.spec.granularity;
+  while (gr * 20 < span / 10) {
+    gr *= 10;
+  }
+  return gr;
+}
+
+/// Roadmap: milestone raggiunte (intoccabili) + quelle future ricavate dalla
+/// curva, una ogni [stepMaxDays] al massimo. Vuota durante la raccolta dati.
 List<GoalStep> roadmap(Goal g) {
   final steps = <GoalStep>[
     for (final r in g.reached)
       GoalStep(value: r.value, atDay: 0, reachedOn: r.day),
   ];
-  final n = math.max(1, (g.horizonDays / stepMaxDays).ceil());
+  final h = g.horizonDays;
+  if (h == null) return steps;
+  final gr = stepGranularity(g);
+  final n = math.max(1, (h / stepMaxDays).ceil());
   final last = g.reached.isEmpty ? g.start : g.reached.last.value;
   final dir = g.descending ? -1.0 : 1.0;
   for (var i = 1; i <= n; i++) {
-    final t = i * g.horizonDays / n;
-    final v = i == n ? g.target : roundTo(expectedValue(g, t), g.granularity);
-    // L'arrivo resta all'ultimo passo, anche se un arrotondamento lo anticipa.
+    final t = i * h / n;
+    final v = i == n ? g.target : roundTo(expectedValue(g, t), gr);
     if (i < n && v == g.target) continue;
-    // Solo passi oltre l'ultimo raggiunto, nella direzione dell'obiettivo.
     if ((v - last) * dir <= 0) continue;
     if (steps.isNotEmpty && !steps.last.reached && steps.last.value == v) {
-      continue; // arrotondamento: due passi uguali diventano uno
+      continue;
     }
     steps.add(GoalStep(value: v, atDay: t));
   }
   return steps;
 }
 
-/// Il valore [v] ha raggiunto [step] nella direzione dell'obiettivo?
 bool passes(Goal g, double v, double step) =>
     g.descending ? v <= step : v >= step;
 
 // ---------------------------------------------------------------------------
-// Adattamento al ritmo reale (spec 6.3, 6.4)
+// Calibrazione sui dati
 // ---------------------------------------------------------------------------
 
+/// Raccolta dati: servono almeno 3 rilevazioni e 21 giorni attivi.
 const int fitMinObservations = 3;
-const double fitMinSpanDays = 21;
+const double fitMinActiveDays = 21;
 const double fitAlpha = 0.5;
 const double fitMaxChange = 0.3;
 
-/// Stima T dalle osservazioni (giorno attivo, valore) con un fit ai minimi
-/// quadrati della sola scala temporale (forma e k fissi). Null se i dati non
-/// bastano. La smussatura e il tetto del +-30% sono in [adaptHorizon].
-double? fitHorizon(Goal g, List<({double t, double v})> obs) {
-  if (obs.length < fitMinObservations) return null;
-  final span = obs.map((o) => o.t).reduce(math.max) -
-      obs.map((o) => o.t).reduce(math.min);
-  if (span < fitMinSpanDays) return null;
-  if (g.target == g.start) return null;
-  double err(double T) {
-    var s = 0.0;
-    for (final o in obs) {
-      final e = g.start +
-          (g.target - g.start) * curveFraction(g.curve, o.t / T) -
-          o.v;
-      s += e * e;
-    }
-    return s;
-  }
+/// Curve tra cui scegliere la piu' simile ai dati.
+const List<GoalCurve> fitCandidates = [
+  GoalCurve.linear,
+  GoalCurve.saturating,
+  GoalCurve.accelerating,
+  GoalCurve.sCurve,
+];
 
-  final lo = g.horizonDays * 0.2, hi = g.horizonDays * 6;
-  var best = g.horizonDays;
+/// La curva e la durata che spiegano meglio le osservazioni (giorno attivo,
+/// valore), con il punto di partenza (0, start) fisso. La forchetta
+/// dell'unita' limita la durata; senza forchetta si cerca tra 2 settimane e
+/// 10 anni. null se i dati non bastano.
+({GoalCurve curve, double horizon})? fitCurve(
+    Goal g, List<({double t, double v})> obs) {
+  if (obs.length < fitMinObservations || g.target == g.start) return null;
+  final prior = priorDays(g.unit, g.start, g.target);
+  final lo = prior == null ? 14.0 : math.max(14.0, prior.lo / 2);
+  final hi = prior == null ? 3650.0 : math.max(lo * 2, prior.hi * 2);
+  ({GoalCurve curve, double horizon})? best;
   var bestErr = double.infinity;
-  for (var i = 0; i <= 240; i++) {
-    final T = lo * math.pow(hi / lo, i / 240).toDouble();
-    final e = err(T);
-    if (e < bestErr) {
-      bestErr = e;
-      best = T;
+  for (final c in fitCandidates) {
+    for (var i = 0; i <= 200; i++) {
+      final T = lo * math.pow(hi / lo, i / 200).toDouble();
+      var s = 0.0;
+      for (final o in obs) {
+        final e =
+            g.start + (g.target - g.start) * curveFraction(c, o.t / T) - o.v;
+        s += e * e;
+      }
+      // A parita', meglio la forma prevista dall'unita' (dati piatti).
+      if (c != g.spec.curve) s *= 1.0001;
+      if (s < bestErr) {
+        bestErr = s;
+        best = (curve: c, horizon: T);
+      }
     }
   }
   return best;
 }
 
-/// Nuovo T: smussato (alpha) e con variazione massima del 30% per ricalcolo.
-/// Accorciare e' possibile solo coi dati (la stima di partenza e' prudente).
+/// Nuova durata, smussata e con variazione massima del 30% per ricalcolo.
 double adaptHorizon(double current, double fitted) {
   final next = current + fitAlpha * (fitted - current);
   final lo = current * (1 - fitMaxChange), hi = current * (1 + fitMaxChange);
@@ -386,41 +576,22 @@ double adaptHorizon(double current, double fitted) {
 }
 
 // ---------------------------------------------------------------------------
-// Pause (spec 16)
+// Congelamento automatico
 // ---------------------------------------------------------------------------
 
-/// Giorni consecutivi di assenza che aprono una pausa (tarabile).
 const int pauseAbsenceDays = 3;
-
-/// Presenza vuota: finestra e quota minima di occorrenze registrate.
 const int pauseEmptyWindow = 7;
 const double pauseEmptyShare = 0.2;
 
-/// Giorni ATTIVI tra [from] e [to] (escluso [to]), saltando quelli in pausa.
+/// Giorni ATTIVI tra [from] e [to] (escluso [to]), saltando quelli congelati.
 double activeDaysBetween(
     DateTime from, DateTime to, bool Function(String dayKey) paused) {
   var d = Dates.dayOf(from);
   final end = Dates.dayOf(to);
   var n = 0;
-  for (var i = 0; i < 3000 && d.isBefore(end); i++) {
+  for (var i = 0; i < 5000 && d.isBefore(end); i++) {
     if (!paused(Dates.key(d))) n++;
     d = Dates.addDays(d, 1);
   }
   return n.toDouble();
-}
-
-/// Correlazione di Pearson (benchmark, spec 14). Null se non calcolabile.
-double? pearson(List<double> a, List<double> b) {
-  final n = math.min(a.length, b.length);
-  if (n < 3) return null;
-  final ma = a.take(n).reduce((x, y) => x + y) / n;
-  final mb = b.take(n).reduce((x, y) => x + y) / n;
-  var cov = 0.0, va = 0.0, vb = 0.0;
-  for (var i = 0; i < n; i++) {
-    cov += (a[i] - ma) * (b[i] - mb);
-    va += (a[i] - ma) * (a[i] - ma);
-    vb += (b[i] - mb) * (b[i] - mb);
-  }
-  if (va == 0 || vb == 0) return null;
-  return cov / math.sqrt(va * vb);
 }
