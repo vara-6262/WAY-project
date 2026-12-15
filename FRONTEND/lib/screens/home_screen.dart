@@ -6,6 +6,8 @@ import '../data/dates.dart';
 import '../data/day_cache.dart';
 import '../data/glyphs.dart';
 import '../l10n/strings.dart';
+import '../models/goal_engine.dart';
+import 'goals_screen.dart' show TrackingCard;
 import '../models/sabus_scoring.dart';
 import 'account_screen.dart';
 import 'review_screen.dart';
@@ -263,6 +265,11 @@ class HomeScreen extends ConsumerWidget {
               MaterialPageRoute(builder: (_) => const ReviewScreen()),
             ),
           ),
+          const SizedBox(height: 16),
+        ],
+        // Task Tracking della domenica (obiettivi): 2% del punteggio.
+        if (data.trackingDueOn(today)) ...[
+          TrackingCard(pending: data.goalsToTrack.length),
           const SizedBox(height: 16),
         ],
         SectionLabel(context.s.todayExecution),

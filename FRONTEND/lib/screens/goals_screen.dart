@@ -1,40 +1,208 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/dates.dart';
-import '../data/goal_catalog.dart';
 import '../data/packs.dart';
+import '../fx/fx_controller.dart';
 import '../l10n/strings.dart';
 import '../models/app_data.dart';
 import '../models/goal_engine.dart';
 import '../models/goals.dart';
 import '../models/models.dart';
-import '../models/sabus_scoring.dart';
-import '../sheets/sheets.dart';
 import '../state/providers.dart';
 import '../theme/way_theme.dart';
 import '../widgets/common.dart';
+import '../data/glyphs.dart' show taskIcon;
+import 'task_wizard.dart';
 import 'weekly_recap_screen.dart';
 
-// Tab Obiettivi (docs/obiettivi.md). Testi it/en: le altre lingue ricadono
-// sull'inglese, come il resto dei contenuti nuovi.
+// Sezione Obiettivi v2: obiettivi liberi (nome, partenza, arrivo, unita'),
+// pagina dell'obiettivo con tracker, energia delle task, seed consigliate e
+// commento; task Tracking della domenica. Testi it/en: le altre lingue
+// ricadono sull'inglese.
 
 String tr(BuildContext context, String it, String en) =>
     context.s.lang == AppLang.it ? it : en;
 
-String _date(BuildContext context, DateTime d) {
-  const it = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
-  const en = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  final m = (context.s.lang == AppLang.it ? it : en)[d.month - 1];
-  return '${d.day} $m ${d.year}';
+bool _it(BuildContext context) => context.s.lang == AppLang.it;
+
+/// Numero leggibile: al massimo due decimali, senza zeri inutili.
+String goalNum(double v) {
+  var s = v.toStringAsFixed(2);
+  if (s.contains('.')) {
+    s = s.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+  }
+  return s;
 }
 
-String _val(Goal g, double v) {
-  if (g.family == GoalFamily.identity) return '${(v * 100).round()}%';
-  return '${fmtNum(v)} ${g.unit}';
+String goalVal(BuildContext context, Goal g, double v) {
+  final sym = g.symbol(_it(context));
+  return sym.isEmpty ? goalNum(v) : '${goalNum(v)} $sym';
 }
+
+const _monthsIt = [
+  'gennaio',
+  'febbraio',
+  'marzo',
+  'aprile',
+  'maggio',
+  'giugno',
+  'luglio',
+  'agosto',
+  'settembre',
+  'ottobre',
+  'novembre',
+  'dicembre'
+];
+const _monthsEn = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December'
+];
+
+/// Data vaga: "circa meta' gennaio". Le previsioni non sono promesse.
+String vagueDate(BuildContext context, DateTime d) {
+  final it = _it(context);
+  final m = (it ? _monthsIt : _monthsEn)[d.month - 1];
+  final y = d.year != Dates.today().year ? ' ${d.year}' : '';
+  final part = d.day <= 10
+      ? (it ? 'inizio' : 'early')
+      : d.day <= 20
+          ? (it ? 'metà' : 'mid')
+          : (it ? 'fine' : 'late');
+  return it ? 'circa $part $m$y' : '$part $m$y';
+}
+
+String _shortDate(BuildContext context, DateTime d) {
+  final m = (_it(context) ? _monthsIt : _monthsEn)[d.month - 1];
+  return '${d.day} ${m.substring(0, 3)}';
+}
+
+// ------------------------------------------------------------ identita' visiva
+
+Color unitColor(GoalUnit u) => switch (u) {
+      GoalUnit.kg => const Color(0xFF2EC4B6),
+      GoalUnit.cfu => const Color(0xFF7B83FF),
+      GoalUnit.sprint => const Color(0xFFFF7A45),
+      GoalUnit.duration => const Color(0xFFFFB020),
+      GoalUnit.distance => const Color(0xFFFF5C7A),
+      GoalUnit.reps => const Color(0xFFE85D75),
+      GoalUnit.perWeek => const Color(0xFF4CC26B),
+      GoalUnit.eur => const Color(0xFFE5B73B),
+      GoalUnit.abstinence => const Color(0xFFA77BFF),
+      GoalUnit.custom => const Color(0xFF5AA9E6),
+    };
+
+IconData unitIcon(GoalUnit u) => switch (u) {
+      GoalUnit.kg => Icons.monitor_weight_outlined,
+      GoalUnit.cfu => Icons.school_outlined,
+      GoalUnit.sprint => Icons.bolt_rounded,
+      GoalUnit.duration => Icons.timer_outlined,
+      GoalUnit.distance => Icons.directions_run_rounded,
+      GoalUnit.reps => Icons.fitness_center_rounded,
+      GoalUnit.perWeek => Icons.event_repeat_rounded,
+      GoalUnit.eur => Icons.savings_outlined,
+      GoalUnit.abstinence => Icons.spa_outlined,
+      GoalUnit.custom => Icons.flag_outlined,
+    };
+
+String unitName(BuildContext context, GoalUnit u) {
+  final s = unitSpecs[u]!;
+  return _it(context) ? s.nameIt : s.nameEn;
+}
+
+/// Pack consigliati per categoria (le astinenze restano seed del wizard task).
+List<HabitPack> recommendedPacks(GoalCategory c) {
+  final ids = switch (c) {
+    GoalCategory.body => ['training', 'morning'],
+    GoalCategory.study => ['focus', 'circadian'],
+    GoalCategory.sport => ['training', 'circadian'],
+    GoalCategory.money => ['focus'],
+    GoalCategory.quit => <String>[],
+    GoalCategory.habit => ['starter', 'morning'],
+  };
+  return [
+    for (final id in ids)
+      if (habitPackById(id) case final p?) p
+  ];
+}
+
+/// Badge, sfondo sfumato nel colore dell'unita'.
+BoxDecoration _glow(BuildContext context, Color col, {double radius = 22}) {
+  final c = context.c;
+  return BoxDecoration(
+    borderRadius: BorderRadius.circular(radius),
+    gradient: LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [
+        Color.alphaBlend(col.withValues(alpha: 0.30), c.surface),
+        Color.alphaBlend(col.withValues(alpha: 0.08), c.surface),
+      ],
+    ),
+    border: Border.all(color: col.withValues(alpha: 0.35)),
+  );
+}
+
+// ---------------------------------------------------------------- festa
+
+/// Festeggia una rilevazione: progresso (piccola), milestone, traguardo.
+void celebrateReading(BuildContext context, WidgetRef ref, Goal g,
+    ({bool progress, bool milestone, bool reached}) r) {
+  final fx = ref.read(fxProvider);
+  final size = MediaQuery.sizeOf(context);
+  final center = Offset(size.width / 2, size.height * 0.42);
+  final v = ref.read(appProvider).goalValue(g);
+  if (r.reached) {
+    fx.burst(FxBurst(origin: center, count: 46, power: 480, spread: 2.8));
+    Future.delayed(const Duration(milliseconds: 350), () {
+      fx.burst(FxBurst(origin: center, count: 28, power: 400, spread: 3.0));
+    });
+    fx.showCard(
+        FxCard(
+          kind: FxCardKind.day,
+          eyebrow: tr(context, 'Obiettivo raggiunto', 'Goal reached'),
+          title: g.name,
+          bigValue: goalNum(v),
+          bigSuffix: g.symbol(_it(context)),
+          stats: [
+            tr(context, 'Entra nella collezione', 'Added to your collection')
+          ],
+        ),
+        hold: const Duration(milliseconds: 3200));
+  } else if (r.milestone) {
+    fx.burst(FxBurst(origin: center, count: 30, power: 420, spread: 2.5));
+    fx.showCard(FxCard(
+      kind: FxCardKind.day,
+      eyebrow: tr(context, 'Tappa raggiunta', 'Milestone reached'),
+      title: g.name,
+      bigValue: goalNum(v),
+      bigSuffix: g.symbol(_it(context)),
+    ));
+  } else if (r.progress) {
+    fx.burst(FxBurst(origin: center, count: 12, power: 280, spread: 2.0));
+    fx.notify(FxNotification(
+      title: tr(context, 'Un passo avanti', 'One step forward'),
+      sub: '${g.name} · ${goalVal(context, g, v)}',
+    ));
+  } else {
+    showToast(context, tr(context, 'Rilevazione salvata', 'Reading saved'));
+  }
+}
+
+// ---------------------------------------------------------------- tab
 
 class GoalsScreen extends ConsumerWidget {
   const GoalsScreen({super.key});
@@ -43,86 +211,57 @@ class GoalsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(appProvider);
     final c = context.c;
-    final pause = data.activePause;
-    final active = data.goals.where((g) => g.status != GoalStatus.paused);
-    final paused = data.goals.where((g) => g.status == GoalStatus.paused);
+    final active = data.activeGoals;
+    final reached = data.reachedGoals;
+    final today = Dates.today();
+    final weekend = today.weekday >= DateTime.saturday;
+    final toTrack = data.goalsToTrack;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ScreenHeader(
-          eyebrow: tr(context, 'Risultati', 'Results'),
+          eyebrow: tr(context, 'Dove vuoi arrivare', 'Where you are heading'),
           title: tr(context, 'Obiettivi', 'Goals'),
-          trailing: IconButton(
-            tooltip: tr(context, 'Pausa dell’app', 'Pause the app'),
-            icon: Icon(
-                pause == null ? Icons.pause_circle_outline : Icons.play_circle_outline,
-                color: c.inkSoft),
-            onPressed: () => _pauseSheet(context, ref),
-          ),
         ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 30),
             children: [
-              if (pause != null) ...[
-                _PauseCard(pause: pause),
+              if (active.isNotEmpty &&
+                  (weekend || data.trackingDueOn(today))) ...[
+                TrackingCard(compact: false, pending: toTrack.length),
                 const SizedBox(height: 12),
               ],
               if (data.recapAvailable) ...[
-                _Card(
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (_) => const WeeklyRecapScreen())),
-                  child: Row(children: [
-                    Icon(Icons.auto_graph_rounded, color: c.accent),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(tr(context, 'Riepilogo della settimana', 'Weekly recap'),
-                                style: WayFonts.ui(
-                                    size: 15, weight: FontWeight.w700, color: c.ink)),
-                            Text(
-                                tr(context, 'Obiettivi, volume, record e ruggine',
-                                    'Goals, volume, records and rust'),
-                                style: WayFonts.ui(size: 12.5, color: c.inkFaint)),
-                          ]),
-                    ),
-                    Icon(Icons.chevron_right, color: c.inkFaint),
-                  ]),
-                ),
+                _RecapCard(),
                 const SizedBox(height: 12),
               ],
-              PrimaryButton(
-                label: tr(context, 'Nuovo obiettivo', 'New goal'),
-                icon: Icons.add_rounded,
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => const GoalCatalogScreen())),
-              ),
-              const SizedBox(height: 14),
-              if (data.goals.isEmpty)
-                EmptyStateBox(
-                  icon: Icons.flag_outlined,
-                  title: tr(context, 'Nessun obiettivo', 'No goals yet'),
-                  body: tr(
-                      context,
-                      'Un obiettivo è un risultato che alla fine hai in mano. Le task sono la strada.',
-                      'A goal is a result you end up holding. Tasks are the road.'),
-                ),
+              if (active.isEmpty) const _EmptyGoals(),
               for (final g in active) ...[
-                _GoalCard(goal: g),
-                const SizedBox(height: 10),
+                GoalCard(goal: g),
+                const SizedBox(height: 12),
               ],
-              if (paused.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                SectionLabel(tr(context, 'In pausa', 'Paused')),
-                for (final g in paused) ...[
-                  Opacity(opacity: 0.55, child: _GoalCard(goal: g)),
-                  const SizedBox(height: 10),
-                ],
+              DashedActionButton(
+                label: tr(context, 'Nuovo obiettivo', 'New goal'),
+                icon: Icons.flag_outlined,
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => const GoalWizardScreen())),
+              ),
+              if (reached.isNotEmpty) ...[
+                const SizedBox(height: 22),
+                SectionLabel(tr(context, 'Collezione', 'Collection')),
+                _Collection(goals: reached),
               ],
-              const SizedBox(height: 10),
+              const SizedBox(height: 22),
               const BadgesSection(),
+              const SizedBox(height: 8),
+              Text(
+                tr(
+                    context,
+                    'Se smetti di aprire l’app per 3 giorni, obiettivi, streak e ruggine si congelano da soli.',
+                    'If you stop opening the app for 3 days, goals, streaks and rust freeze on their own.'),
+                style: WayFonts.ui(size: 11.5, color: c.inkFaint),
+              ),
             ],
           ),
         ),
@@ -131,119 +270,146 @@ class GoalsScreen extends ConsumerWidget {
   }
 }
 
-class _Card extends StatelessWidget {
-  const _Card({required this.child, this.onTap});
-  final Widget child;
-  final VoidCallback? onTap;
+class _EmptyGoals extends StatelessWidget {
+  const _EmptyGoals();
 
   @override
   Widget build(BuildContext context) {
     final c = context.c;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(20),
+      decoration: _glow(context, c.accent),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          for (final u in [
+            GoalUnit.kg,
+            GoalUnit.cfu,
+            GoalUnit.distance,
+            GoalUnit.eur,
+            GoalUnit.abstinence
+          ])
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: CircleAvatar(
+                radius: 17,
+                backgroundColor: unitColor(u).withValues(alpha: 0.22),
+                child: Icon(unitIcon(u), size: 18, color: unitColor(u)),
+              ),
+            ),
+        ]),
+        const SizedBox(height: 14),
+        Text(
+            tr(context, 'Dai una direzione alle tue task',
+                'Give your tasks a direction'),
+            style: WayFonts.display(size: 19, color: c.ink)),
+        const SizedBox(height: 6),
+        Text(
+            tr(
+                context,
+                'Un obiettivo è un numero da raggiungere: 75 kg, 60 CFU, 10 km, 30 giorni puliti. Le task che colleghi ci mettono l’energia, il tracker misura dove sei.',
+                'A goal is a number to reach: 75 kg, 60 credits, 10 km, 30 days clean. The tasks you link put in the energy, the tracker measures where you are.'),
+            style: WayFonts.ui(size: 13, color: c.inkSoft)),
+      ]),
+    );
+  }
+}
+
+class _RecapCard extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
     return Material(
-      color: c.surface2,
-      borderRadius: BorderRadius.circular(16),
+      color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const WeeklyRecapScreen())),
         child: Container(
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            border: Border.all(color: c.line),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: child,
+          decoration: _glow(context, c.accent, radius: 18),
+          child: Row(children: [
+            Icon(Icons.insights_rounded, color: c.accent),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                  tr(context, 'Il riepilogo della settimana è pronto',
+                      'Your weekly recap is ready'),
+                  style: WayFonts.ui(
+                      size: 14, weight: FontWeight.w600, color: c.ink)),
+            ),
+            Icon(Icons.chevron_right_rounded, color: c.inkSoft),
+          ]),
         ),
       ),
     );
   }
 }
 
-class _PauseCard extends ConsumerWidget {
-  const _PauseCard({required this.pause});
-  final AppPause pause;
+/// Anello di avanzamento con l'icona dell'unita' al centro.
+class GoalRing extends StatelessWidget {
+  const GoalRing(
+      {super.key, required this.goal, required this.progress, this.size = 64});
+  final Goal goal;
+  final double progress;
+  final double size;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
-    return _Card(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(tr(context, 'App in pausa', 'App paused'),
-            style: WayFonts.ui(size: 15, weight: FontWeight.w700, color: c.ink)),
-        const SizedBox(height: 4),
-        Text(
-            tr(context,
-                'Core e ambienti sono congelati: streak, ruggine e scadenze sono ferme.',
-                'Core and environments are frozen: streaks, rust and deadlines are on hold.'),
-            style: WayFonts.ui(size: 12.5, color: c.inkSoft)),
-        const SizedBox(height: 10),
-        GhostButton(
-          label: tr(context, 'Riprendi da oggi', 'Resume from today'),
-          icon: Icons.play_arrow_rounded,
-          onPressed: () => ref.read(appProvider.notifier).endPause(),
+  Widget build(BuildContext context) {
+    final col = unitColor(goal.unit);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: progress),
+        duration: const Duration(milliseconds: 900),
+        curve: Curves.easeOutCubic,
+        builder: (_, p, __) => CustomPaint(
+          painter: _RingPainter(p, col, context.c.surface3),
+          child: Center(
+            child: Icon(unitIcon(goal.unit), size: size * 0.36, color: col),
+          ),
         ),
-      ]),
+      ),
     );
   }
 }
 
-void _pauseSheet(BuildContext context, WidgetRef ref) {
-  final data = ref.read(appProvider);
-  final n = ref.read(appProvider.notifier);
-  if (data.activePause != null) {
-    n.endPause();
-    showToast(context, tr(context, 'Si riparte da oggi', 'Resuming from today'));
-    return;
+class _RingPainter extends CustomPainter {
+  _RingPainter(this.p, this.color, this.track);
+  final double p;
+  final Color color;
+  final Color track;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width * 0.09;
+    final r = Rect.fromLTWH(w / 2, w / 2, size.width - w, size.height - w);
+    final base = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w
+      ..color = track;
+    canvas.drawArc(r, 0, math.pi * 2, false, base);
+    if (p <= 0) return;
+    final arc = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w
+      ..strokeCap = StrokeCap.round
+      ..shader = SweepGradient(
+        startAngle: -math.pi / 2,
+        endAngle: math.pi * 1.5,
+        colors: [color.withValues(alpha: 0.55), color],
+        transform: const GradientRotation(-math.pi / 2),
+      ).createShader(r);
+    canvas.drawArc(r, -math.pi / 2, math.pi * 2 * p, false, arc);
   }
-  showDialog<void>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(tr(context, 'Mettere in pausa l’app?', 'Pause the app?')),
-      content: Text(tr(
-          context,
-          'Per vacanze o malattia. Core e ambienti si congelano finché non riprendi: niente streak spezzate, niente ruggine, scadenze spostate.',
-          'For holidays or illness. Core and environments freeze until you resume: no broken streaks, no rust, deadlines moved.')),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(tr(context, 'Annulla', 'Cancel'))),
-        TextButton(
-            onPressed: () {
-              n.startManualPause();
-              Navigator.of(ctx).pop();
-            },
-            child: Text(tr(context, 'Metti in pausa', 'Pause'))),
-      ],
-    ),
-  );
+
+  @override
+  bool shouldRepaint(_RingPainter o) => o.p != p || o.color != color;
 }
 
-/// "Bentornato" dopo una pausa per inattivita' (spec 16).
-Future<void> showWelcomeBack(BuildContext context, WidgetRef ref) async {
-  final p = ref.read(appProvider).pauseToAcknowledge;
-  if (p == null) return;
-  final from = Dates.parse(p.from), to = Dates.parse(p.to!);
-  final days = to.difference(from).inDays + 1;
-  await showDialog<void>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(tr(context, 'Bentornato', 'Welcome back')),
-      content: Text(tr(
-          context,
-          'L’app era ferma dal ${_date(context, from)} ($days giorni). Abbiamo congelato core e ambienti: streak, ruggine e scadenze degli obiettivi ripartono da oggi, dal punto in cui le avevi lasciate.',
-          'The app was idle since ${_date(context, from)} ($days days). We froze core and environments: streaks, rust and goal deadlines restart today, from where you left them.')),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(),
-          child: Text(tr(context, 'Riparto', 'Let’s go')),
-        ),
-      ],
-    ),
-  );
-  ref.read(appProvider.notifier).acknowledgePauses();
-}
-
-class _GoalCard extends ConsumerWidget {
-  const _GoalCard({required this.goal});
+class GoalCard extends ConsumerWidget {
+  const GoalCard({super.key, required this.goal});
   final Goal goal;
 
   @override
@@ -251,120 +417,280 @@ class _GoalCard extends ConsumerWidget {
     final data = ref.watch(appProvider);
     final c = context.c;
     final g = goal;
+    final col = unitColor(g.unit);
     final v = data.goalValue(g);
+    final p = data.goalProgress(g);
     final next = data.goalNextStep(g);
-    final tpl = templateOf(g);
-    return _Card(
-      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => GoalDetailScreen(goalId: g.id))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(
-            child: Text(g.name,
-                style: WayFonts.ui(size: 15.5, weight: FontWeight.w700, color: c.ink)),
-          ),
-          Text(tpl?.category(context.s.lang) ?? '',
-              style: WayFonts.label(color: c.inkFaint)),
-        ]),
-        const SizedBox(height: 8),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(99),
-          child: LinearProgressIndicator(
-            value: data.goalProgress(g),
-            minHeight: 6,
-            backgroundColor: c.surface3,
-            color: g.reachedOn != null ? c.easy : c.accent,
-          ),
+    final String status;
+    if (g.collecting) {
+      final left = data.goalCollectingDaysLeft(g);
+      status = left > 0
+          ? tr(context, 'Sto imparando il tuo ritmo · ancora $left giorni',
+              'Learning your pace · $left more days')
+          : tr(
+              context,
+              'Sto imparando il tuo ritmo · servono altre rilevazioni',
+              'Learning your pace · a few more readings needed');
+    } else if (next != null) {
+      status = tr(
+          context,
+          'Prossima tappa ${goalVal(context, g, next.value)} · ${vagueDate(context, data.goalStepDate(g, next))}',
+          'Next milestone ${goalVal(context, g, next.value)} · ${vagueDate(context, data.goalStepDate(g, next))}');
+    } else {
+      status = '';
+    }
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => GoalPage(goalId: g.id))),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+          decoration: _glow(context, col),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(g.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: WayFonts.ui(
+                              size: 15.5,
+                              weight: FontWeight.w700,
+                              color: c.ink)),
+                      const SizedBox(height: 8),
+                      Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.end,
+                          spacing: 6,
+                          children: [
+                            Text(goalNum(v),
+                                style:
+                                    WayFonts.display(size: 30, color: c.ink)),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 5),
+                              child: Text(
+                                  '${g.symbol(_it(context))} → ${goalNum(g.target)}',
+                                  style: WayFonts.mono(
+                                      size: 12, color: c.inkSoft)),
+                            ),
+                          ]),
+                    ]),
+              ),
+              const SizedBox(width: 10),
+              GoalRing(goal: g, progress: p),
+            ]),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(
+                value: p,
+                minHeight: 5,
+                backgroundColor: c.surface3,
+                color: col,
+              ),
+            ),
+            if (status.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(status, style: WayFonts.ui(size: 12, color: c.inkSoft)),
+            ],
+          ]),
         ),
-        const SizedBox(height: 8),
-        Wrap(spacing: 12, runSpacing: 2, children: [
-          Text(
-              g.family == GoalFamily.identity
-                  ? tr(context, 'Albero ${_val(g, v)}', 'Tree ${_val(g, v)}')
-                  : '${_val(g, v)} → ${_val(g, g.target)}',
-              style: WayFonts.mono(size: 12, color: c.inkSoft)),
-          if (g.reachedOn != null)
-            Text(tr(context, 'Mantenimento', 'Maintenance'),
-                style: WayFonts.mono(size: 11.5, color: c.easy))
-          else if (next != null)
-            Text(
-                tr(context, 'prossimo ${_val(g, next.value)} · ${_date(context, data.goalStepDate(g, next))}',
-                    'next ${_val(g, next.value)} · ${_date(context, data.goalStepDate(g, next))}'),
-                style: WayFonts.mono(size: 11.5, color: c.inkFaint)),
-        ]),
-      ]),
+      ),
     );
   }
 }
 
-// ---------------------------------------------------------------- catalogo
-
-class GoalCatalogScreen extends ConsumerWidget {
-  const GoalCatalogScreen({super.key});
+class _Collection extends ConsumerWidget {
+  const _Collection({required this.goals});
+  final List<Goal> goals;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
-    final lang = context.s.lang;
+    return SizedBox(
+      height: 128,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: goals.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        itemBuilder: (_, i) {
+          final g = goals[i];
+          final col = unitColor(g.unit);
+          return GestureDetector(
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => GoalPage(goalId: g.id))),
+            child: Container(
+              width: 116,
+              padding: const EdgeInsets.all(12),
+              decoration: _glow(context, col, radius: 18),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.emoji_events_rounded, color: col, size: 26),
+                    const Spacer(),
+                    Text(g.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: WayFonts.ui(
+                            size: 12.5, weight: FontWeight.w700, color: c.ink)),
+                    const SizedBox(height: 2),
+                    Text(goalVal(context, g, g.target),
+                        style: WayFonts.mono(size: 11, color: c.inkSoft)),
+                  ]),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------- task Tracking
+
+/// La task Tracking (domenica): in Home e nel tab Obiettivi.
+class TrackingCard extends ConsumerWidget {
+  const TrackingCard({super.key, required this.pending, this.compact = true});
+  final int pending;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(appProvider);
-    final used = {for (final g in data.goals) g.templateId};
-    String section(GoalFamily f) => switch (f) {
-          GoalFamily.result => tr(context, 'Risultati', 'Results'),
-          GoalFamily.identity => tr(context, 'Identità', 'Identity'),
-          GoalFamily.abstinence => tr(context, 'Smettere', 'Quit'),
-        };
+    final c = context.c;
+    final today = Dates.today();
+    final sunday = today.weekday == DateTime.sunday;
+    final done = data.trackingDoneOn(today);
+    final String sub;
+    if (done) {
+      sub = tr(context, 'Fatto · +2% nel punteggio di oggi',
+          'Done · +2% on today’s score');
+    } else if (pending == 0) {
+      sub = tr(
+          context,
+          'Tutti gli obiettivi hanno una rilevazione questa settimana',
+          'Every goal has a reading this week');
+    } else if (sunday) {
+      sub = tr(
+          context,
+          '$pending da aggiornare · vale il 2% del punteggio di oggi',
+          '$pending to update · worth 2% of today’s score');
+    } else {
+      sub = tr(
+          context,
+          '$pending da aggiornare · domenica vale il 2% del punteggio',
+          '$pending to update · worth 2% of the score on Sunday');
+    }
+    final col = c.accent;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const TrackerScreen())),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: _glow(context, col, radius: 18),
+          child: Row(children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: done ? col : col.withValues(alpha: 0.18),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                  done ? Icons.check_rounded : Icons.edit_calendar_rounded,
+                  color: done ? c.onSolid : col,
+                  size: 21),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(tr(context, 'Tracking', 'Tracking'),
+                        style: WayFonts.ui(
+                            size: 15, weight: FontWeight.w700, color: c.ink)),
+                    const SizedBox(height: 2),
+                    Text(sub, style: WayFonts.ui(size: 12, color: c.inkSoft)),
+                  ]),
+            ),
+            Icon(Icons.chevron_right_rounded, color: c.inkSoft),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tracker di tutti gli obiettivi attivi, prima quelli senza rilevazioni
+/// nella settimana.
+class TrackerScreen extends ConsumerWidget {
+  const TrackerScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(appProvider);
+    final c = context.c;
+    final m = Dates.mondayOf(Dates.today());
+    final goals = [...data.activeGoals]..sort((a, b) =>
+        (data.goalTrackedInWeek(a, m) ? 1 : 0)
+            .compareTo(data.goalTrackedInWeek(b, m) ? 1 : 0));
     return Scaffold(
       backgroundColor: c.canvas,
       appBar: AppBar(
         backgroundColor: c.canvas,
-        title: Text(tr(context, 'Catalogo obiettivi', 'Goal catalog'),
+        title: Text(tr(context, 'Tracking della settimana', 'Weekly tracking'),
             style: WayFonts.display(size: 18, color: c.ink)),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
+        padding: const EdgeInsets.fromLTRB(18, 4, 18, 30),
         children: [
           Text(
-              tr(context,
-                  'Ogni obiettivo arriva con le sue task già scritte: una task di partenza che, salendo di livello, sblocca le altre.',
-                  'Each goal comes with its tasks already written: a starting task that unlocks the others as it levels up.'),
+              tr(
+                  context,
+                  'Una rilevazione a settimana basta. Se non è cambiato niente, dillo: conta anche quello. Di domenica il tracking completo vale il 2% del punteggio del giorno.',
+                  'One reading a week is enough. If nothing changed, say so: that counts too. On Sunday a complete tracking is worth 2% of the day’s score.'),
               style: WayFonts.ui(size: 13, color: c.inkSoft)),
-          const SizedBox(height: 14),
-          for (final f in GoalFamily.values) ...[
-            SectionLabel(section(f)),
-            for (final t in goalTemplates.where((x) => x.family == f)) ...[
-              Opacity(
-                opacity: used.contains(t.id) ? 0.4 : 1,
-                child: _Card(
-                  onTap: used.contains(t.id)
-                      ? null
-                      : () => Navigator.of(context).push(MaterialPageRoute<void>(
-                          builder: (_) => GoalCreateScreen(template: t))),
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(children: [
-                          Expanded(
-                              child: Text(t.name(lang),
-                                  style: WayFonts.ui(
-                                      size: 15, weight: FontWeight.w700, color: c.ink))),
-                          Text(t.category(lang),
-                              style: WayFonts.label(color: c.inkFaint)),
-                        ]),
-                        const SizedBox(height: 4),
-                        Text(t.description(lang),
-                            style: WayFonts.ui(size: 12.5, color: c.inkSoft)),
-                        if (used.contains(t.id))
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(tr(context, 'Già attivo', 'Already active'),
-                                style: WayFonts.mono(size: 11, color: c.inkFaint)),
-                          ),
-                      ]),
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
-            const SizedBox(height: 8),
+          const SizedBox(height: 16),
+          if (goals.isEmpty)
+            EmptyStateBox(
+              icon: Icons.flag_outlined,
+              title: tr(context, 'Nessun obiettivo attivo', 'No active goals'),
+              body: tr(context, 'Crea un obiettivo dal tab Obiettivi.',
+                  'Create a goal from the Goals tab.'),
+            ),
+          for (final g in goals) ...[
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: _glow(context, unitColor(g.unit), radius: 18),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Icon(unitIcon(g.unit),
+                          color: unitColor(g.unit), size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(g.name,
+                            style: WayFonts.ui(
+                                size: 14.5,
+                                weight: FontWeight.w700,
+                                color: c.ink)),
+                      ),
+                      if (data.goalTrackedInWeek(g, m))
+                        Icon(Icons.check_circle_rounded,
+                            color: c.easy, size: 20),
+                    ]),
+                    const SizedBox(height: 10),
+                    GoalTrackerInput(goal: g),
+                  ]),
+            ),
+            const SizedBox(height: 12),
           ],
         ],
       ),
@@ -372,219 +698,357 @@ class GoalCatalogScreen extends ConsumerWidget {
   }
 }
 
-// ---------------------------------------------------------------- creazione
-
-class GoalCreateScreen extends ConsumerStatefulWidget {
-  const GoalCreateScreen({super.key, required this.template});
-  final GoalTemplate template;
+/// Campo del tracker: nuovo valore, "nessun cambiamento", o conferma del
+/// valore automatico se c'e' una task trascinata nel tracker.
+class GoalTrackerInput extends ConsumerStatefulWidget {
+  const GoalTrackerInput({super.key, required this.goal});
+  final Goal goal;
 
   @override
-  ConsumerState<GoalCreateScreen> createState() => _GoalCreateScreenState();
+  ConsumerState<GoalTrackerInput> createState() => _GoalTrackerInputState();
 }
 
-class _GoalCreateScreenState extends ConsumerState<GoalCreateScreen> {
-  late final TextEditingController _start;
-  late final TextEditingController _target;
-  final _name = TextEditingController();
-  int _tau = 14;
-  String? _link;
-
-  GoalTemplate get t => widget.template;
+class _GoalTrackerInputState extends ConsumerState<GoalTrackerInput> {
+  final _ctl = TextEditingController();
 
   @override
-  void initState() {
-    super.initState();
-    _start = TextEditingController(text: fmtNum(t.defaultStart));
-    _target = TextEditingController(text: fmtNum(t.defaultTarget));
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
   }
 
-  double? _num(TextEditingController c) =>
-      double.tryParse(c.text.replaceAll(',', '.').trim());
+  void _save(double v, {bool confirmed = false}) {
+    final n = ref.read(appProvider.notifier);
+    final wasDone = ref.read(appProvider).trackingDoneOn(Dates.today());
+    final r = n.addGoalReading(widget.goal.id, v, confirmed: confirmed);
+    _ctl.clear();
+    FocusScope.of(context).unfocus();
+    celebrateReading(context, ref, widget.goal, r);
+    final nowDone = ref.read(appProvider).trackingDoneOn(Dates.today());
+    if (!wasDone && nowDone && !r.milestone && !r.reached) {
+      ref.read(fxProvider).notify(FxNotification(
+            title: tr(context, 'Tracking completato', 'Tracking complete'),
+            sub: tr(
+                context, '+2% nel punteggio di oggi', '+2% on today’s score'),
+            hype: true,
+          ));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = ref.watch(appProvider);
+    final c = context.c;
+    final g = data.goalById(widget.goal.id) ?? widget.goal;
+    final col = unitColor(g.unit);
+    final auto = data.goalAutoValue(g);
+    final src = data.goalSourceTask(g);
+    final last = data.goalLastReading(g);
+    final current = data.goalValue(g);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (src != null) ...[
+        Text(
+            auto == null
+                ? tr(context, 'Da “${src.name}”: ancora nessun dato',
+                    'From “${src.name}”: no data yet')
+                : tr(context, 'Da “${src.name}”: ${goalVal(context, g, auto)}',
+                    'From “${src.name}”: ${goalVal(context, g, auto)}'),
+            style: WayFonts.ui(size: 12.5, color: c.inkSoft)),
+        const SizedBox(height: 8),
+        if (auto != null)
+          PrimaryButton(
+            label: tr(context, 'Conferma ${goalVal(context, g, auto)}',
+                'Confirm ${goalVal(context, g, auto)}'),
+            icon: Icons.check_rounded,
+            color: col,
+            onPressed: () => _save(auto, confirmed: true),
+          ),
+      ] else ...[
+        Row(children: [
+          Expanded(
+            child: TextField(
+              controller: _ctl,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))
+              ],
+              decoration: fieldDecoration(
+                      context, tr(context, 'Valore di oggi', 'Today’s value'))
+                  .copyWith(suffixText: g.symbol(_it(context))),
+              onSubmitted: (_) => _submit(),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            height: 48,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: col,
+                foregroundColor: Colors.black,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
+              ),
+              onPressed: _submit,
+              child: Text(tr(context, 'Salva', 'Save')),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => _save(current, confirmed: true),
+            icon:
+                Icon(Icons.horizontal_rule_rounded, size: 18, color: c.inkSoft),
+            label: Text(
+                tr(
+                    context,
+                    'Nessun cambiamento (${goalVal(context, g, current)})',
+                    'No change (${goalVal(context, g, current)})'),
+                style: WayFonts.ui(size: 12.5, color: c.inkSoft)),
+          ),
+        ),
+      ],
+      if (last != null)
+        Text(
+            tr(
+                context,
+                'Ultima rilevazione: ${goalVal(context, g, last.value)} il ${_shortDate(context, Dates.parse(last.day))}',
+                'Last reading: ${goalVal(context, g, last.value)} on ${_shortDate(context, Dates.parse(last.day))}'),
+            style: WayFonts.ui(size: 11.5, color: c.inkFaint)),
+    ]);
+  }
+
+  void _submit() {
+    final v = double.tryParse(_ctl.text.replaceAll(',', '.'));
+    if (v == null) return;
+    _save(v);
+  }
+}
+
+// ---------------------------------------------------------------- wizard
+
+/// Wizard a 4 campi: nome, unita', partenza, arrivo. Il resto lo ricava
+/// l'app dall'unita' e dai dati.
+class GoalWizardScreen extends ConsumerStatefulWidget {
+  const GoalWizardScreen({super.key});
+
+  @override
+  ConsumerState<GoalWizardScreen> createState() => _GoalWizardScreenState();
+}
+
+class _GoalWizardScreenState extends ConsumerState<GoalWizardScreen> {
+  final _name = TextEditingController();
+  final _start = TextEditingController();
+  final _target = TextEditingController();
+  final _custom = TextEditingController();
+  GoalUnit? _unit;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _start.dispose();
+    _target.dispose();
+    _custom.dispose();
+    super.dispose();
+  }
+
+  double? _num(TextEditingController t) =>
+      double.tryParse(t.text.trim().replaceAll(',', '.'));
+
+  String? get _problem {
+    if (_name.text.trim().isEmpty)
+      return tr(context, 'Dai un nome all’obiettivo', 'Name your goal');
+    if (_unit == null)
+      return tr(context, 'Scegli l’unità di misura', 'Pick a unit');
+    if (_unit == GoalUnit.custom && _custom.text.trim().isEmpty) {
+      return tr(context, 'Scrivi l’unità', 'Write the unit');
+    }
+    final a = _num(_start), b = _num(_target);
+    if (a == null || b == null)
+      return tr(
+          context, 'Inserisci partenza e arrivo', 'Enter start and target');
+    if (a == b)
+      return tr(context, 'Partenza e arrivo devono essere diversi',
+          'Start and target must differ');
+    return null;
+  }
+
+  void _create() {
+    if (_problem != null) return;
+    final id = ref.read(appProvider.notifier).createGoal(
+          name: _name.text,
+          unit: _unit!,
+          start: _num(_start)!,
+          target: _num(_target)!,
+          customUnit: _unit == GoalUnit.custom ? _custom.text : '',
+        );
+    Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
+        builder: (_) => GoalPage(goalId: id, fresh: true)));
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final lang = context.s.lang;
-    final data = ref.watch(appProvider);
-    final start = _num(_start) ?? t.defaultStart;
-    final target = _num(_target) ?? t.defaultTarget;
-    final isResult = t.family == GoalFamily.result;
-    final isQuit = t.family == GoalFamily.abstinence;
-    final quitTarget = (SabusScoring.absEndK * _tau).roundToDouble();
-    // Anteprima: lo stesso calcolo della creazione.
-    final preview = Goal(
-      id: 'preview',
-      templateId: t.id,
-      name: '',
-      family: t.family,
-      eval: t.eval,
-      curve: t.curve,
-      valueMode: t.valueMode,
-      start: isResult ? start : 0,
-      target: isResult ? target : (isQuit ? quitTarget : 1),
-      unit: t.unit(lang),
-      createdOn: Dates.today(),
-      horizonDays: t.initialHorizon(
-          start, isResult ? target : (isQuit ? quitTarget : 1)),
-      initialHorizonDays: 0,
-      granularity: t.family == GoalFamily.identity ? 0.05 : t.granularity,
-    );
-    final steps = isQuit
-        ? [
-            for (var i = 1; i <= 3; i++)
-              GoalStep(value: (_tau * i).toDouble(), atDay: (_tau * i).toDouble())
-          ]
-        : roadmap(preview);
-    final end = Dates.addDays(Dates.today(), preview.horizonDays.round());
-    final abstinences = [
-      for (final x in data.tasks)
-        if (x.kind == TaskKind.abstinence &&
-            !x.archived &&
-            data.goalOfTask(x) == null)
-          x,
-    ];
-    final valid = !isResult || (start != target);
+    final unit = _unit;
+    final col = unit == null ? c.accent : unitColor(unit);
+    final sym = unit == null
+        ? ''
+        : unit == GoalUnit.custom
+            ? _custom.text.trim()
+            : (_it(context)
+                ? unitSpecs[unit]!.symbolIt
+                : unitSpecs[unit]!.symbolEn);
+    final problem = _problem;
+    Widget label(String t) => Padding(
+          padding: const EdgeInsets.only(top: 18, bottom: 8),
+          child: Text(t, style: WayFonts.label(color: c.inkSoft)),
+        );
     return Scaffold(
       backgroundColor: c.canvas,
       appBar: AppBar(
         backgroundColor: c.canvas,
-        title: Text(t.name(lang), style: WayFonts.display(size: 18, color: c.ink)),
+        title: Text(tr(context, 'Nuovo obiettivo', 'New goal'),
+            style: WayFonts.display(size: 18, color: c.ink)),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 30),
         children: [
-          Text(t.description(lang), style: WayFonts.ui(size: 13, color: c.inkSoft)),
-          const SizedBox(height: 16),
-          if (isQuit) ...[
-            SectionLabel(tr(context, 'Cosa vuoi smettere?', 'What do you want to quit?')),
-            TextField(
-              controller: _name,
-              onChanged: (_) => setState(() {}),
-              style: WayFonts.ui(color: c.ink),
-              decoration: fieldDecoration(
-                  context, tr(context, 'es. Smettere di fumare', 'e.g. Quit smoking')),
-            ),
-            const SizedBox(height: 14),
-            SectionLabel(tr(context, 'Fase critica (τ)', 'Critical phase (τ)')),
-            Wrap(spacing: 8, children: [
-              for (final d in [7, 14, 21, 30])
-                ChoiceChip(
-                  label: Text(tr(context, '$d giorni', '$d days')),
-                  selected: _tau == d,
-                  onSelected: (_) => setState(() => _tau = d),
-                ),
-            ]),
-            if (abstinences.isNotEmpty) ...[
-              const SizedBox(height: 14),
-              SectionLabel(tr(context, 'Oppure collega un’astinenza che hai già',
-                  'Or link an abstinence you already have')),
-              Wrap(spacing: 8, children: [
-                for (final a in abstinences)
-                  ChoiceChip(
-                    label: Text(a.name),
-                    selected: _link == a.id,
-                    onSelected: (s) => setState(() {
-                      _link = s ? a.id : null;
-                      if (s) _tau = a.tau;
-                    }),
-                  ),
-              ]),
-            ],
-          ],
-          if (isResult) ...[
-            Row(children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  SectionLabel(tr(context, 'Da dove parti', 'Where you start')),
-                  TextField(
-                    controller: _start,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    onChanged: (_) => setState(() {}),
-                    style: WayFonts.ui(color: c.ink),
-                    decoration: fieldDecoration(context, t.unit(lang)),
-                  ),
-                ]),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 300),
+            padding: const EdgeInsets.all(16),
+            decoration: _glow(context, col),
+            child: Row(children: [
+              CircleAvatar(
+                radius: 22,
+                backgroundColor: col.withValues(alpha: 0.22),
+                child: Icon(unit == null ? Icons.flag_outlined : unitIcon(unit),
+                    color: col),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  SectionLabel(tr(context, 'Dove vuoi arrivare', 'Where you want to get')),
-                  TextField(
-                    controller: _target,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    onChanged: (_) => setState(() {}),
-                    style: WayFonts.ui(color: c.ink),
-                    decoration: fieldDecoration(context, t.unit(lang)),
-                  ),
-                ]),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                          _name.text.trim().isEmpty
+                              ? tr(context, 'Il tuo obiettivo', 'Your goal')
+                              : _name.text.trim(),
+                          style: WayFonts.ui(
+                              size: 15, weight: FontWeight.w700, color: c.ink)),
+                      const SizedBox(height: 3),
+                      Text(
+                          (_num(_start) != null && _num(_target) != null)
+                              ? '${goalNum(_num(_start)!)} → ${goalNum(_num(_target)!)} $sym'
+                              : tr(
+                                  context,
+                                  'da dove parti → dove vuoi arrivare',
+                                  'where you start → where you want to be'),
+                          style: WayFonts.mono(size: 12, color: c.inkSoft)),
+                    ]),
               ),
             ]),
+          ),
+          label(tr(context, 'NOME', 'NAME')),
+          TextField(
+            controller: _name,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: fieldDecoration(
+                context,
+                tr(context, 'Es. Passare 6 esami, Pesare 75 kg',
+                    'E.g. Pass 6 exams, Weigh 75 kg')),
+            onChanged: (_) => setState(() {}),
+          ),
+          label(tr(context, 'UNITÀ DI MISURA', 'UNIT')),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final u in GoalUnit.values)
+              ChoiceChip(
+                selected: _unit == u,
+                showCheckmark: false,
+                avatar: Icon(unitIcon(u), size: 17, color: unitColor(u)),
+                label: Text(unitName(context, u)),
+                labelStyle: WayFonts.ui(size: 12.5, color: c.ink),
+                selectedColor: unitColor(u).withValues(alpha: 0.25),
+                backgroundColor: c.surface2,
+                side: BorderSide(color: _unit == u ? unitColor(u) : c.line),
+                onSelected: (_) => setState(() => _unit = u),
+              ),
+          ]),
+          if (_unit == GoalUnit.custom) ...[
+            const SizedBox(height: 10),
+            TextField(
+              controller: _custom,
+              decoration: fieldDecoration(
+                  context,
+                  tr(context, 'Es. pagine, ore, libri',
+                      'E.g. pages, hours, books')),
+              onChanged: (_) => setState(() {}),
+            ),
           ],
+          label(tr(context, 'DA DOVE PARTI E DOVE VUOI ARRIVARE',
+              'WHERE YOU START AND WHERE YOU WANT TO BE')),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: _start,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))
+                ],
+                decoration:
+                    fieldDecoration(context, tr(context, 'Partenza', 'Start'))
+                        .copyWith(suffixText: sym),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Icon(Icons.arrow_forward_rounded, color: c.inkFaint),
+            ),
+            Expanded(
+              child: TextField(
+                controller: _target,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))
+                ],
+                decoration:
+                    fieldDecoration(context, tr(context, 'Arrivo', 'Target'))
+                        .copyWith(suffixText: sym),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+          ]),
           const SizedBox(height: 18),
-          SectionLabel(tr(context, 'Anteprima', 'Preview')),
-          _Card(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (isResult || t.family == GoalFamily.identity)
-                SizedBox(
-                  height: 120,
-                  child: CustomPaint(
-                    painter: GoalChartPainter(
-                      goal: preview,
-                      colors: c,
-                      steps: steps,
-                      observations: const [],
-                      nowDay: 0,
-                    ),
-                    size: Size.infinite,
-                  ),
-                ),
-              const SizedBox(height: 10),
-              Text(
-                  tr(context,
-                      'Arrivo stimato: ${_date(context, end)} · ${steps.length} passi',
-                      'Estimated arrival: ${_date(context, end)} · ${steps.length} steps'),
-                  style: WayFonts.ui(size: 13.5, weight: FontWeight.w600, color: c.ink)),
-              const SizedBox(height: 4),
-              Text(
-                  tr(context,
-                      'È una stima di partenza, prudente e imprecisa: verrà corretta sui tuoi dati. Ogni passo è raggiungibile entro un mese.',
-                      'It is a prudent, imprecise starting estimate: it will be corrected on your data. Each step is reachable within a month.'),
-                  style: WayFonts.ui(size: 12, color: c.inkFaint)),
-              const SizedBox(height: 8),
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final s in steps.take(8))
-                  Pill(_val(preview, s.value)),
-                if (steps.length > 8) const Pill('…'),
-              ]),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: c.surface2,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: c.line),
+            ),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(Icons.auto_graph_rounded, size: 18, color: c.inkSoft),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                    tr(
+                        context,
+                        'Niente date da scegliere. Nelle prime 3 settimane l’app impara il tuo ritmo dalle rilevazioni, poi ti mostra le tappe e le aggiusta da sola.',
+                        'No dates to pick. In the first 3 weeks the app learns your pace from your readings, then shows the milestones and adjusts them on its own.'),
+                    style: WayFonts.ui(size: 12.5, color: c.inkSoft)),
+              ),
             ]),
           ),
           const SizedBox(height: 18),
-          SectionLabel(tr(context, 'Albero di task', 'Task tree')),
-          _TreePreview(template: t, linkedValue: _link != null),
-          const SizedBox(height: 22),
           PrimaryButton(
-            label: tr(context, 'Crea obiettivo', 'Create goal'),
-            icon: Icons.flag_rounded,
-            onPressed: !valid || (isQuit && _name.text.trim().isEmpty && _link == null)
-                ? null
-                : () {
-                    final n = ref.read(appProvider.notifier);
-                    String? name;
-                    if (isQuit) {
-                      name = _name.text.trim().isEmpty
-                          ? data.taskById(_link!)?.name
-                          : _name.text.trim();
-                    }
-                    final id = n.createGoal(t,
-                        start: start,
-                        target: target,
-                        name: name,
-                        tau: _tau,
-                        linkTaskId: _link);
-                    Navigator.of(context).pop();
-                    Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
-                        builder: (_) => GoalDetailScreen(goalId: id)));
-                  },
+            label: problem ?? tr(context, 'Crea obiettivo', 'Create goal'),
+            icon: problem == null ? Icons.flag_rounded : null,
+            color: problem == null ? col : null,
+            onPressed: problem == null ? _create : null,
           ),
         ],
       ),
@@ -592,54 +1056,14 @@ class _GoalCreateScreenState extends ConsumerState<GoalCreateScreen> {
   }
 }
 
-class _TreePreview extends StatelessWidget {
-  const _TreePreview({required this.template, this.linkedValue = false});
-  final GoalTemplate template;
-  final bool linkedValue;
+// ---------------------------------------------------------- pagina obiettivo
 
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    final lang = context.s.lang;
-    final unlockedBy = <String, (String, int)>{};
-    for (final s in template.seeds) {
-      for (var i = 0; i < s.upgrades.length; i++) {
-        for (final k in s.upgrades[i].unlocks) {
-          unlockedBy[k] = (s.name(lang), i + 1);
-        }
-      }
-    }
-    return Column(children: [
-      for (final s in template.seeds)
-        Padding(
-          padding: EdgeInsets.only(left: s.root ? 0 : 18, bottom: 6),
-          child: Row(children: [
-            Icon(s.root ? Icons.circle : Icons.subdirectory_arrow_right_rounded,
-                size: s.root ? 10 : 16, color: s.root ? c.accent : c.inkFaint),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                s.root
-                    ? s.name(lang)
-                    : tr(context,
-                        '${s.name(lang)} · al LV${unlockedBy[s.localKey]?.$2} di ${unlockedBy[s.localKey]?.$1}',
-                        '${s.name(lang)} · at LV${unlockedBy[s.localKey]?.$2} of ${unlockedBy[s.localKey]?.$1}'),
-                style: WayFonts.ui(size: 13, color: s.root ? c.ink : c.inkSoft),
-              ),
-            ),
-            if (s.localKey == template.valueSeedKey)
-              Pill(tr(context, 'valore', 'value')),
-          ]),
-        ),
-    ]);
-  }
-}
-
-// ---------------------------------------------------------------- dettaglio
-
-class GoalDetailScreen extends ConsumerWidget {
-  const GoalDetailScreen({super.key, required this.goalId});
+class GoalPage extends ConsumerWidget {
+  const GoalPage({super.key, required this.goalId, this.fresh = false});
   final String goalId;
+
+  /// Appena creato: la pagina invita a collegare le task.
+  final bool fresh;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -647,410 +1071,923 @@ class GoalDetailScreen extends ConsumerWidget {
     final c = context.c;
     final g = data.goalById(goalId);
     if (g == null) {
-      return Scaffold(backgroundColor: c.canvas, appBar: AppBar());
+      return Scaffold(
+          backgroundColor: c.canvas, appBar: AppBar(backgroundColor: c.canvas));
     }
+    final col = unitColor(g.unit);
     final v = data.goalValue(g);
-    final steps = data.goalRoadmap(g);
-    final next = data.goalNextStep(g);
-    final valueTask = data.goalValueTask(g);
-    final bench = data.goalBenchmark(g);
-    final obs = data.goalObservations(g);
-    final drift = g.horizonDays - g.initialHorizonDays;
+    final p = data.goalProgress(g);
+    final active = g.active;
     return Scaffold(
       backgroundColor: c.canvas,
-      appBar: AppBar(
-        backgroundColor: c.canvas,
-        title: Text(g.name, style: WayFonts.display(size: 18, color: c.ink)),
-        actions: [
-          PopupMenuButton<String>(
-            onSelected: (a) async {
-              final n = ref.read(appProvider.notifier);
-              if (a == 'pause') n.toggleGoalPaused(g.id);
-              if (a == 'delete') {
-                final ok = await showDialog<bool>(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: Text(tr(context, 'Eliminare l’obiettivo?', 'Delete the goal?')),
-                    content: Text(tr(context,
-                        'Spariscono anche le task del suo albero.',
-                        'Its tree tasks are removed too.')),
-                    actions: [
-                      TextButton(
-                          onPressed: () => Navigator.of(ctx).pop(false),
-                          child: Text(tr(context, 'Annulla', 'Cancel'))),
-                      TextButton(
-                          onPressed: () => Navigator.of(ctx).pop(true),
-                          child: Text(tr(context, 'Elimina', 'Delete'))),
+      body: CustomScrollView(slivers: [
+        SliverAppBar(
+          pinned: true,
+          expandedHeight: 262,
+          backgroundColor:
+              Color.alphaBlend(col.withValues(alpha: 0.18), c.canvas),
+          actions: [
+            PopupMenuButton<String>(
+              icon: Icon(Icons.more_vert_rounded, color: c.ink),
+              onSelected: (a) {
+                if (a == 'rename') _rename(context, ref, g);
+                if (a == 'delete') _delete(context, ref, g);
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                    value: 'rename',
+                    child: Text(tr(context, 'Rinomina', 'Rename'))),
+                PopupMenuItem(
+                    value: 'delete',
+                    child: Text(tr(context, 'Elimina', 'Delete'))),
+              ],
+            ),
+          ],
+          flexibleSpace: FlexibleSpaceBar(
+            background: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color.alphaBlend(col.withValues(alpha: 0.38), c.canvas),
+                    c.canvas,
+                  ],
+                ),
+              ),
+              padding: const EdgeInsets.fromLTRB(20, 64, 20, 16),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Text(unitName(context, g.unit).toUpperCase(),
+                          style: WayFonts.label(color: col)),
+                      const SizedBox(height: 6),
+                      Text(g.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: WayFonts.display(size: 22, color: c.ink)),
+                      const SizedBox(height: 10),
+                      Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.end,
+                          spacing: 6,
+                          children: [
+                            Text(goalNum(v),
+                                style:
+                                    WayFonts.display(size: 40, color: c.ink)),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 7),
+                              child: Text(
+                                  '${g.symbol(_it(context))}  ·  ${tr(context, 'da', 'from')} ${goalNum(g.start)} ${tr(context, 'a', 'to')} ${goalNum(g.target)}',
+                                  style: WayFonts.mono(
+                                      size: 12, color: c.inkSoft)),
+                            ),
+                          ]),
                     ],
                   ),
-                );
-                if (ok == true && context.mounted) {
-                  Navigator.of(context).pop();
-                  n.removeGoal(g.id);
-                }
-              }
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                  value: 'pause',
-                  child: Text(g.status == GoalStatus.paused
-                      ? tr(context, 'Riattiva', 'Resume')
-                      : tr(context, 'Metti in pausa', 'Pause'))),
-              PopupMenuItem(
-                  value: 'delete', child: Text(tr(context, 'Elimina', 'Delete'))),
+                ),
+                const SizedBox(width: 12),
+                Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  GoalRing(goal: g, progress: p, size: 84),
+                  const SizedBox(height: 4),
+                  Text('${(p * 100).round()}%',
+                      style: WayFonts.mono(size: 12, color: c.inkSoft)),
+                ]),
+              ]),
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(18, 6, 18, 36),
+          sliver: SliverList.list(children: [
+            _MoodCard(goal: g),
+            const SizedBox(height: 14),
+            _Panel(
+              title: tr(context, 'Progressi', 'Progress'),
+              child: SizedBox(height: 170, child: GoalProgressChart(goal: g)),
+            ),
+            const SizedBox(height: 14),
+            _NextMilestone(goal: g),
+            if (active) ...[
+              const SizedBox(height: 14),
+              _Panel(
+                title: tr(context, 'Tracker', 'Tracker'),
+                trailing: _SourceButton(goal: g),
+                child: GoalTrackerInput(goal: g),
+              ),
             ],
+            const SizedBox(height: 14),
+            _EnergyPanel(goal: g, highlight: fresh),
+            if (active) ...[
+              const SizedBox(height: 14),
+              _SeedsPanel(goal: g),
+            ],
+            const SizedBox(height: 14),
+            _GoalBadges(goal: g),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  void _rename(BuildContext context, WidgetRef ref, Goal g) {
+    final ctl = TextEditingController(text: g.name);
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr(context, 'Rinomina', 'Rename')),
+        content: TextField(controller: ctl, autofocus: true),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(tr(context, 'Annulla', 'Cancel'))),
+          TextButton(
+            onPressed: () {
+              ref.read(appProvider.notifier).renameGoal(g.id, ctl.text);
+              Navigator.of(ctx).pop();
+            },
+            child: Text(tr(context, 'Salva', 'Save')),
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
-        children: [
-          Wrap(crossAxisAlignment: WrapCrossAlignment.end, children: [
-            Text(_val(g, v), style: WayFonts.display(size: 30, color: c.ink)),
-            const SizedBox(width: 8),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 5),
-              child: Text(
-                  g.family == GoalFamily.identity
-                      ? tr(context, 'dell’albero', 'of the tree')
-                      : '→ ${_val(g, g.target)}',
-                  style: WayFonts.mono(size: 13, color: c.inkFaint)),
-            ),
-          ]),
-          const SizedBox(height: 4),
-          Text(
-              g.reachedOn != null
-                  ? tr(context, 'Raggiunto il ${_date(context, Dates.parse(g.reachedOn!))}: ora è mantenimento.',
-                      'Reached on ${_date(context, Dates.parse(g.reachedOn!))}: now it is maintenance.')
-                  : tr(context,
-                      'Atteso oggi dalla curva: ${_val(g, data.goalExpectedNow(g))} · arrivo stimato ${_date(context, data.goalEndDate(g))}',
-                      'Expected today by the curve: ${_val(g, data.goalExpectedNow(g))} · estimated arrival ${_date(context, data.goalEndDate(g))}'),
-              style: WayFonts.ui(size: 12.5, color: c.inkSoft)),
-          if (drift.abs() >= 1 && g.family == GoalFamily.result)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                  drift > 0
-                      ? tr(context, 'Il tuo ritmo è più lento della stima: la roadmap si è allungata di ${drift.round()} giorni.',
-                          'Your pace is slower than estimated: the roadmap got ${drift.round()} days longer.')
-                      : tr(context, 'Il tuo ritmo è più veloce della stima: ${(-drift).round()} giorni in meno.',
-                          'Your pace is faster than estimated: ${(-drift).round()} days fewer.'),
-                  style: WayFonts.ui(size: 12, color: c.inkFaint)),
-            ),
-          const SizedBox(height: 14),
-          if (g.family != GoalFamily.abstinence)
-            _Card(
-              child: SizedBox(
-                height: 170,
-                child: CustomPaint(
-                  size: Size.infinite,
-                  painter: GoalChartPainter(
-                    goal: g,
-                    colors: c,
-                    steps: steps,
-                    observations: obs,
-                    nowDay: data.goalActiveDay(g),
-                  ),
-                ),
-              ),
-            ),
-          if (valueTask != null && valueTask.isRecord) ...[
-            const SizedBox(height: 12),
-            PrimaryButton(
-              label: valueTask.boost == TaskBoost.event
-                  ? tr(context, 'Registra evento', 'Log event')
-                  : tr(context, 'Nuova rilevazione', 'New reading'),
-              icon: Icons.edit_note_rounded,
-              onPressed: () => _recordDialog(context, ref, g, valueTask),
-            ),
-            if (valueTask.boost == TaskBoost.reading)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                    tr(context, 'Una volta a settimana, nel weekend. È un dato misurato, non un’autovalutazione.',
-                        'Once a week, at the weekend. It is a measured figure, not a self-assessment.'),
-                    style: WayFonts.ui(size: 12, color: c.inkFaint)),
-              ),
-          ],
-          const SizedBox(height: 18),
-          SectionLabel(tr(context, 'Passi', 'Steps')),
-          for (final s in steps)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(children: [
-                Icon(s.reached ? Icons.check_circle : Icons.radio_button_unchecked,
-                    size: 18,
-                    color: s.reached ? c.easy : (s == next ? c.accent : c.inkFaint)),
-                const SizedBox(width: 10),
-                Text(_val(g, s.value),
-                    style: WayFonts.ui(
-                        size: 14,
-                        weight: s == next ? FontWeight.w700 : FontWeight.w500,
-                        color: c.ink)),
-                const Spacer(),
-                Text(
-                    s.reached
-                        ? _date(context, Dates.parse(s.reachedOn!))
-                        : _date(context, data.goalStepDate(g, s)),
-                    style: WayFonts.mono(size: 11.5, color: c.inkFaint)),
-              ]),
-            ),
-          const SizedBox(height: 14),
-          SectionLabel(tr(context, 'Albero di task', 'Task tree')),
-          _TreeView(goal: g),
-          const SizedBox(height: 14),
-          SectionLabel(tr(context, 'Efficienza delle task', 'Task efficiency')),
-          _BenchmarkView(goal: g, bench: bench),
+    );
+  }
+
+  void _delete(BuildContext context, WidgetRef ref, Goal g) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr(context, 'Eliminare l’obiettivo?', 'Delete this goal?')),
+        content: Text(tr(
+            context,
+            'Le task collegate restano: perdono solo il collegamento.',
+            'Linked tasks stay: they only lose the link.')),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(tr(context, 'Annulla', 'Cancel'))),
+          TextButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              Navigator.of(context).pop();
+              ref.read(appProvider.notifier).removeGoal(g.id);
+            },
+            child: Text(tr(context, 'Elimina', 'Delete')),
+          ),
         ],
       ),
     );
   }
 }
 
-Future<void> _recordDialog(
-    BuildContext context, WidgetRef ref, Goal g, Task t) async {
-  final ctl = TextEditingController(
-      text: t.boost == TaskBoost.event ? '1' : '');
-  final v = await showDialog<double>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(t.name),
-      content: TextField(
-        controller: ctl,
-        autofocus: true,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: InputDecoration(suffixText: g.unit),
-      ),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(tr(context, 'Annulla', 'Cancel'))),
-        TextButton(
-            onPressed: () => Navigator.of(ctx)
-                .pop(double.tryParse(ctl.text.replaceAll(',', '.').trim())),
-            child: Text(tr(context, 'Salva', 'Save'))),
-      ],
-    ),
-  );
-  if (v == null || v <= 0) return;
-  ref.read(appProvider.notifier).recordGoalValue(g, v);
-}
-
-class _TreeView extends ConsumerWidget {
-  const _TreeView({required this.goal});
-  final Goal goal;
+class _Panel extends StatelessWidget {
+  const _Panel({required this.title, required this.child, this.trailing});
+  final String title;
+  final Widget child;
+  final Widget? trailing;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final data = ref.watch(appProvider);
+  Widget build(BuildContext context) {
     final c = context.c;
-    final lang = context.s.lang;
-    final tree = habitPackById(goal.packId);
-    final linked = goal.valueTaskId == null ? null : data.taskById(goal.valueTaskId!);
-    if (tree == null) return const SizedBox.shrink();
-    final rows = <Widget>[];
-    for (final s in tree.seeds) {
-      Task? t;
-      for (final x in data.tasks) {
-        if (x.packId == goal.packId && x.packSeedKey == s.localKey && !x.archived) t = x;
-      }
-      if (t == null && s.localKey == tree.seeds.first.localKey && linked != null) {
-        t = linked; // astinenza esistente collegata
-      }
-      final maxLv = s.upgrades.length;
-      final health = t == null ? 0.0 : data.taskHealth(t);
-      rows.add(Padding(
-        padding: EdgeInsets.only(left: s.root ? 0 : 18, bottom: 8),
-        child: GestureDetector(
-          onTap: t == null ? null : () => showTaskDetailSheet(context, ref, t!),
-          child: Opacity(
-            opacity: t == null ? 0.4 : 1,
-            child: Row(children: [
-              Icon(
-                  t == null
-                      ? Icons.lock_outline
-                      : (s.root ? Icons.circle : Icons.subdirectory_arrow_right_rounded),
-                  size: t == null || !s.root ? 16 : 10,
-                  color: t == null ? c.inkFaint : c.accent),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(t?.name ?? s.name(lang),
-                    style: WayFonts.ui(size: 13.5, color: c.ink)),
-              ),
-              if (t != null) ...[
-                Text(maxLv == 0 ? '' : 'LV${t.level}/$maxLv',
-                    style: WayFonts.mono(size: 11.5, color: c.inkSoft)),
-                const SizedBox(width: 8),
-                Text('${(health * 100).round()}%',
-                    style: WayFonts.mono(
-                        size: 11.5,
-                        color: health >= 0.95 ? c.easy : (health >= 0.6 ? c.media : c.hard))),
-              ] else
-                Text(tr(context, 'da sbloccare', 'locked'),
-                    style: WayFonts.mono(size: 11, color: c.inkFaint)),
-            ]),
-          ),
-        ),
-      ));
-    }
-    return Column(children: rows);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      decoration: BoxDecoration(
+        color: c.surface2,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: c.line),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(
+              child: Text(title.toUpperCase(),
+                  style: WayFonts.label(color: c.inkSoft))),
+          if (trailing != null) trailing!,
+        ]),
+        const SizedBox(height: 10),
+        child,
+      ]),
+    );
   }
 }
 
-class _BenchmarkView extends ConsumerWidget {
-  const _BenchmarkView({required this.goal, required this.bench});
+class _MoodCard extends ConsumerWidget {
+  const _MoodCard({required this.goal});
   final Goal goal;
-  final List<({Task task, String label, double? r})>? bench;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
     final data = ref.watch(appProvider);
-    if (goal.family != GoalFamily.result) {
-      final w = data.goalWeakestTask(goal);
-      return Text(
-          w == null
-              ? tr(context, 'Nessuna task arrugginita: l’albero è in salute.',
-                  'No rusty task: the tree is healthy.')
-              : tr(context, 'Il punto debole è “${w.name}”: è la task più arrugginita dell’albero.',
-                  'The weak spot is “${w.name}”: the rustiest task of the tree.'),
-          style: WayFonts.ui(size: 13, color: c.inkSoft));
-    }
-    if (bench == null) {
-      return Text(
-          tr(context,
-              'Dati insufficienti: servono almeno ${GoalEngine.benchWeeks} settimane e 3 rilevazioni.',
-              'Not enough data: at least ${GoalEngine.benchWeeks} weeks and 3 readings are needed.'),
-          style: WayFonts.ui(size: 13, color: c.inkFaint));
-    }
-    if (bench!.isEmpty) {
-      return Text(
-          tr(context,
-              'L’albero ha solo la task valore: i rami da confrontare arrivano con i level up.',
-              'The tree only has the value task: branches to compare come with level ups.'),
-          style: WayFonts.ui(size: 13, color: c.inkFaint));
-    }
-    String label(String l) => switch (l) {
-          'driving' => tr(context, 'sembra trainante', 'seems to drive it'),
-          'review' => tr(context, 'da rivedere: la fai ma l’obiettivo non si muove',
-              'to review: you do it but the goal doesn’t move'),
-          _ => tr(context, 'neutra', 'neutral'),
-        };
-    return Column(children: [
-      for (final b in bench!)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Row(children: [
-            Expanded(
-                child: Text(b.task.name, style: WayFonts.ui(size: 13.5, color: c.ink))),
-            Text(label(b.label),
-                style: WayFonts.mono(
-                    size: 11.5,
-                    color: b.label == 'driving'
-                        ? c.easy
-                        : (b.label == 'review' ? c.hard : c.inkFaint))),
+    final c = context.c;
+    final g = goal;
+    final mood = data.goalMood(g);
+    final left = data.goalCollectingDaysLeft(g);
+    final (IconData icon, Color col, String text) = switch (mood) {
+      GoalMood.collecting => (
+          Icons.hourglass_top_rounded,
+          c.accent,
+          left > 0
+              ? tr(
+                  context,
+                  'Sto imparando il tuo ritmo. Tra $left giorni ti mostro le prime tappe: intanto registra una rilevazione a settimana.',
+                  'I’m learning your pace. In $left days I’ll show you the first milestones: meanwhile, log one reading a week.')
+              : tr(
+                  context,
+                  'Mi servono almeno 3 rilevazioni per stimare le tappe. Ne manca poco.',
+                  'I need at least 3 readings to estimate the milestones. Almost there.'),
+        ),
+      GoalMood.noTasks => (
+          Icons.link_rounded,
+          c.accent,
+          tr(
+              context,
+              'Collega le task che ti avvicinano a questo obiettivo: così vedo quanta energia ci metti.',
+              'Link the tasks that bring you closer to this goal: that’s how I see how much energy you put in.'),
+        ),
+      GoalMood.keepGoing => (
+          Icons.local_fire_department_rounded,
+          c.easy,
+          tr(context, 'Stai investendo energia e si vede. Continua così.',
+              'You’re putting in energy and it shows. Keep going.'),
+        ),
+      GoalMood.lessEffort => (
+          Icons.battery_3_bar_rounded,
+          c.media,
+          tr(
+              context,
+              'Ti stai impegnando meno di prima su questo obiettivo. Anche una task fatta oggi rimette in moto le cose.',
+              'You’re putting in less effort than before on this goal. Even one task done today gets things moving again.'),
+        ),
+      GoalMood.slowDespiteEffort => (
+          Icons.terrain_rounded,
+          c.media,
+          tr(
+              context,
+              'Stai procedendo piano nonostante gli sforzi. Continua così, oppure riprogetta le task che ci colleghi.',
+              'Progress is slow despite your effort. Keep going, or redesign the tasks you link to it.'),
+        ),
+      GoalMood.restart => (
+          Icons.replay_rounded,
+          c.hard,
+          tr(
+              context,
+              'Impegno e progressi sono calati. Riparti da una task piccola: per oggi basta quella.',
+              'Effort and progress have dropped. Restart with one small task: that’s enough for today.'),
+        ),
+      GoalMood.reached => (
+          Icons.emoji_events_rounded,
+          unitColor(g.unit),
+          tr(context, 'Ce l’hai fatta. L’obiettivo è nella tua collezione.',
+              'You made it. The goal is in your collection.'),
+        ),
+    };
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: _glow(context, col, radius: 18),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(icon, color: col, size: 22),
+        const SizedBox(width: 12),
+        Expanded(
+            child: Text(text, style: WayFonts.ui(size: 13.5, color: c.ink))),
+      ]),
+    );
+  }
+}
+
+class _NextMilestone extends ConsumerWidget {
+  const _NextMilestone({required this.goal});
+  final Goal goal;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(appProvider);
+    final c = context.c;
+    final g = goal;
+    final col = unitColor(g.unit);
+    final next = data.goalNextStep(g);
+    final reachedCount = g.reached.length;
+    final Widget body;
+    if (g.status == GoalStatus.reached) {
+      body = Text(
+          tr(
+              context,
+              'Traguardo raggiunto il ${_shortDate(context, Dates.parse(g.reachedOn!))}.',
+              'Target reached on ${_shortDate(context, Dates.parse(g.reachedOn!))}.'),
+          style: WayFonts.ui(size: 13.5, color: c.ink));
+    } else if (g.collecting || next == null) {
+      final days = data.goalActiveDay(g).clamp(0, fitMinActiveDays);
+      final readings = math.min(g.readings.length, fitMinObservations);
+      body = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(
+            tr(context, 'Le tappe arrivano dopo la raccolta dati',
+                'Milestones come after collecting data'),
+            style:
+                WayFonts.ui(size: 13.5, weight: FontWeight.w600, color: c.ink)),
+        const SizedBox(height: 10),
+        _Dots(
+            label: tr(context, 'giorni', 'days'),
+            done: days.round(),
+            total: fitMinActiveDays.round(),
+            color: col,
+            small: true),
+        const SizedBox(height: 8),
+        _Dots(
+            label: tr(context, 'rilevazioni', 'readings'),
+            done: readings,
+            total: fitMinObservations,
+            color: col),
+      ]);
+    } else {
+      body = Row(children: [
+        Container(
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(
+              color: col.withValues(alpha: 0.18), shape: BoxShape.circle),
+          child: Icon(Icons.flag_rounded, color: col),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(goalVal(context, g, next.value),
+                style: WayFonts.display(size: 22, color: c.ink)),
+            Text(vagueDate(context, data.goalStepDate(g, next)),
+                style: WayFonts.ui(size: 12.5, color: c.inkSoft)),
           ]),
         ),
-      Text(
-          tr(context, 'Nelle ultime settimane: è una correlazione, non una prova.',
-              'Over the last weeks: it is a correlation, not proof.'),
-          style: WayFonts.ui(size: 11.5, color: c.inkFaint)),
+        if (reachedCount > 0)
+          Column(children: [
+            Text('$reachedCount',
+                style: WayFonts.display(size: 20, color: col)),
+            Text(tr(context, 'tappe', 'done'),
+                style: WayFonts.ui(size: 11, color: c.inkFaint)),
+          ]),
+      ]);
+    }
+    return _Panel(
+        title: tr(context, 'Prossima tappa', 'Next milestone'), child: body);
+  }
+}
+
+class _Dots extends StatelessWidget {
+  const _Dots(
+      {required this.label,
+      required this.done,
+      required this.total,
+      required this.color,
+      this.small = false});
+  final String label;
+  final int done;
+  final int total;
+  final Color color;
+  final bool small;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final s = small ? 9.0 : 14.0;
+    return Row(children: [
+      Expanded(
+        child: Wrap(spacing: small ? 3 : 6, runSpacing: 3, children: [
+          for (var i = 0; i < total; i++)
+            Container(
+              width: s,
+              height: s,
+              decoration: BoxDecoration(
+                color: i < done ? color : c.surface3,
+                shape: BoxShape.circle,
+              ),
+            ),
+        ]),
+      ),
+      const SizedBox(width: 8),
+      Text('$done/$total $label',
+          style: WayFonts.mono(size: 11, color: c.inkSoft)),
     ]);
   }
 }
 
-/// Curva attesa, passi e valori osservati (spec 6). Asse x in giorni attivi.
-class GoalChartPainter extends CustomPainter {
-  GoalChartPainter({
-    required this.goal,
-    required this.colors,
-    required this.steps,
-    required this.observations,
-    required this.nowDay,
+/// Task trascinata nel tracker (premium): il valore si aggiorna da solo.
+class _SourceButton extends ConsumerWidget {
+  const _SourceButton({required this.goal});
+  final Goal goal;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final src = ref.watch(appProvider).goalSourceTask(goal);
+    return InkWell(
+      borderRadius: BorderRadius.circular(99),
+      onTap: () async {
+        final data = ref.read(appProvider);
+        if (src != null) {
+          ref.read(appProvider.notifier).setGoalSource(goal.id, null);
+          return;
+        }
+        final t = await pickTask(context, data,
+            title: tr(context, 'Quale task aggiorna il valore?',
+                'Which task updates the value?'),
+            filter: (t) =>
+                t.kind == TaskKind.measure ||
+                t.kind == TaskKind.abstinence ||
+                goal.unit == GoalUnit.perWeek);
+        if (t != null)
+          ref.read(appProvider.notifier).setGoalSource(goal.id, t.id);
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(99),
+          border: Border.all(color: c.line),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(src == null ? Icons.auto_mode_rounded : Icons.link_off_rounded,
+              size: 14, color: c.inkSoft),
+          const SizedBox(width: 4),
+          Text(
+              src == null
+                  ? tr(context, 'Automatico', 'Automatic')
+                  : tr(context, 'Manuale', 'Manual'),
+              style: WayFonts.ui(size: 11.5, color: c.inkSoft)),
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+            decoration: BoxDecoration(
+                color: c.accent.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(6)),
+            child: Text('PRO', style: WayFonts.mono(size: 9, color: c.accent)),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _EnergyPanel extends ConsumerWidget {
+  const _EnergyPanel({required this.goal, this.highlight = false});
+  final Goal goal;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(appProvider);
+    final c = context.c;
+    final g = goal;
+    final col = unitColor(g.unit);
+    final rows = data.goalEnergy(g);
+    return _Panel(
+      title: tr(context, 'Task che contribuiscono', 'Contributing tasks'),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (rows.isEmpty)
+          Text(
+              tr(
+                  context,
+                  'Nessuna task collegata. Una task può contribuire a più obiettivi: l’alimentazione aiuta sia il salto in alto sia il salto in lungo.',
+                  'No linked tasks yet. A task can feed several goals: nutrition helps both high jump and long jump.'),
+              style: WayFonts.ui(size: 12.5, color: c.inkSoft)),
+        for (final r in rows)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Row(children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                    color: c.surface3, borderRadius: BorderRadius.circular(10)),
+                child: Icon(taskIcon(r.task.iconKey), size: 18, color: c.ink),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        Expanded(
+                          child: Text(r.task.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: WayFonts.ui(
+                                  size: 13.5,
+                                  weight: FontWeight.w600,
+                                  color: c.ink)),
+                        ),
+                        Text('${(r.share * 100).round()}%',
+                            style: WayFonts.mono(size: 11.5, color: c.inkSoft)),
+                      ]),
+                      const SizedBox(height: 5),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(99),
+                        child: LinearProgressIndicator(
+                          value: r.share,
+                          minHeight: 6,
+                          backgroundColor: c.surface3,
+                          color: col,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                          tr(
+                              context,
+                              '${goalNum(r.points.roundToDouble())} punti in 4 settimane · salute ${(r.health * 100).round()}%',
+                              '${goalNum(r.points.roundToDouble())} points in 4 weeks · health ${(r.health * 100).round()}%'),
+                          style: WayFonts.ui(
+                              size: 11,
+                              color: r.health < 0.6 ? c.hard : c.inkFaint)),
+                    ]),
+              ),
+              IconButton(
+                tooltip: tr(context, 'Scollega', 'Unlink'),
+                icon: Icon(Icons.close_rounded, size: 18, color: c.inkFaint),
+                onPressed: () => ref
+                    .read(appProvider.notifier)
+                    .unlinkTaskFromGoal(g.id, r.task.id),
+              ),
+            ]),
+          ),
+        const SizedBox(height: 4),
+        GhostButton(
+          label: tr(context, 'Collega una task', 'Link a task'),
+          icon: Icons.add_link_rounded,
+          foreground: highlight && rows.isEmpty ? col : null,
+          onPressed: () async {
+            final t = await pickTask(context, data,
+                title: tr(context, 'Quale task ti avvicina all’obiettivo?',
+                    'Which task brings you closer?'),
+                filter: (t) => !g.taskIds.contains(t.id));
+            if (t != null)
+              ref.read(appProvider.notifier).linkTaskToGoal(g.id, t.id);
+          },
+        ),
+      ]),
+    );
+  }
+}
+
+class _SeedsPanel extends ConsumerWidget {
+  const _SeedsPanel({required this.goal});
+  final Goal goal;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(appProvider);
+    final c = context.c;
+    final packs = recommendedPacks(goal.spec.category);
+    final lang = context.s.lang;
+    return _Panel(
+      title: tr(context, 'Seed consigliate', 'Suggested seeds'),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (goal.unit == GoalUnit.abstinence)
+          _SeedRow(
+            icon: Icons.spa_outlined,
+            title: tr(context, 'Un’astinenza', 'An abstinence'),
+            body: tr(
+                context,
+                'Crea la task di astinenza dal wizard delle task, poi trascinala nel tracker: i giorni puliti si contano da soli.',
+                'Create the abstinence task from the task wizard, then drag it into the tracker: clean days count themselves.'),
+            action: tr(context, 'Crea', 'Create'),
+            onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const TaskWizard())),
+          ),
+        for (final p in packs)
+          _SeedRow(
+            icon: taskIcon(p.iconKey),
+            title: p.name(lang),
+            body: p.description(lang),
+            action: data.appliedPackIds.contains(p.id)
+                ? tr(context, 'Collega', 'Link')
+                : tr(context, 'Aggiungi', 'Add'),
+            onTap: () {
+              ref.read(appProvider.notifier).addPackForGoal(p, goal.id);
+              showToast(
+                  context,
+                  tr(context, '“${p.name(lang)}” collegato',
+                      '“${p.name(lang)}” linked'));
+            },
+          ),
+        if (packs.isEmpty && goal.unit != GoalUnit.abstinence)
+          Text(
+              tr(context, 'Nessuna seed per questa categoria, per ora.',
+                  'No seeds for this category yet.'),
+              style: WayFonts.ui(size: 12.5, color: c.inkFaint)),
+      ]),
+    );
+  }
+}
+
+class _SeedRow extends StatelessWidget {
+  const _SeedRow(
+      {required this.icon,
+      required this.title,
+      required this.body,
+      required this.action,
+      required this.onTap});
+  final IconData icon;
+  final String title;
+  final String body;
+  final String action;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+              color: c.surface3, borderRadius: BorderRadius.circular(10)),
+          child: Icon(icon, size: 18, color: c.ink),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title,
+                style: WayFonts.ui(
+                    size: 13.5, weight: FontWeight.w600, color: c.ink)),
+            const SizedBox(height: 2),
+            Text(body,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: WayFonts.ui(size: 12, color: c.inkSoft)),
+          ]),
+        ),
+        TextButton(onPressed: onTap, child: Text(action)),
+      ]),
+    );
+  }
+}
+
+class _GoalBadges extends ConsumerWidget {
+  const _GoalBadges({required this.goal});
+  final Goal goal;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(appProvider);
+    final c = context.c;
+    final list = [
+      for (final e in data.badges.entries)
+        if (e.key.split(':').length > 1 && e.key.split(':')[1] == goal.id) e,
+    ]..sort((a, b) => a.value.compareTo(b.value));
+    return _Panel(
+      title: tr(context, 'Badge', 'Badges'),
+      child: list.isEmpty
+          ? Text(
+              tr(context, 'Il primo arriva con la prima tappa.',
+                  'The first one comes with the first milestone.'),
+              style: WayFonts.ui(size: 12.5, color: c.inkFaint))
+          : Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final e in list)
+                _BadgeChip(id: e.key, color: unitColor(goal.unit)),
+            ]),
+    );
+  }
+}
+
+/// Sceglie una task dell'utente.
+Future<Task?> pickTask(BuildContext context, AppData data,
+    {required String title, bool Function(Task)? filter}) {
+  final c = context.c;
+  final tasks = [
+    for (final t in data.tasks)
+      if (!t.archived && (filter == null || filter(t))) t,
+  ];
+  return showModalBottomSheet<Task>(
+    context: context,
+    backgroundColor: c.surface,
+    isScrollControlled: true,
+    builder: (ctx) => SafeArea(
+      child: ConstrainedBox(
+        constraints:
+            BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+          children: [
+            Text(title, style: WayFonts.display(size: 18, color: c.ink)),
+            const SizedBox(height: 12),
+            if (tasks.isEmpty)
+              Text(
+                  tr(context, 'Nessuna task disponibile.',
+                      'No tasks available.'),
+                  style: WayFonts.ui(size: 13, color: c.inkSoft)),
+            for (final t in tasks)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(taskIcon(t.iconKey), color: c.ink),
+                title: Text(t.name, style: WayFonts.ui(size: 14, color: c.ink)),
+                subtitle: data.goalsOfTask(t).isEmpty
+                    ? null
+                    : Text(
+                        tr(
+                            context,
+                            'Già su: ${data.goalsOfTask(t).map((g) => g.name).join(', ')}',
+                            'Already on: ${data.goalsOfTask(t).map((g) => g.name).join(', ')}'),
+                        style: WayFonts.ui(size: 11.5, color: c.inkFaint)),
+                onTap: () => Navigator.of(ctx).pop(t),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+// ------------------------------------------------------------------- grafico
+
+/// Solo i progressi reali: la curva prevista resta nascosta. Una linea
+/// tratteggiata segna il traguardo e, se c'e', la prossima tappa.
+class GoalProgressChart extends ConsumerWidget {
+  const GoalProgressChart({super.key, required this.goal});
+  final Goal goal;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(appProvider);
+    final c = context.c;
+    final g = goal;
+    final pts = <({DateTime d, double v})>[
+      (d: Dates.dayOf(g.createdOn), v: g.start),
+      for (final r in g.readings) (d: Dates.parse(r.day), v: r.value),
+    ];
+    final auto = data.goalAutoValue(g);
+    if (auto != null) pts.add((d: Dates.today(), v: auto));
+    final next = data.goalNextStep(g);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 900),
+      curve: Curves.easeOutCubic,
+      builder: (_, t, __) => CustomPaint(
+        size: Size.infinite,
+        painter: _ProgressPainter(
+          points: pts,
+          start: g.start,
+          target: g.target,
+          next: next?.value,
+          color: unitColor(g.unit),
+          line: c.line,
+          ink: c.inkFaint,
+          reveal: t,
+          targetLabel: goalNum(g.target),
+          nextLabel: next == null ? null : goalNum(next.value),
+          minEnd: Dates.addDays(Dates.dayOf(g.createdOn), 21),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProgressPainter extends CustomPainter {
+  _ProgressPainter({
+    required this.points,
+    required this.start,
+    required this.target,
+    required this.next,
+    required this.color,
+    required this.line,
+    required this.ink,
+    required this.reveal,
+    required this.targetLabel,
+    required this.nextLabel,
+    required this.minEnd,
   });
 
-  final Goal goal;
-  final dynamic colors;
-  final List<GoalStep> steps;
-  final List<({double t, double v})> observations;
-  final double nowDay;
+  final List<({DateTime d, double v})> points;
+  final double start;
+  final double target;
+  final double? next;
+  final Color color;
+  final Color line;
+  final Color ink;
+  final double reveal;
+  final String targetLabel;
+  final String? nextLabel;
+  final DateTime minEnd;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final g = goal;
-    final maxT = math.max(g.horizonDays, nowDay) * 1.02;
-    var lo = math.min(g.start, g.target), hi = math.max(g.start, g.target);
-    for (final o in observations) {
-      lo = math.min(lo, o.v);
-      hi = math.max(hi, o.v);
+    if (points.isEmpty) return;
+    final sorted = [...points]..sort((a, b) => a.d.compareTo(b.d));
+    final d0 = sorted.first.d;
+    var d1 = sorted.last.d;
+    if (d1.isBefore(minEnd)) d1 = minEnd;
+    final span = math.max(1, d1.difference(d0).inDays).toDouble();
+    var lo = math.min(start, target), hi = math.max(start, target);
+    for (final p in sorted) {
+      lo = math.min(lo, p.v);
+      hi = math.max(hi, p.v);
     }
-    if (hi == lo) hi = lo + 1;
-    final pad = (hi - lo) * 0.08;
+    final pad = (hi - lo) * 0.12 + 1e-6;
     lo -= pad;
     hi += pad;
-    Offset p(double t, double v) => Offset(
-        t / maxT * size.width, size.height - (v - lo) / (hi - lo) * size.height);
-    final line = Paint()
-      ..color = (colors.line as Color)
-      ..strokeWidth = 1;
-    canvas.drawLine(p(0, g.target), p(maxT, g.target), line);
-    final curve = Path()..moveTo(p(0, g.start).dx, p(0, g.start).dy);
-    for (var i = 1; i <= 80; i++) {
-      final t = g.horizonDays * i / 80;
-      final o = p(t, expectedValue(g, t));
-      curve.lineTo(o.dx, o.dy);
-    }
-    canvas.drawPath(
-        curve,
-        Paint()
-          ..color = (colors.inkFaint as Color)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2);
-    for (final s in steps.where((s) => !s.reached)) {
-      canvas.drawCircle(p(s.atDay, s.value), 3.5,
-          Paint()..color = (colors.accent as Color));
-    }
-    if (observations.isNotEmpty) {
-      final obs = Path();
-      for (var i = 0; i < observations.length; i++) {
-        final o = p(observations[i].t, observations[i].v);
-        if (i == 0) {
-          obs.moveTo(o.dx, o.dy);
-        } else {
-          obs.lineTo(o.dx, o.dy);
-        }
-        canvas.drawCircle(o, 3, Paint()..color = (colors.easy as Color));
+    const left = 4.0, right = 40.0, top = 8.0, bottom = 8.0;
+    final w = size.width - left - right, h = size.height - top - bottom;
+    double x(DateTime d) => left + d.difference(d0).inDays / span * w;
+    double y(double v) => top + (1 - (v - lo) / (hi - lo)) * h;
+
+    void dashed(double yy, Color col, String label) {
+      final p = Paint()
+        ..color = col
+        ..strokeWidth = 1;
+      for (var xx = left; xx < left + w; xx += 8) {
+        canvas.drawLine(
+            Offset(xx, yy), Offset(math.min(xx + 4, left + w), yy), p);
       }
-      canvas.drawPath(
-          obs,
-          Paint()
-            ..color = (colors.easy as Color)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2);
+      final tp = TextPainter(
+        text: TextSpan(
+            text: label,
+            style:
+                TextStyle(color: col, fontSize: 10, fontFamily: 'monospace')),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: right - 4);
+      tp.paint(canvas, Offset(left + w + 4, yy - tp.height / 2));
     }
-    if (nowDay > 0) {
-      final x = nowDay / maxT * size.width;
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height),
-          Paint()..color = (colors.accent as Color).withValues(alpha: 0.4));
+
+    dashed(y(target), ink, targetLabel);
+    if (next != null && nextLabel != null && next != target) {
+      dashed(y(next!), color.withValues(alpha: 0.8), nextLabel!);
     }
+
+    final path = Path();
+    final area = Path();
+    final n = sorted.length;
+    final shown = math.max(1, (n * reveal).ceil());
+    for (var i = 0; i < shown; i++) {
+      final o = Offset(x(sorted[i].d), y(sorted[i].v));
+      if (i == 0) {
+        path.moveTo(o.dx, o.dy);
+        area.moveTo(o.dx, top + h);
+        area.lineTo(o.dx, o.dy);
+      } else {
+        path.lineTo(o.dx, o.dy);
+        area.lineTo(o.dx, o.dy);
+      }
+    }
+    final lastX = x(sorted[shown - 1].d);
+    area
+      ..lineTo(lastX, top + h)
+      ..close();
+    canvas.drawPath(
+      area,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            color.withValues(alpha: 0.35),
+            color.withValues(alpha: 0.02)
+          ],
+        ).createShader(Rect.fromLTWH(0, top, size.width, h)),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.6
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round,
+    );
+    for (var i = 0; i < shown; i++) {
+      final o = Offset(x(sorted[i].d), y(sorted[i].v));
+      canvas.drawCircle(o, i == shown - 1 ? 5 : 3, Paint()..color = color);
+      if (i == shown - 1) {
+        canvas.drawCircle(o, 9, Paint()..color = color.withValues(alpha: 0.25));
+      }
+    }
+    if (n == 1) {
+      final tp = TextPainter(
+        text: TextSpan(text: '…', style: TextStyle(color: ink, fontSize: 14)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(left + w / 2, top + h / 2));
+    }
+    canvas.drawLine(Offset(left, top + h), Offset(left + w, top + h),
+        Paint()..color = line);
   }
 
   @override
-  bool shouldRepaint(covariant GoalChartPainter old) => true;
+  bool shouldRepaint(_ProgressPainter o) =>
+      o.reveal != reveal || o.points.length != points.length || o.next != next;
 }
 
-// ---------------------------------------------------------------- badge (17)
+// ---------------------------------------------------------------- badge
 
 String badgeLabel(BuildContext context, AppData data, String id) {
   final parts = id.split(':');
   String goalName(String gid) => data.goalById(gid)?.name ?? '';
   switch (parts.first) {
     case 'first_step':
-      return tr(context, 'Primo passo · ${goalName(parts[1])}',
-          'First step · ${goalName(parts[1])}');
+      return tr(context, 'Prima tappa · ${goalName(parts[1])}',
+          'First milestone · ${goalName(parts[1])}');
     case 'step':
-      return tr(context, 'Passo ${parts[2]} · ${goalName(parts[1])}',
-          'Step ${parts[2]} · ${goalName(parts[1])}');
+      return tr(context, 'Tappa ${parts[2]} · ${goalName(parts[1])}',
+          'Milestone ${parts[2]} · ${goalName(parts[1])}');
     case 'goal':
       return tr(context, 'Obiettivo raggiunto · ${goalName(parts[1])}',
           'Goal reached · ${goalName(parts[1])}');
@@ -1080,6 +2017,32 @@ IconData badgeIcon(String id) => switch (id.split(':').first) {
       _ => Icons.star_outline,
     };
 
+class _BadgeChip extends ConsumerWidget {
+  const _BadgeChip({required this.id, this.color});
+  final String id;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final col = color ?? c.accent;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: col.withValues(alpha: 0.12),
+        border: Border.all(color: col.withValues(alpha: 0.4)),
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(badgeIcon(id), size: 15, color: col),
+        const SizedBox(width: 6),
+        Text(badgeLabel(context, ref.watch(appProvider), id),
+            style: WayFonts.ui(size: 12, color: c.ink)),
+      ]),
+    );
+  }
+}
+
 class BadgesSection extends ConsumerWidget {
   const BadgesSection({super.key});
 
@@ -1093,26 +2056,41 @@ class BadgesSection extends ConsumerWidget {
       SectionLabel(tr(context, 'Badge', 'Badges')),
       if (list.isEmpty)
         Text(
-            tr(context, 'Arrivano con i passi, i rami sbloccati e i record. Non danno punti e non si perdono.',
-                'They come with steps, unlocked branches and records. They give no points and are never lost.'),
+            tr(
+                context,
+                'Arrivano con le tappe, i traguardi e i record. Non danno punti e non si perdono.',
+                'They come with milestones, targets and records. They give no points and are never lost.'),
             style: WayFonts.ui(size: 12.5, color: c.inkFaint)),
       Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final e in list)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: BoxDecoration(
-              color: c.surface2,
-              border: Border.all(color: c.line),
-              borderRadius: BorderRadius.circular(99),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(badgeIcon(e.key), size: 15, color: c.accent),
-              const SizedBox(width: 6),
-              Text(badgeLabel(context, data, e.key),
-                  style: WayFonts.ui(size: 12, color: c.inkSoft)),
-            ]),
-          ),
+        for (final e in list) _BadgeChip(id: e.key),
       ]),
     ]);
   }
+}
+
+// ------------------------------------------------------------- bentornato
+
+/// "Bentornato" dopo un congelamento automatico.
+Future<void> showWelcomeBack(BuildContext context, WidgetRef ref) async {
+  final p = ref.read(appProvider).pauseToAcknowledge;
+  if (p == null) return;
+  final from = Dates.parse(p.from), to = Dates.parse(p.to!);
+  final days = to.difference(from).inDays + 1;
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(tr(context, 'Bentornato', 'Welcome back')),
+      content: Text(tr(
+          context,
+          'L’app era ferma dal ${_shortDate(context, from)} ($days giorni). Abbiamo congelato tutto: streak, ruggine e obiettivi ripartono da oggi, dal punto in cui li avevi lasciati.',
+          'The app was idle since ${_shortDate(context, from)} ($days days). We froze everything: streaks, rust and goals restart today, from where you left them.')),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: Text(tr(context, 'Riparto', 'Let’s go')),
+        ),
+      ],
+    ),
+  );
+  ref.read(appProvider.notifier).acknowledgePauses();
 }

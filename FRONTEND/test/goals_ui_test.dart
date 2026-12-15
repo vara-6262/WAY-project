@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:way/data/dates.dart';
-import 'package:way/data/goal_catalog.dart';
+import 'package:way/models/goals.dart';
 import 'package:way/data/seed.dart';
 import 'package:way/l10n/strings.dart';
 import 'package:way/models/app_data.dart';
@@ -28,21 +28,19 @@ Future<ProviderContainer> _container() async {
     prefsProvider.overrideWithValue(prefs),
     bootstrapProvider.overrideWithValue(Bootstrap(
         mode: PrototypeMode.zero,
-        data: buildEmptyData().copyWith(
-            onboarding: OnboardingState.finished))),
+        data: buildEmptyData().copyWith(onboarding: OnboardingState.finished))),
   ]);
   final n = c.read(appProvider.notifier);
-  for (final t in goalTemplates) {
-    n.createGoal(t,
-        start: t.defaultStart,
-        target: t.defaultTarget,
-        name: t.askName ? 'Smettere di fumare' : null);
+  for (final u in GoalUnit.values) {
+    final id = n.createGoal(
+        name: 'Obiettivo ${u.name}',
+        unit: u,
+        customUnit: u == GoalUnit.custom ? 'pagine' : '',
+        start: u == GoalUnit.kg ? 85 : 1,
+        target: u == GoalUnit.kg ? 75 : 10);
+    n.addGoalReading(id, u == GoalUnit.kg ? 84 : 2,
+        day: Dates.addDays(Dates.today(), -3));
   }
-  final run = c.read(appProvider).goals.firstWhere((g) => g.templateId == 'run');
-  final w = c.read(appProvider).goals.firstWhere((g) => g.templateId == 'weight');
-  n.recordGoalValue(w, 79);
-  final runTask = c.read(appProvider).taskById(run.valueTaskId!)!;
-  n.setValue(runTask, 4, day: Dates.addDays(Dates.today(), -3));
   return c;
 }
 
@@ -50,7 +48,8 @@ Widget _wrap(ProviderContainer c, Widget child) => UncontrolledProviderScope(
       container: c,
       child: L10nScope(
         strings: const S(AppLang.it),
-        child: MaterialApp(theme: WayTheme.build(), home: Scaffold(body: child)),
+        child:
+            MaterialApp(theme: WayTheme.build(), home: Scaffold(body: child)),
       ),
     );
 
@@ -61,33 +60,34 @@ void main() {
     await tester.pumpWidget(_wrap(c, const GoalsScreen()));
     await tester.pump();
     expect(find.text('Obiettivi'), findsWidgets);
-    expect(find.text('Correre X km di fila'), findsOneWidget);
+    expect(find.text('Obiettivo kg'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 3)); // backup automatico
   });
 
-  testWidgets('catalogo e creazione', (tester) async {
+  testWidgets('wizard', (tester) async {
     _phone(tester);
     final c = await _container();
-    await tester.pumpWidget(_wrap(c, const GoalCatalogScreen()));
+    await tester.pumpWidget(_wrap(c, const GoalWizardScreen()));
+    await tester.pump();
+    expect(find.text('Nuovo obiettivo'), findsOneWidget);
+    await tester.tap(find.text('Peso corporeo'));
     await tester.pump();
     expect(tester.takeException(), isNull);
-    for (final t in goalTemplates) {
-      await tester.pumpWidget(_wrap(c, GoalCreateScreen(template: t)));
-      await tester.pump();
-      expect(tester.takeException(), isNull, reason: t.id);
-    }
     await tester.pump(const Duration(seconds: 3));
   });
 
-  testWidgets('dettaglio di ogni obiettivo', (tester) async {
+  testWidgets('pagina di ogni obiettivo e tracker', (tester) async {
     _phone(tester);
     final c = await _container();
     for (final g in c.read(appProvider).goals) {
-      await tester.pumpWidget(_wrap(c, GoalDetailScreen(goalId: g.id)));
-      await tester.pump();
-      expect(tester.takeException(), isNull, reason: g.templateId);
+      await tester.pumpWidget(_wrap(c, GoalPage(goalId: g.id)));
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull, reason: g.unit.name);
     }
+    await tester.pumpWidget(_wrap(c, const TrackerScreen()));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 3));
   });
 

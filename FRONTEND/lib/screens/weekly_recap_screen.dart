@@ -4,12 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/dates.dart';
 import '../models/app_data.dart';
 import '../models/goal_engine.dart';
-import '../models/goals.dart';
 import '../models/models.dart';
 import '../models/sabus_scoring.dart';
 import '../state/providers.dart';
 import '../theme/way_theme.dart';
 import '../widgets/common.dart';
+import '../l10n/strings.dart';
 import 'goals_screen.dart';
 
 /// Riepilogo settimanale (docs/obiettivi.md, 15): solo dati osservati,
@@ -39,8 +39,7 @@ class _WeeklyRecapScreenState extends ConsumerState<WeeklyRecapScreen> {
     final end = Dates.addDays(m, 6);
 
     // 1. Obiettivi
-    final goals =
-        data.goals.where((g) => g.status != GoalStatus.paused).toList();
+    final goals = data.activeGoals;
 
     // 2. Volume delle number, con record
     final numbers = [
@@ -88,9 +87,8 @@ class _WeeklyRecapScreenState extends ConsumerState<WeeklyRecapScreen> {
     // 7. Un suggerimento solo
     String? tip;
     Task? weakest;
-    for (final g in goals) {
-      final w = data.goalWeakestTask(g);
-      if (w != null &&
+    for (final w in goals.expand(data.goalTasks)) {
+      if (data.derivedRust(w) >= 0.1 &&
           (weakest == null ||
               data.derivedRust(w) > data.derivedRust(weakest))) {
         weakest = w;
@@ -148,46 +146,19 @@ class _WeeklyRecapScreenState extends ConsumerState<WeeklyRecapScreen> {
           const SizedBox(height: 16),
           if (goals.isNotEmpty)
             block(tr(context, 'Obiettivi', 'Goals'), [
-              for (final g in goals) ...[
+              for (final g in goals)
                 () {
+                  final it = context.s.lang == AppLang.it;
                   final v = data.goalValue(g, end);
-                  final exp = expectedValue(g, data.goalActiveDay(g, end));
-                  final ahead =
-                      g.family == GoalFamily.identity || passes(g, v, exp);
+                  final d = (v - data.goalValue(g, prev.add(const Duration(days: 6)))) *
+                      (g.descending ? -1 : 1);
+                  final moved = d > 0;
                   return line(
                     g.name,
-                    g.family == GoalFamily.identity
-                        ? '${(v * 100).round()}%'
-                        : '${fmtNum(v)} ${g.unit} · ${ahead ? tr(context, 'in linea', 'on track') : tr(context, 'sotto la curva', 'below the curve')}',
-                    color: ahead ? c.easy : c.media,
+                    '${fmtNum(v)} ${g.symbol(it)} · ${moved ? tr(context, 'avanti', 'moving') : tr(context, 'fermo', 'still')}',
+                    color: moved ? c.easy : c.inkSoft,
                   );
                 }(),
-                if (data.goalNextStep(g) case final s?)
-                  if (data
-                          .goalStepDate(g, s)
-                          .difference(Dates.today())
-                          .inDays <=
-                      0)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8, left: 2),
-                      child: Text(
-                          tr(
-                              context,
-                              'Prossimo passo ${fmtNum(g.family == GoalFamily.identity ? s.value * 100 : s.value)}${g.family == GoalFamily.identity ? '%' : ' ${g.unit}'} · previsto adesso',
-                              'Next step ${fmtNum(g.family == GoalFamily.identity ? s.value * 100 : s.value)}${g.family == GoalFamily.identity ? '%' : ' ${g.unit}'} · due now'),
-                          style: WayFonts.ui(size: 12, color: c.inkFaint)),
-                    )
-                  else
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8, left: 2),
-                      child: Text(
-                          tr(
-                              context,
-                              'Prossimo passo ${fmtNum(g.family == GoalFamily.identity ? s.value * 100 : s.value)}${g.family == GoalFamily.identity ? '%' : ' ${g.unit}'} · tra ${data.goalStepDate(g, s).difference(Dates.today()).inDays} giorni',
-                              'Next step ${fmtNum(g.family == GoalFamily.identity ? s.value * 100 : s.value)}${g.family == GoalFamily.identity ? '%' : ' ${g.unit}'} · in ${data.goalStepDate(g, s).difference(Dates.today()).inDays} days'),
-                          style: WayFonts.ui(size: 12, color: c.inkFaint)),
-                    ),
-              ],
             ]),
           if (volumes.isNotEmpty)
             block(tr(context, 'Volume della settimana', 'Volume of the week'), [
