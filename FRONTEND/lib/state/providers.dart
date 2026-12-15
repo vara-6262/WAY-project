@@ -1118,6 +1118,12 @@ class AppController extends Notifier<AppData> {
   void markRecapSeen() => _write(state.copyWith(
       recapSeenWeek: Dates.key(state.lastClosedMonday)));
 
+  /// Wrapped aperto: spegne il pallino del profilo per quel periodo.
+  void markWrappedSeen(String key) {
+    if (state.wrappedSeen.contains(key)) return;
+    _write(state.copyWith(wrappedSeen: {...state.wrappedSeen, key}));
+  }
+
   // --- Esecuzione giornaliera ----------------------------------------------
 
   void setValue(Task task, double value, {DateTime? day}) {

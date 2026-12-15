@@ -38,6 +38,18 @@ class S {
     }
   }
 
+  // --- Wrapped ---
+  String get wrappedReady => _p('nuovo Wrapped disponibile',
+      'new Wrapped available', 'nuevo Wrapped disponible',
+      'nouveau Wrapped disponible');
+  String get wrappedArchive =>
+      _p('I TUOI WRAPPED', 'YOUR WRAPPED', 'TUS WRAPPED', 'TES WRAPPED');
+  String get wrappedNewTag => _p('NUOVO', 'NEW', 'NUEVO', 'NOUVEAU');
+  String get wrappedWatch => _p('Guarda', 'Watch', 'Ver', 'Voir');
+  String get wrappedPreview => _p('Anteprima Wrapped (mese in corso)',
+      'Wrapped preview (this month)', 'Vista previa Wrapped (este mes)',
+      'Aperçu Wrapped (ce mois-ci)');
+
   // --- testi prima fissi in italiano nelle schermate ---
   String get envHealthy => _p('Salute 100%: nessuna ruggine',
       'Health 100%: no rust', 'Salud 100%: sin óxido', 'Santé 100 % : pas de rouille');
