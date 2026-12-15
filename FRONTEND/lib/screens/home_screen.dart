@@ -9,6 +9,7 @@ import '../l10n/strings.dart';
 import '../models/goal_engine.dart';
 import 'goals_screen.dart' show TrackingCard;
 import '../models/sabus_scoring.dart';
+import '../models/wrapped.dart';
 import 'account_screen.dart';
 import 'review_screen.dart';
 import '../sheets/sheets.dart' show showAppSheet, SheetTitle;
@@ -217,31 +218,50 @@ class HomeScreen extends ConsumerWidget {
             const SizedBox(width: 4),
             Semantics(
               button: true,
-              label: context.s.account,
+              label: data.wrappedNew
+                  ? '${context.s.account}, ${context.s.wrappedReady}'
+                  : context.s.account,
               excludeSemantics: true,
               onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const AccountScreen())),
               child: GestureDetector(
               onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const AccountScreen())),
-              child: Container(
-                width: 44,
-                height: 44,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: c.surface2,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: c.line),
+              child: Stack(clipBehavior: Clip.none, children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: c.surface2,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: c.line),
+                  ),
+                  // Iniziale del profilo; senza nome un'icona neutra
+                  // (prima era una 'M' fissa per tutti).
+                  child: name.isEmpty
+                      ? Icon(Icons.person_outline, size: 20, color: c.inkSoft)
+                      : Text(
+                          name.characters.first.toUpperCase(),
+                          style: WayFonts.display(size: 15, color: c.ink),
+                        ),
                 ),
-                // Iniziale del profilo; senza nome un'icona neutra
-                // (prima era una 'M' fissa per tutti).
-                child: name.isEmpty
-                    ? Icon(Icons.person_outline, size: 20, color: c.inkSoft)
-                    : Text(
-                        name.characters.first.toUpperCase(),
-                        style: WayFonts.display(size: 15, color: c.ink),
+                // Pallino: c'e' un Wrapped nuovo da aprire nel profilo.
+                if (data.wrappedNew)
+                  Positioned(
+                    right: -1,
+                    top: -1,
+                    child: Container(
+                      width: 13,
+                      height: 13,
+                      decoration: BoxDecoration(
+                        color: c.accent,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.canvas, width: 2),
                       ),
-              ),
+                    ),
+                  ),
+              ]),
             ),
             ),
           ],

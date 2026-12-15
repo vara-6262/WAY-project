@@ -73,6 +73,7 @@ class AppData {
     this.pauses = const [],
     this.badges = const {},
     this.recapSeenWeek = '',
+    this.wrappedSeen = const {},
   });
 
   /// Obiettivi: oggetti liberi con unita', rilevazioni e task collegate.
@@ -87,6 +88,10 @@ class AppData {
 
   /// Lunedi' (dataKey) della settimana il cui riepilogo e' gia' stato visto.
   final String recapSeenWeek;
+
+  /// Wrapped gia' aperti: chiavi del periodo ('2026-11' mese, '2026' anno).
+  /// Il pallino del profilo resta acceso finche' l'ultimo non e' qui.
+  final Set<String> wrappedSeen;
 
   final List<Task> tasks;
 
@@ -213,6 +218,7 @@ class AppData {
     List<AppPause>? pauses,
     Map<String, String>? badges,
     String? recapSeenWeek,
+    Set<String>? wrappedSeen,
   }) {
     return AppData(
       tasks: tasks ?? this.tasks,
@@ -237,6 +243,7 @@ class AppData {
       pauses: pauses ?? this.pauses,
       badges: badges ?? this.badges,
       recapSeenWeek: recapSeenWeek ?? this.recapSeenWeek,
+      wrappedSeen: wrappedSeen ?? this.wrappedSeen,
     );
   }
 
@@ -266,6 +273,7 @@ class AppData {
         'pauses': pauses.map((p) => p.toJson()).toList(),
         'badges': badges,
         'recapSeenWeek': recapSeenWeek,
+        'wrappedSeen': wrappedSeen.toList(),
       };
 
   factory AppData.fromJson(Map<String, dynamic> j) {
@@ -361,6 +369,8 @@ class AppData {
       badges: (j['badges'] as Map<String, dynamic>? ?? const {})
           .map((k, v) => MapEntry(k, v as String)),
       recapSeenWeek: j['recapSeenWeek'] as String? ?? '',
+      wrappedSeen: ((j['wrappedSeen'] as List<dynamic>? ?? const [])
+          .map((e) => e as String)).toSet(),
     ).linkAnchors(
       // Scelte di primaria dei salvataggi vecchi: decidono quale doppione resta.
       primary: (j['anchorPrimary'] as Map<String, dynamic>? ?? const {})

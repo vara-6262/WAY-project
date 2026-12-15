@@ -10,10 +10,12 @@ import '../data/dates.dart';
 import '../l10n/strings.dart';
 import '../models/app_data.dart';
 import '../models/sabus_scoring.dart';
+import '../models/wrapped.dart';
 import '../state/providers.dart';
 import '../theme/way_colors.dart';
 import '../theme/way_theme.dart';
 import '../widgets/common.dart';
+import 'wrapped_screen.dart';
 
 const _appVersion = '0.2.0';
 const _kNameKey = 'way.profile.name';
@@ -125,6 +127,8 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                 children: [
                   _header(c, s),
                   const SizedBox(height: 20),
+                  const WrappedProfileSection(),
+                  const SizedBox(height: 22),
                   _accountCard(c, s),
                   const SizedBox(height: 22),
                   SectionLabel(s.language),
@@ -270,6 +274,15 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         onChanged: (m) => ref.read(modeProvider.notifier).set(m),
       ),
       const SizedBox(height: 14),
+      GhostButton(
+        label: s.wrappedPreview,
+        onPressed: () {
+          final now = Dates.today();
+          openWrapped(context, WrappedPeriod.month(now.year, now.month),
+              preview: true);
+        },
+      ),
+      const SizedBox(height: 8),
       GhostButton(
         label: s.sendTestNotif,
         onPressed: () async {
