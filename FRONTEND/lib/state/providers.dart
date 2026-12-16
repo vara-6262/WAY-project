@@ -238,8 +238,8 @@ class AppController extends Notifier<AppData> {
         triggerAnchorKey: needsAnchor ? seed.triggerAnchorKey : null,
         anchorKey: needsKey ? seed.anchorKey : null,
         // Una codipendente non ha orario fisso: lo normalizziamo.
-        start: needsAnchor ? 0 : null,
-        end: needsAnchor ? 23 : null,
+        startMin: needsAnchor ? 0 : null,
+        endMin: needsAnchor ? 23 * 60 : null,
       );
     }).toList();
     return changed ? d.copyWith(tasks: tasks).linkAnchors() : d;
@@ -258,12 +258,18 @@ class AppController extends Notifier<AppData> {
     final todayKey = Dates.key(Dates.today());
     final ledger = Map<String, double>.from(d.ledger);
     final ledgerPct = Map<String, int>.from(d.ledgerPct);
+    final ledgerBonus = Map<String, double>.from(d.ledgerBonus);
     for (final k in d.log.keys) {
       if (k.compareTo(todayKey) >= 0) continue;
+      final day = Dates.parse(k);
+      // Bonus del giorno: sigillato a parte (anche sui giorni gia' sigillati
+      // prima che esistesse), con lo scope di quel giorno.
+      if (!ledgerBonus.containsKey(k) && d.expectedPointsFor(day) > 0) {
+        ledgerBonus[k] = d.dayBonusEffective(day);
+      }
       // Sigillo una volta sola: un giorno passato non si ricalcola piu'
       // (ne' base ne' percentuale) -> niente drift retroattivo da upgrade/bonus.
       if (ledger.containsKey(k) && ledgerPct.containsKey(k)) continue;
-      final day = Dates.parse(k);
       final b = ledger[k] ?? _basePoints(d, k);
       ledger[k] = b;
       ledgerPct[k] = d.sealPct(day, b);
@@ -344,6 +350,7 @@ class AppController extends Notifier<AppData> {
     return d.copyWith(
         ledger: ledger,
         ledgerPct: ledgerPct,
+        ledgerBonus: ledgerBonus,
         tasks: tasks,
         lastLifecycleDay: last);
   }
@@ -360,8 +367,8 @@ class AppController extends Notifier<AppData> {
     Task t, {
     required List<String> requirements,
     required List<int> days,
-    required int start,
-    required int end,
+    required int startMin,
+    required int endMin,
     required DomainPeriod period,
     TaskKind? kind,
     double? target,
@@ -393,8 +400,8 @@ class AppController extends Notifier<AppData> {
       reward: reward ?? t.reward,
       tau: tau ?? t.tau,
       days: isAbst ? const [0, 1, 2, 3, 4, 5, 6] : days,
-      start: (codep || isAbst) ? 0 : start,
-      end: (codep || isAbst) ? 23 : end,
+      startMin: (codep || isAbst) ? 0 : startMin,
+      endMin: (codep || isAbst) ? 23 * 60 : endMin,
       period: (codep || isAbst) ? DomainPeriod.daily : period,
       triggerId: triggerId,
       clearTrigger: !codep,
@@ -495,8 +502,8 @@ class AppController extends Notifier<AppData> {
     String? iconKey,
     required List<String> requirements,
     required List<int> days,
-    required int start,
-    required int end,
+    required int startMin,
+    required int endMin,
     required DomainPeriod period,
     TaskKind? kind,
     double? target,
@@ -516,8 +523,8 @@ class AppController extends Notifier<AppData> {
       reward: reward ?? t.reward,
       tau: tau ?? t.tau,
       days: days,
-      start: codep ? 0 : start,
-      end: codep ? 23 : end,
+      startMin: codep ? 0 : startMin,
+      endMin: codep ? 23 * 60 : endMin,
       period: codep ? DomainPeriod.daily : period,
       triggerId: triggerId,
       clearTrigger: !codep,
@@ -563,8 +570,8 @@ class AppController extends Notifier<AppData> {
     String? iconKey,
     required List<String> requirements,
     required List<int> days,
-    required int start,
-    required int end,
+    required int startMin,
+    required int endMin,
     required DomainPeriod period,
     TaskKind? kind,
     double? target,
@@ -587,8 +594,8 @@ class AppController extends Notifier<AppData> {
       reward: reward ?? t.reward,
       tau: tau ?? t.tau,
       days: isAbst ? const [0, 1, 2, 3, 4, 5, 6] : days,
-      start: (codep || isAbst) ? 0 : start,
-      end: (codep || isAbst) ? 23 : end,
+      startMin: (codep || isAbst) ? 0 : startMin,
+      endMin: (codep || isAbst) ? 23 * 60 : endMin,
       period: (codep || isAbst) ? DomainPeriod.daily : period,
       triggerId: triggerId,
       clearTrigger: !codep,
@@ -670,11 +677,13 @@ class AppController extends Notifier<AppData> {
     final ledger = Map<String, double>.from(state.ledger)..[key] = sealedPts;
     final ledgerPct = Map<String, int>.from(state.ledgerPct);
     ledgerPct[key] = proposedData.sealPct(y, sealedPts);
+    final ledgerBonus = _sealBonus(proposedData, state.ledgerBonus, y);
     final reviewed = {...state.reviewed, key};
     _write(state.copyWith(
         log: finalLog,
         ledger: ledger,
         ledgerPct: ledgerPct,
+        ledgerBonus: ledgerBonus,
         reviewed: reviewed));
   }
 
@@ -689,7 +698,20 @@ class AppController extends Notifier<AppData> {
     _write(state.copyWith(
         ledger: ledger,
         ledgerPct: ledgerPct,
+        ledgerBonus: _sealBonus(state, state.ledgerBonus, day),
         reviewed: {...state.reviewed, key}));
+  }
+
+  /// Sigilla il bonus effettivo di [day] calcolato su [d] (sostituisce un
+  /// sigillo precedente: la review chiude davvero la giornata).
+  Map<String, double> _sealBonus(
+      AppData d, Map<String, double> prev, DateTime day) {
+    final out = Map<String, double>.from(prev)..remove(Dates.key(day));
+    final probe = d.copyWith(ledgerBonus: out);
+    if (probe.expectedPointsFor(day) > 0) {
+      out[Dates.key(day)] = probe.dayBonusEffective(day);
+    }
+    return out;
   }
 
   // --- Task -----------------------------------------------------------------
@@ -825,8 +847,8 @@ class AppController extends Notifier<AppData> {
         kind: s.kind,
         reward: s.reward,
         target: s.target,
-        start: isCodep ? 0 : s.start,
-        end: isCodep ? 23 : s.end,
+        startMin: isCodep ? 0 : s.start * 60,
+        endMin: isCodep ? 23 * 60 : s.end * 60,
         period: DomainPeriod.daily,
         tau: 14,
         // Ancora attesa: linkAnchors la trasforma in triggerId se esiste.
@@ -901,8 +923,8 @@ class AppController extends Notifier<AppData> {
           ? _mkCriteria([for (final r in step.requirements!) r(lang)])
           : t.criteria,
       days: step.days ?? t.days,
-      start: step.start ?? t.start,
-      end: step.end ?? t.end,
+      startMin: step.start != null ? step.start! * 60 : t.startMin,
+      endMin: step.end != null ? step.end! * 60 : t.endMin,
       period: step.period ?? t.period,
       windowMinutes: step.windowMinutes ?? t.windowMinutes,
     );
@@ -975,8 +997,8 @@ class AppController extends Notifier<AppData> {
       kind: s.kind,
       reward: s.reward,
       target: s.target,
-      start: isCodep ? 0 : s.start,
-      end: isCodep ? 23 : s.end,
+      startMin: isCodep ? 0 : s.start * 60,
+      endMin: isCodep ? 23 * 60 : s.end * 60,
       period: s.period,
       tau: tau ?? 14,
       triggerAnchorKey: s.triggerAnchorKey,

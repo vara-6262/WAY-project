@@ -86,8 +86,8 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
         text: t.target % 1 == 0 ? t.target.toStringAsFixed(0) : '${t.target}');
     _days = {...t.days};
     _period = t.period;
-    _start = t.start;
-    _end = t.end;
+    _start = t.startMin;
+    _end = t.endMin;
     _kind = t.kind;
     _reward = t.reward;
     _tau = t.tau;
@@ -459,13 +459,15 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
   Widget _fixedEditor() => DomainEditor(
         days: _days.toList()..sort(),
         period: _period,
-        start: _start,
-        end: _end,
+        startMin: _start,
+        endMin: _end,
         onToggleDay: (i) => setState(
             () => _days.contains(i) ? _days.remove(i) : _days.add(i)),
         onPeriod: (p) => setState(() => _period = p),
-        onStart: (h) => setState(() => _start = h),
-        onEnd: (h) => setState(() => _end = h),
+        onWindow: (s, e) => setState(() {
+          _start = s;
+          _end = e;
+        }),
       );
 
   Widget _codepEditor(dynamic c, Task self) {
@@ -772,8 +774,8 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
       kind: _compKind,
       reward: RewardCurve.linear,
       target: target <= 0 ? 1 : target,
-      start: main.isCodependent ? 6 : main.start,
-      end: main.isCodependent ? 23 : main.end,
+      startMin: main.isCodependent ? 6 * 60 : main.startMin,
+      endMin: main.isCodependent ? 23 * 60 : main.endMin,
       period: main.period,
       level: 0,
     );
@@ -853,8 +855,8 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
           reward: _reward,
           tau: _tau,
           days: days,
-          start: _start,
-          end: _end,
+          startMin: _start,
+          endMin: _end,
           period: _period,
           triggerId: trig,
           windowMinutes: _windowMinutes,
@@ -879,8 +881,8 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
             reward: _reward,
             tau: _tau,
             days: days,
-            start: _start,
-            end: _end,
+            startMin: _start,
+            endMin: _end,
             period: _period,
             triggerId: trig,
             windowMinutes: _windowMinutes,
@@ -899,8 +901,8 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
           reward: _reward,
           tau: _tau,
           days: days,
-          start: _start,
-          end: _end,
+          startMin: _start,
+          endMin: _end,
           period: _period,
           triggerId: trig,
           windowMinutes: _windowMinutes,

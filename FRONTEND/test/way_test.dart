@@ -120,9 +120,17 @@ void main() {
     final seed = buildProxyData();
     final t0 = seed.tasks.first.copyWith(rust: 0);
     final t1 = t0.copyWith(rust: 0.5);
-    final y = Dates.addDays(Dates.today(), -1);
-    expect(seed.rustWeightOn(t0, y), 1.0);
-    expect(seed.rustWeightOn(t1, y), closeTo(1.5, 1e-9));
+    final today = Dates.today();
+    final y = Dates.addDays(today, -1);
+    // Oggi: la ruggine viva (salvata + giorno vivo) alza il peso.
+    expect(seed.rustWeightOn(t1, today),
+        closeTo(1 + seed.derivedRust(t1), 1e-9));
+    expect(seed.rustWeightOn(t1, today),
+        greaterThan(seed.rustWeightOn(t0, today)));
+    // Un giorno passato usa la ruggine COM'ERA quel giorno (fold dello
+    // storico), non quella salvata oggi: la storia non si riscrive.
+    expect(seed.rustWeightOn(t1, y), closeTo(1 + seed.foldRustUpTo(t1, y), 1e-9));
+    expect(seed.rustWeightOn(t1, y), seed.rustWeightOn(t0, y));
   });
 
   test('il bonus effettivo non supera il bonus pieno', () {
@@ -304,8 +312,8 @@ void main() {
             kind: TaskKind.complete,
             reward: RewardCurve.linear,
             target: 1,
-            start: 0,
-            end: 23,
+            startMin: 0,
+            endMin: 23 * 60,
             period: DomainPeriod.daily,
             tau: 14,
             packId: 'p',
@@ -339,8 +347,8 @@ void main() {
           kind: kind,
           reward: RewardCurve.linear,
           target: target,
-          start: 0,
-          end: 23,
+          startMin: 0,
+          endMin: 23 * 60,
           createdOn: Dates.addDays(today, -30),
           streakSince: Dates.addDays(today, -30),
           level: 0,
@@ -391,8 +399,8 @@ void main() {
             t,
             requirements: const [],
             days: t.days,
-            start: t.start,
-            end: t.end,
+            startMin: t.startMin,
+            endMin: t.endMin,
             period: t.period,
             kind: TaskKind.measure,
             target: 6,
@@ -527,8 +535,8 @@ void main() {
           kind: kind,
           reward: RewardCurve.linear,
           target: target,
-          start: start,
-          end: end,
+          startMin: start * 60,
+          endMin: end * 60,
           createdOn: Dates.addDays(today, -sinceDays),
           streakSince: Dates.addDays(today, -sinceDays),
           level: 0,
@@ -648,8 +656,8 @@ void main() {
           kind: TaskKind.complete,
           reward: RewardCurve.linear,
           target: 1,
-          start: 0,
-          end: 1,
+          startMin: 0,
+          endMin: 60,
           createdOn: Dates.addDays(today, -10),
           streakSince: Dates.addDays(today, -10),
           level: 0,

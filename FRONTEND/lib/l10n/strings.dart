@@ -178,6 +178,15 @@ class S {
       'Une fois suffit, l’un des jours sélectionnés.');
   String get fromHour => _p('Dalle', 'From', 'Desde', 'De');
   String get toHour => _p('Alle', 'To', 'Hasta', 'À');
+  String windowLengthNote(String len) => _p('Finestra di $len',
+      '$len window', 'Ventana de $len', 'Fenêtre de $len');
+  String get timeStepNote => _p('Passi di 5 minuti', '5-minute steps',
+      'Pasos de 5 minutos', 'Pas de 5 minutes');
+  String get timeAdjustedNote => _p(
+      'Fuori dalla finestra possibile: usiamo l’orario più vicino',
+      'Outside the allowed window: the closest time is used',
+      'Fuera de la ventana posible: se usa la hora más cercana',
+      'Hors de la plage possible : l’heure la plus proche est utilisée');
   String get dayPctCaps => _p('% GIORNO', '% DAY', '% DÍA', '% JOUR');
   String get allDaysCaps => _p('TUTTI\nI GIORNI', 'EVERY\nDAY',
       'TODOS\nLOS DÍAS', 'TOUS\nLES JOURS');

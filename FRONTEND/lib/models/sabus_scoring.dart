@@ -87,6 +87,10 @@ enum UpgradeHint {
   harderCriteria,
 }
 
+/// Memo della ruggine foldata, per istanza di [AppData] (immutabile: una
+/// modifica crea un'istanza nuova, quindi il memo non invecchia mai).
+final _rustMemo = Expando<Map<(Task, String), double>>('rustMemo');
+
 extension SabusScoring on AppData {
   /// Giorno di PRESENZA: l'utente ha interagito (ha un log non vuoto, lo ha
   /// rivisto, o ha confermato la presenza). I giorni assenti sono neutri.
@@ -193,7 +197,7 @@ extension SabusScoring on AppData {
     final exp = expectedPointsFor(day);
     if (exp <= 0) return 0;
     var sum = 0.0;
-    for (final t in tasksInScope()) {
+    for (final t in tasksInScopeOn(day)) {
       sum += taskDaySurplus(t, day);
     }
     return sum / exp;
@@ -224,11 +228,12 @@ extension SabusScoring on AppData {
   /// Peso della ruggine sulla task: 1 = sana, fino a 1 + [rustWeightK] (2x)
   /// quando e' al massimo. Vale sia nei punti attesi sia in quelli fatti:
   /// saltarla costa di piu', farla rende di piu' (prende priorita' da sola).
-  /// Oggi usa la ruggine viva; i giorni passati quella salvata (fino a ieri).
+  /// Oggi usa la ruggine viva; un giorno passato quella COM'ERA a fine di
+  /// quel giorno (non quella di oggi: la storia non si riscrive).
   double rustWeightOn(Task t, DateTime day) {
     final r = Dates.key(day) == Dates.key(Dates.today())
         ? derivedRust(t)
-        : t.rust;
+        : foldRustUpTo(t, day);
     return 1 + rustWeightK * r.clamp(0.0, 1.0);
   }
 
@@ -378,7 +383,7 @@ extension SabusScoring on AppData {
   /// Fissa: sempre (orario di inizio e fine).
   bool _hasWindow(Task t) {
     if (t.isCodependent) return t.windowMinutes > 0;
-    return t.end > t.start;
+    return t.endMin > t.startMin;
   }
 
   /// Completata entro il primo [earlyWindowShare] della finestra di [day]?
@@ -395,8 +400,8 @@ extension SabusScoring on AppData {
       open = td;
       len = c.windowMinutes;
     } else {
-      open = c.start * 60;
-      len = (c.end - c.start) * 60;
+      open = c.startMin;
+      len = c.endMin - c.startMin;
     }
     if (len <= 0 || done < open) return null;
     return done - open <= len * earlyWindowShare;
@@ -578,7 +583,7 @@ extension SabusScoring on AppData {
       return !w.open && doneMinute(trig, today) != null;
     }
     final now = DateTime.now();
-    return now.hour * 60 + now.minute >= t.end * 60;
+    return now.hour * 60 + now.minute >= t.endMin;
   }
 
   /// Fallimenti "live": lo storico piu' il fallimento di oggi se la finestra e'
@@ -608,7 +613,7 @@ extension SabusScoring on AppData {
     if (t.isCodependent) return windowNow(t).open;
     final now = DateTime.now();
     final nowM = now.hour * 60 + now.minute;
-    return nowM >= t.start * 60 && nowM < t.end * 60;
+    return nowM >= t.startMin && nowM < t.endMin;
   }
 
   /// Task di oggi secondo il filtro della Home.
@@ -818,7 +823,7 @@ extension SabusScoring on AppData {
   /// la base non supera il 100%. Il superamento delle number va nel bonus.
   double dayPoints(DateTime day) {
     var sum = 0.0;
-    for (final t in tasksInScope()) {
+    for (final t in tasksInScopeOn(day)) {
       sum += taskDayEarned(t, day);
     }
     // Task Tracking della domenica: 2% del valore giornaliero massimo.
@@ -827,7 +832,7 @@ extension SabusScoring on AppData {
 
   double expectedPointsFor(DateTime day) {
     var sum = 0.0;
-    for (final t in tasksInScope()) {
+    for (final t in tasksInScopeOn(day)) {
       sum += taskDayExpected(t, day);
     }
     return sum;
@@ -860,11 +865,10 @@ extension SabusScoring on AppData {
     var raw = 0.0;
     for (final t in tasksFor(day)) {
       final s = derivedStreak(t, asOf: day);
-      if (s < 3) continue;
-      final capped = s > 30 ? 30 : s;
-      final contrib = capped * (t.level + 1) * bonusK * bonusFreq(t);
+      final contrib = taskConsistencyOn(t, day, streak: s);
+      if (contrib <= 0) continue;
       raw += contrib;
-      rows.add((name: t.name, streak: s, level: t.level, freq: bonusFreq(t), contrib: contrib));
+      rows.add((name: t.name, streak: s, level: t.level, freq: bonusFreq(t, day), contrib: contrib));
     }
     rows.sort((a, b) => b.contrib.compareTo(a.contrib));
     final surplus = daySurplusFraction(day);
@@ -872,7 +876,8 @@ extension SabusScoring on AppData {
     final applied = bonusCurve(all);
     final buf = StringBuffer()
       ..writeln('Formula per task:')
-      ..writeln('  per task: min(streak,30) x (LV+1) x $bonusK x (occorrenze/7)')
+      ..writeln('  per task: min(streak in giorni,30) x (LV+1) x $bonusK x (occorrenze/giorni attivi)')
+      ..writeln('  streak in giorni = occorrenze x 7 / occorrenze a settimana')
       ..writeln('  totale: 0.75 x G fino a G=0.4, poi 0.375 al grado, tetto 60% (G=1.2)')
       ..writeln('')
       ..writeln('Grezzo costanza:   ${(raw * 100).toStringAsFixed(0)}%')
@@ -890,9 +895,42 @@ extension SabusScoring on AppData {
     return buf.toString();
   }
 
-  /// Peso del bonus per frequenza: occorrenze previste a settimana / 7.
-  /// Settimanale = 1/7; giornaliera su N giorni = N/7.
-  double bonusFreq(Task t) => (isWeekly(t) ? 1 : t.days.length) / 7.0;
+  /// Quota del bonus che una task porta in OGNUNO dei suoi giorni attivi:
+  /// occorrenze a settimana / giorni attivi. Giornaliera (su qualunque
+  /// giorno) = 1, perche' porta bonus solo nei giorni in cui e' prevista;
+  /// settimanale su N giorni = 1/N, perche' e' una sola occorrenza spalmata
+  /// su N giorni. Cosi' il bonus di una settimana e' proporzionale alla
+  /// frequenza (prima c'era un N/7 in piu': quadratico).
+  double bonusFreq(Task t, DateTime day) {
+    final c = t.configOn(day);
+    final active = c.days.isEmpty ? 7 : c.days.length;
+    final perWeek = c.period == DomainPeriod.weekly ? 1 : active;
+    return perWeek / active;
+  }
+
+  /// Streak espresso in GIORNI di costanza: occorrenze x 7 / occorrenze a
+  /// settimana. 10 occorrenze di una task a 5 giorni = 14 giorni; 3
+  /// settimane riuscite di una settimanale = 21 giorni. Il tetto dei 30 si
+  /// applica a questo, cosi' la stessa durata di costanza pesa uguale.
+  double streakDays(Task t, DateTime day, int streak) {
+    final c = t.configOn(day);
+    final active = c.days.isEmpty ? 7 : c.days.length;
+    final perWeek = c.period == DomainPeriod.weekly ? 1 : active;
+    return streak * 7 / perWeek;
+  }
+
+  /// Contributo di [t] al grezzo della costanza in [day]: da 3 occorrenze
+  /// di fila, min(streak in giorni, 30) x (LV+1) x K x quota per giorno.
+  /// In una settimana una task porta bonus in proporzione a quante volte
+  /// va fatta: una a 3 giorni ne porta 3/7 di una quotidiana, una
+  /// settimanale 1/7 (a parita' di costanza nel tempo e di livello).
+  double taskConsistencyOn(Task t, DateTime day, {int? streak}) {
+    final s = streak ?? derivedStreak(t, asOf: day);
+    if (s < 3) return 0;
+    final d = streakDays(t, day, s);
+    final capped = d > 30 ? 30.0 : d;
+    return capped * (t.level + 1) * bonusK * bonusFreq(t, day);
+  }
 
   /// Bonus PIENO del giorno (frazione, prima della ruggine): costanza
   /// (streak) piu' l'eccedenza delle number, sommati nel grezzo e portati
@@ -904,15 +942,12 @@ extension SabusScoring on AppData {
     return bonusCurve(raw);
   }
 
-  /// Grezzo della costanza: somma di min(streak,30)*(LV+1)*K*freq.
+  /// Grezzo della costanza: somma dei [taskConsistencyOn] delle task del
+  /// giorno (scope di quel giorno).
   double dayConsistencyRaw(DateTime day) {
     var raw = 0.0;
     for (final t in tasksFor(day)) {
-      final s = derivedStreak(t, asOf: day);
-      if (s >= 3) {
-        final capped = s > 30 ? 30 : s;
-        raw += capped * (t.level + 1) * bonusK * bonusFreq(t);
-      }
+      raw += taskConsistencyOn(t, day);
     }
     return raw;
   }
@@ -921,8 +956,12 @@ extension SabusScoring on AppData {
   /// eccedenza number) moltiplicato per la salute dell'ambiente. La ruggine
   /// lo mette in pausa, eccedenza compresa: superare il target su una task
   /// non compensa le altre lasciate andare.
-  double dayBonusEffective(DateTime day) =>
-      dayBonusFraction(day) * bonusHealthOn(day);
+  double dayBonusEffective(DateTime day) {
+    final k = Dates.key(day);
+    final sealed = ledgerBonus[k];
+    if (sealed != null && k != Dates.key(Dates.today())) return sealed;
+    return dayBonusFraction(day) * bonusHealthOn(day);
+  }
 
   /// Parte del bonus in pausa per la ruggine (frazione, 0 = nessuna).
   double dayBonusPaused(DateTime day) =>
@@ -939,6 +978,9 @@ extension SabusScoring on AppData {
   double? _dayBase(DateTime day) {
     final key = Dates.key(day);
     if (key != Dates.key(Dates.today()) && !wasPresent(day)) return null;
+    // Giorno sigillato (bonus incluso): niente ricalcolo degli attesi.
+    final sealedBase = ledger[key];
+    if (sealedBase != null && ledgerBonus.containsKey(key)) return sealedBase;
     if (expectedPointsFor(day) <= 0) return null;
     return ledger[key] ?? dayPoints(day);
   }
@@ -1041,6 +1083,13 @@ extension SabusScoring on AppData {
   /// Come [foldRust] ma folda fino a [last] INCLUSO: serve a ricostruire la
   /// ruggine com'era a fine di un giorno passato (grafico retroattivo).
   double foldRustUpTo(Task t, DateTime last) {
+    // Memo per istanza di AppData (immutabile): grafici e sigilli chiedono
+    // la stessa ruggine molte volte.
+    final memo = _rustMemo[this] ??= <(Task, String), double>{};
+    return memo[(t, Dates.key(last))] ??= _foldRustUpTo(t, last);
+  }
+
+  double _foldRustUpTo(Task t, DateTime last) {
     var day = Dates.addDays(last, -rustWindowDays);
     // Àncora del level down: il fold riparte da capo da qui (foglio pulito).
     final anchor = t.rustSince;
@@ -1127,10 +1176,11 @@ extension SabusScoring on AppData {
   double environmentRust() => _weightedRust(
       tasksInScope().where((t) => !t.archived), derivedRust);
 
-  /// Ruggine dell'ambiente COM'ERA a fine giorno [d] (grafico retroattivo).
-  /// Lo scope e' quello ATTUALE: approssimazione fedele per il trend.
+  /// Ruggine dell'ambiente COM'ERA a fine giorno [d] (grafico retroattivo),
+  /// con lo scope di QUEL giorno ([tasksInScopeOn]): cambiare ambiente oggi
+  /// non cambia la ruggine (ne' il bonus) dei giorni passati.
   double environmentRustAsOf(DateTime d) => _weightedRust(
-      tasksInScope().where((t) => !t.archived && existsOn(t, d)),
+      tasksInScopeOn(d).where((t) => !t.archived && existsOn(t, d)),
       (t) => foldRustUpTo(t, d));
 
   double _weightedRust(Iterable<Task> tasks, double Function(Task) rustOf) {

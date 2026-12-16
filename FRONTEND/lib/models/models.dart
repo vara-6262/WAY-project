@@ -55,6 +55,32 @@ extension DomainPeriodLabel on DomainPeriod {
       this == DomainPeriod.daily ? 'Giornaliera' : 'Settimanale';
 }
 
+/// Finestra oraria nel JSON: i minuti ('startMin'/'endMin') piu' le ore
+/// arrotondate ('start'/'end') per chi legge un salvataggio con una versione
+/// precedente dell'app.
+Map<String, dynamic> windowJson(int startMin, int endMin) => {
+      'start': startMin ~/ 60,
+      'end': (endMin / 60).ceil(),
+      'startMin': startMin,
+      'endMin': endMin,
+    };
+
+/// Legge un estremo della finestra: i minuti se ci sono, altrimenti le ore
+/// dei salvataggi vecchi (x60). null se manca del tutto.
+int? windowMinuteFromJson(Map<String, dynamic> j, String key) {
+  final m = j['${key}Min'];
+  if (m is num) return m.toInt();
+  final h = j[key];
+  if (h is num) return h.toInt() * 60;
+  return null;
+}
+
+/// "HH:MM" di un minuto del giorno (24*60 -> "24:00").
+String hhmm(int minute) {
+  final h = minute ~/ 60, m = minute % 60;
+  return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+}
+
 class Criterion {
   const Criterion({required this.id, required this.text});
 
@@ -81,8 +107,8 @@ class Task {
     required this.kind,
     required this.reward,
     required this.target,
-    this.start = 6,
-    this.end = 23,
+    this.startMin = 6 * 60,
+    this.endMin = 23 * 60,
     this.period = DomainPeriod.daily,
     this.tau = 14,
     this.fail = 0,
@@ -130,9 +156,10 @@ class Task {
   /// Quantita' che vale il 100% della giornata.
   final double target;
 
-  /// Finestra oraria (ore) e periodo del dominio.
-  final int start;
-  final int end;
+  /// Finestra oraria in MINUTI dal mezzanotte (passo di 5 minuti nella UI):
+  /// si apre a [startMin] e chiude a [endMin] (escluso; 24*60 = mezzanotte).
+  final int startMin;
+  final int endMin;
   final DomainPeriod period;
 
   /// Astinenza: durata della fase critica (giorni) per la curva a campana.
@@ -243,8 +270,8 @@ class Task {
     TaskKind? kind,
     RewardCurve? reward,
     double? target,
-    int? start,
-    int? end,
+    int? startMin,
+    int? endMin,
     DomainPeriod? period,
     int? tau,
     int? fail,
@@ -283,8 +310,8 @@ class Task {
       kind: kind ?? this.kind,
       reward: reward ?? this.reward,
       target: target ?? this.target,
-      start: start ?? this.start,
-      end: end ?? this.end,
+      startMin: startMin ?? this.startMin,
+      endMin: endMin ?? this.endMin,
       period: period ?? this.period,
       tau: tau ?? this.tau,
       fail: fail ?? this.fail,
@@ -325,8 +352,7 @@ class Task {
         'kind': kind.name,
         'reward': reward.name,
         'target': target,
-        'start': start,
-        'end': end,
+        ...windowJson(startMin, endMin),
         'period': period.name,
         'tau': tau,
         'fail': fail,
@@ -371,8 +397,8 @@ class Task {
           orElse: () => RewardCurve.linear,
         ),
         target: (j['target'] as num?)?.toDouble() ?? 1,
-        start: (j['start'] as num?)?.toInt() ?? 6,
-        end: (j['end'] as num?)?.toInt() ?? 23,
+        startMin: windowMinuteFromJson(j, 'start') ?? 6 * 60,
+        endMin: windowMinuteFromJson(j, 'end') ?? 23 * 60,
         period: DomainPeriod.values.firstWhere(
           (p) => p.name == j['period'],
           orElse: () => DomainPeriod.daily,
@@ -429,8 +455,7 @@ class Task {
         'kind': kind.name,
         'target': target,
         'days': days,
-        'start': start,
-        'end': end,
+        ...windowJson(startMin, endMin),
         'period': period.name,
         'windowMinutes': windowMinutes,
         if (until != null) 'until': Dates.key(until),
@@ -444,8 +469,8 @@ class Task {
         kind: TaskKind.values.byName(s['kind'] as String),
         target: (s['target'] as num).toDouble(),
         days: (s['days'] as List).map((e) => (e as num).toInt()).toList(),
-        start: (s['start'] as num).toInt(),
-        end: (s['end'] as num).toInt(),
+        startMin: windowMinuteFromJson(s, 'start') ?? startMin,
+        endMin: windowMinuteFromJson(s, 'end') ?? endMin,
         period: DomainPeriod.values.byName(s['period'] as String),
         windowMinutes: (s['windowMinutes'] as num).toInt(),
       );

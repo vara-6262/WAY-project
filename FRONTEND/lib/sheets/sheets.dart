@@ -468,7 +468,7 @@ Future<void> showTaskDetailSheet(
           Text(context.s.hoursCaps, style: WayFonts.label(color: c.inkFaint, size: 9.5)),
           const SizedBox(height: 6),
           Text(
-            '${task.start.toString().padLeft(2, '0')}:00 – ${task.end.toString().padLeft(2, '0')}:00 · ${task.period.label}',
+            '${hhmm(task.startMin)} – ${hhmm(task.endMin)} · ${task.period.label}',
             style: WayFonts.ui(size: 12.5, color: c.inkSoft),
           ),
         ],
