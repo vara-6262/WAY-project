@@ -178,6 +178,15 @@ class S {
       'Une fois suffit, l’un des jours sélectionnés.');
   String get fromHour => _p('Dalle', 'From', 'Desde', 'De');
   String get toHour => _p('Alle', 'To', 'Hasta', 'À');
+  String windowLengthNote(String len) => _p('Finestra di $len',
+      '$len window', 'Ventana de $len', 'Fenêtre de $len');
+  String get timeStepNote => _p('Passi di 5 minuti', '5-minute steps',
+      'Pasos de 5 minutos', 'Pas de 5 minutes');
+  String get timeAdjustedNote => _p(
+      'Fuori dalla finestra possibile: usiamo l’orario più vicino',
+      'Outside the allowed window: the closest time is used',
+      'Fuera de la ventana posible: se usa la hora más cercana',
+      'Hors de la plage possible : l’heure la plus proche est utilisée');
   String get dayPctCaps => _p('% GIORNO', '% DAY', '% DÍA', '% JOUR');
   String get allDaysCaps => _p('TUTTI\nI GIORNI', 'EVERY\nDAY',
       'TODOS\nLOS DÍAS', 'TOUS\nLES JOURS');
@@ -348,6 +357,40 @@ class S {
       'Backup copied to clipboard',
       'Copia copiada al portapapeles',
       'Sauvegarde copiée dans le presse-papiers');
+  String get saveBackupFile => _p(
+      'Salva backup su file',
+      'Save backup to file',
+      'Guardar copia en archivo',
+      'Enregistrer la sauvegarde dans un fichier');
+  String get importBackupFile => _p(
+      'Importa backup da file',
+      'Import backup from file',
+      'Importar copia desde archivo',
+      'Importer la sauvegarde depuis un fichier');
+  String get backupSaved => _p('Backup salvato', 'Backup saved',
+      'Copia guardada', 'Sauvegarde enregistrée');
+  String get backupSaveFailed => _p(
+      'Salvataggio non riuscito',
+      'Could not save the file',
+      'No se pudo guardar el archivo',
+      'Impossible d’enregistrer le fichier');
+  String get backupFileUnreadable => _p(
+      'Impossibile leggere il file',
+      'Could not read the file',
+      'No se pudo leer el archivo',
+      'Impossible de lire le fichier');
+  String get backupReplaceTitle => _p(
+      'Ripristinare il backup?',
+      'Restore this backup?',
+      '¿Restaurar esta copia?',
+      'Restaurer cette sauvegarde ?');
+  String get backupReplaceBody => _p(
+      'I dati attuali su questo telefono verranno sostituiti da quelli del backup.',
+      'The data currently on this phone will be replaced by the backup.',
+      'Los datos actuales de este teléfono se sustituirán por los de la copia.',
+      'Les données actuelles de ce téléphone seront remplacées par la sauvegarde.');
+  String get restore =>
+      _p('Ripristina', 'Restore', 'Restaurar', 'Restaurer');
 
   // --- debug / strumenti ---
   String get devUnlocked => _p('Strumenti sviluppatore sbloccati',

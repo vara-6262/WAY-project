@@ -11,6 +11,7 @@ import '../l10n/strings.dart';
 import '../models/app_data.dart';
 import '../models/sabus_scoring.dart';
 import '../models/wrapped.dart';
+import '../services/backup_file.dart';
 import '../state/providers.dart';
 import '../theme/way_colors.dart';
 import '../theme/way_theme.dart';
@@ -234,12 +235,25 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   Widget _backupButtons(WayColors c, S s) {
     return Column(children: [
       GhostButton(
+        label: s.saveBackupFile,
+        onPressed: () async {
+          try {
+            final json = ref.read(appProvider.notifier).exportState();
+            final saved = await saveBackupFile(json, DateTime.now());
+            if (saved && mounted) showToast(context, context.s.backupSaved);
+          } catch (_) {
+            if (mounted) showToast(context, context.s.backupSaveFailed);
+          }
+        },
+      ),
+      const SizedBox(height: 8),
+      GhostButton(
         label: s.shareBackup,
         onPressed: () async {
           try {
             final json = ref.read(appProvider.notifier).exportState();
             final dir = await getTemporaryDirectory();
-            final f = File('${dir.path}/way_backup.json');
+            final f = File('${dir.path}/${backupFileName(DateTime.now())}');
             await f.writeAsString(json);
             await Share.shareXFiles([XFile(f.path)], subject: 'Backup WAY');
           } catch (_) {
@@ -249,17 +263,61 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       ),
       const SizedBox(height: 8),
       GhostButton(
+        label: s.importBackupFile,
+        onPressed: () async {
+          BackupPick pick;
+          try {
+            pick = await pickBackupFile();
+          } catch (_) {
+            pick = const BackupPick(BackupPickStatus.unreadable);
+          }
+          if (!mounted || pick.status == BackupPickStatus.cancelled) return;
+          if (pick.status == BackupPickStatus.unreadable) {
+            showToast(context, context.s.backupFileUnreadable);
+            return;
+          }
+          await _restoreBackup(pick.text!);
+        },
+      ),
+      const SizedBox(height: 8),
+      GhostButton(
         label: s.importBackup,
         onPressed: () async {
           final d = await Clipboard.getData('text/plain');
-          final ok = d?.text != null &&
-              ref.read(appProvider.notifier).importState(d!.text!);
           if (!mounted) return;
-          showToast(
-              context, ok ? context.s.backupRestored : context.s.backupInvalid);
+          await _restoreBackup(d?.text ?? '');
         },
       ),
     ]);
+  }
+
+  /// Controlla la forma del backup, chiede conferma (sovrascrive tutto) e lo
+  /// importa. Usato sia dal file sia dagli appunti.
+  Future<void> _restoreBackup(String raw) async {
+    final text = normalizeBackupText(raw);
+    if (!looksLikeBackup(text)) {
+      showToast(context, context.s.backupInvalid);
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dctx) => AlertDialog(
+        title: Text(dctx.s.backupReplaceTitle),
+        content: Text(dctx.s.backupReplaceBody),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(dctx).pop(false),
+              child: Text(dctx.s.cancel)),
+          TextButton(
+              onPressed: () => Navigator.of(dctx).pop(true),
+              child: Text(dctx.s.restore)),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final imported = ref.read(appProvider.notifier).importState(text);
+    showToast(
+        context, imported ? context.s.backupRestored : context.s.backupInvalid);
   }
 
   Widget _debugTools(WayColors c, S s) {
