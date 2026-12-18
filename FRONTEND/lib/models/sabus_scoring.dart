@@ -252,7 +252,7 @@ extension SabusScoring on AppData {
     var overN = 0;
     for (var i = 0; i < 400 && scheduled < window; i++) {
       if (floor != null && day.isBefore(Dates.dayOf(floor))) break;
-      if (appliesOn(t, day)) {
+      if (scheduledOn(t, day)) {
         scheduled++;
         if (taskCounts(t, day)) {
           counted++;
@@ -437,7 +437,7 @@ extension SabusScoring on AppData {
     var day = Dates.today();
     for (var i = 0; i < 400 && out.length < max; i++) {
       if (floor != null && day.isBefore(Dates.dayOf(floor))) break;
-      if (wasPresent(day) && inScopeOn(t, day) && appliesOn(t, day)) {
+      if (wasPresent(day) && inScopeOn(t, day) && scheduledOn(t, day)) {
         if (taskCounts(t, day)) {
           out.add(day);
         } else if (i != 0) {
@@ -571,16 +571,20 @@ extension SabusScoring on AppData {
   /// Vale solo per complete/measure (gli altri tipi falliscono con regole loro).
   /// Codipendente: passata solo se il trigger e' stato fatto e il tempo e'
   /// scaduto. Timeframe fisso: ora oltre l'orario di fine.
-  bool windowPassedToday(Task t) {
+  bool windowPassedToday(Task t, [int depth = 0]) {
     if (t.kind != TaskKind.complete && t.kind != TaskKind.measure) return false;
     final today = Dates.today();
-    if (!appliesOn(t, today)) return false;
+    if (!scheduledOn(t, today)) return false;
     if (taskCounts(t, today)) return false;
     if (t.isCodependent) {
       final trig = t.triggerId;
       if (trig == null) return false;
-      final w = windowNow(t);
-      return !w.open && doneMinute(trig, today) != null;
+      if (doneMinute(trig, today) != null) return !windowNow(t).open;
+      // Trigger non fatto: la finestra non si aprira' piu' quando e' passata
+      // la finestra del trigger stesso (se ne ha una). Altrimenti si chiude a
+      // fine giornata e la mancata entra col fold di domani.
+      final tt = taskById(trig);
+      return tt != null && depth < 8 && windowPassedToday(tt, depth + 1);
     }
     final now = DateTime.now();
     return now.hour * 60 + now.minute >= t.endMin;
@@ -679,7 +683,7 @@ extension SabusScoring on AppData {
   /// percentuale: una codipendente non e' un dovere nuovo che spunta quando
   /// checki il trigger, c'era gia' da inizio giornata, quindi deve contare
   /// fin dall'inizio (checkare il trigger fa salire la %, non scendere).
-  bool scheduledOn(Task t, DateTime day) {
+  bool scheduledOn(Task t, DateTime day, [int depth = 0]) {
     // Boostate: mai "in programma" prima che accadano (fuori dal denominatore
     // finche' non le registri). Un mese senza uscite non pesa sulla %.
     if (t.isRecord ||
@@ -692,7 +696,14 @@ extension SabusScoring on AppData {
     if (trig == null) return true;
     final tt = taskById(trig);
     if (tt == null) return true;
-    return existsOn(tt, day); // il trigger e' previsto quel giorno (non serve fatto)
+    // Trigger archiviato: la finestra non puo' piu' aprirsi, la codipendente
+    // resta neutra (non deve arrugginire per una cosa impossibile).
+    if (tt.archived) return false;
+    // Il trigger e' previsto quel giorno (non serve fatto): esiste ed e' a
+    // sua volta in programma (nei suoi giorni; se e' un'occasione, solo
+    // quando accade). Guardia di profondita' contro catene cicliche.
+    if (!existsOn(tt, day)) return false;
+    return depth >= 8 ? true : scheduledOn(tt, day, depth + 1);
   }
 
   /// Stato della finestra di codipendenza ADESSO (solo per oggi, uso live UI).
@@ -801,7 +812,7 @@ extension SabusScoring on AppData {
         day = Dates.addDays(day, -1);
         continue;
       }
-      if (inScopeOn(t, day) && appliesOn(t, day)) {
+      if (inScopeOn(t, day) && scheduledOn(t, day)) {
         if (taskCounts(t, day)) {
           streak++;
         } else {
@@ -1060,7 +1071,9 @@ extension SabusScoring on AppData {
     // Fuori scope (ambiente non attivo quel giorno) = neutro.
     if (!inScopeOn(t, day)) return null;
     if (t.kind == TaskKind.abstinence) return taskCounts(t, day);
-    if (!appliesOn(t, day)) return null;
+    // [scheduledOn], non [appliesOn]: una codipendente il cui trigger e' stato
+    // saltato e' comunque mancata (non neutra), come gia' nella percentuale.
+    if (!scheduledOn(t, day)) return null;
     return taskCounts(t, day);
   }
 
@@ -1130,7 +1143,7 @@ extension SabusScoring on AppData {
       }
     } else if (wasPresent(today) &&
         inScopeOn(t, today) &&
-        appliesOn(t, today) &&
+        scheduledOn(t, today) &&
         !taskCounts(t, today) &&
         windowPassedToday(t)) {
       r = r + (1 - r) * rustGrowK;

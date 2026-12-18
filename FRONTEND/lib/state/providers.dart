@@ -325,7 +325,8 @@ class AppController extends Notifier<AppData> {
             }
           }
         } else {
-          if (d.appliesOn(t, day)) {
+          // scheduledOn: una codipendente col trigger saltato e' mancata.
+          if (d.scheduledOn(t, day)) {
             counted = d.taskCounts(t, day);
             fail[t.id] = counted ? 0 : (fail[t.id] ?? 0) + 1;
           }
