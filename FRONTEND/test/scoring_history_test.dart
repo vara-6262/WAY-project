@@ -330,4 +330,40 @@ void main() {
       expect(c.read(appProvider).ledgerBonus[y], sealedBonus);
     });
   });
+
+  group('codipendente col trigger saltato', () {
+    final today = Dates.today();
+    final trig = _task('a', sinceDays: 30);
+    final dep = _task('b', sinceDays: 30).copyWith(triggerId: 'a');
+    AppData data(Map<String, Map<String, double>> log, {Task? trigger}) =>
+        buildEmptyData().copyWith(
+          tasks: [trigger ?? trig, dep],
+          coreIds: const ['a', 'b'],
+          log: log,
+          presentDays: _present(10),
+        );
+    String day(int ago) => Dates.key(Dates.addDays(today, -ago));
+
+    test('la ruggine sale anche se il trigger non e\' stato fatto', () {
+      final d = data({});
+      expect(d.foldRust(dep), greaterThan(0));
+      // Stessi giorni mancati del trigger: stessa ruggine.
+      expect(d.foldRust(dep), closeTo(d.foldRust(trig), 1e-9));
+    });
+
+    test('trigger archiviato: la codipendente resta neutra', () {
+      final d = data({}, trigger: trig.copyWith(archived: true));
+      expect(d.foldRust(dep), 0);
+    });
+
+    test('lo streak si spezza nel giorno col trigger saltato', () {
+      final log = {
+        for (final ago in [5, 4, 3, 1]) day(ago): {'a': 1.0, 'b': 1.0},
+      };
+      final d = data(log);
+      final yesterday = Dates.addDays(today, -1);
+      expect(d.derivedStreak(dep, asOf: yesterday), 1);
+      expect(d.derivedStreak(trig, asOf: yesterday), 1);
+    });
+  });
 }
