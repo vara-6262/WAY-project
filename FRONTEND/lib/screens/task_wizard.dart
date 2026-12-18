@@ -49,8 +49,8 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
   final _targetCtrl = TextEditingController(text: '3');
   double get _target =>
       double.tryParse(_targetCtrl.text.replaceAll(',', '.')) ?? 1;
-  int _start = 6;
-  int _end = 23;
+  int _start = 6 * 60; // minuti dal mezzanotte
+  int _end = 23 * 60;
   DomainPeriod _period = DomainPeriod.daily;
   int _tau = 7;
 
@@ -124,8 +124,8 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
       kind: _kind,
       reward: _reward,
       target: _target,
-      start: (isAbst || codep) ? 0 : _start,
-      end: (isAbst || codep) ? 23 : _end,
+      startMin: (isAbst || codep) ? 0 : _start,
+      endMin: (isAbst || codep) ? 23 * 60 : _end,
       period: (isAbst || codep) ? DomainPeriod.daily : _period,
       tau: _tau,
       triggerId: codep ? _triggerId : null,
@@ -279,14 +279,16 @@ class _TaskWizardState extends ConsumerState<TaskWizard> {
     return DomainEditor(
       days: _days,
       period: _period,
-      start: _start,
-      end: _end,
+      startMin: _start,
+      endMin: _end,
       onToggleDay: (i) => setState(() {
         _days.contains(i) ? _days.remove(i) : _days.add(i);
       }),
       onPeriod: (p) => setState(() => _period = p),
-      onStart: (h) => setState(() => _start = h),
-      onEnd: (h) => setState(() => _end = h),
+      onWindow: (s, e) => setState(() {
+        _start = s;
+        _end = e;
+      }),
     );
   }
 

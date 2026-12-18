@@ -169,7 +169,7 @@ class NotificationService {
           if (weeklyDone.contains(wk)) continue;
           weeklyDone.add(wk);
         }
-        final a = DateTime(day.year, day.month, day.day, t.start, 0);
+        final a = DateTime(day.year, day.month, day.day, 0, t.startMin);
 
         switch (t.kind) {
           case TaskKind.complete:
@@ -181,7 +181,7 @@ class NotificationService {
             }
             // Scadenza = ora di fine finestra. Due avvisi: 30 e 10 minuti
             // prima (prima esisteva solo quello dei 30, e quello dei 10 no).
-            final deadline = DateTime(day.year, day.month, day.day, t.end);
+            final deadline = DateTime(day.year, day.month, day.day, 0, t.endMin);
             final st = data.derivedStreak(t);
             final streak = st >= 3 ? ' · non perdere la streak di $st giorni' : '';
             for (final m in const [30, 10]) {

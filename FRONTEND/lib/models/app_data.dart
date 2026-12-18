@@ -69,6 +69,8 @@ class AppData {
     this.doneAt = const {},
     this.pausedPackIds = const {},
     this.scopeDays = const {},
+    this.scopeLast = const {},
+    this.ledgerBonus = const {},
     this.goals = const [],
     this.pauses = const [],
     this.badges = const {},
@@ -144,6 +146,17 @@ class AppData {
   /// senza registrazione (salvataggi vecchi) valgono come "in scope".
   final Map<String, List<String>> scopeDays;
 
+  /// dataKey -> id delle task in scope all'ULTIMO salvataggio di quel giorno
+  /// (lo scope con cui la giornata si e' chiusa). E' lo scope con cui si
+  /// calcolano punti, bonus e ruggine dei giorni passati: cambiare ambiente
+  /// oggi non riscrive la storia.
+  final Map<String, List<String>> scopeLast;
+
+  /// dataKey -> bonus effettivo SIGILLATO del giorno (frazione), come
+  /// [ledgerPct]: un giorno passato non si ricalcola piu' (ambiente, livelli,
+  /// ruggine di oggi). Solo per i giorni con punti previsti.
+  final Map<String, double> ledgerBonus;
+
   /// Collega le ancore condivise tra pack, una volta per tutte:
   /// - se piu' task portano lo stesso anchorKey ne resta una (quella scelta in
   ///   passato come primaria, se c'e', altrimenti la prima attiva) e chi
@@ -214,6 +227,8 @@ class AppData {
     Map<String, Map<String, int>>? doneAt,
     Set<String>? pausedPackIds,
     Map<String, List<String>>? scopeDays,
+    Map<String, List<String>>? scopeLast,
+    Map<String, double>? ledgerBonus,
     List<Goal>? goals,
     List<AppPause>? pauses,
     Map<String, String>? badges,
@@ -239,6 +254,8 @@ class AppData {
       doneAt: doneAt ?? this.doneAt,
       pausedPackIds: pausedPackIds ?? this.pausedPackIds,
       scopeDays: scopeDays ?? this.scopeDays,
+      scopeLast: scopeLast ?? this.scopeLast,
+      ledgerBonus: ledgerBonus ?? this.ledgerBonus,
       goals: goals ?? this.goals,
       pauses: pauses ?? this.pauses,
       badges: badges ?? this.badges,
@@ -269,6 +286,8 @@ class AppData {
         ),
         'pausedPackIds': pausedPackIds.toList(),
         'scopeDays': scopeDays,
+        'scopeLast': scopeLast,
+        'ledgerBonus': ledgerBonus,
         'goals': goals.map((g) => g.toJson()).toList(),
         'pauses': pauses.map((p) => p.toJson()).toList(),
         'badges': badges,
@@ -362,6 +381,12 @@ class AppData {
         (day, ids) => MapEntry(
             day, (ids as List<dynamic>).map((e) => e as String).toList()),
       ),
+      scopeLast: (j['scopeLast'] as Map<String, dynamic>? ?? const {}).map(
+        (day, ids) => MapEntry(
+            day, (ids as List<dynamic>).map((e) => e as String).toList()),
+      ),
+      ledgerBonus: (j['ledgerBonus'] as Map<String, dynamic>? ?? const {})
+          .map((k, v) => MapEntry(k, (v as num).toDouble())),
       goals: rawGoals.map(Goal.fromJson).toList(),
       pauses: (j['pauses'] as List<dynamic>? ?? const [])
           .map((e) => AppPause.fromJson(Map<String, dynamic>.from(e as Map)))
@@ -458,25 +483,50 @@ extension AppStats on AppData {
 
   /// Registra lo scope attuale nel giorno di oggi (unione con quello gia'
   /// registrato). Tiene solo gli ultimi [keepDays] giorni.
+  /// Registra anche lo scope ATTUALE come ultimo del giorno ([scopeLast]).
   AppData withScopeRecorded({int keepDays = 120}) {
     final k = Dates.key(Dates.today());
-    final now = tasksInScope().map((t) => t.id);
+    final now = tasksInScope().map((t) => t.id).toList();
     final prev = scopeDays[k] ?? const <String>[];
     final merged = {...prev, ...now};
-    if (merged.length == prev.length && scopeDays.containsKey(k)) return this;
+    final last = scopeLast[k];
+    final sameUnion =
+        merged.length == prev.length && scopeDays.containsKey(k);
+    final sameLast = last != null &&
+        last.length == now.length &&
+        {...last}.containsAll(now);
+    if (sameUnion && sameLast) return this;
     final cutoff = Dates.key(Dates.addDays(Dates.today(), -keepDays));
     final next = <String, List<String>>{
       for (final e in scopeDays.entries)
         if (e.key.compareTo(cutoff) >= 0) e.key: e.value,
       k: merged.toList(),
     };
-    return copyWith(scopeDays: next);
+    final nextLast = <String, List<String>>{
+      for (final e in scopeLast.entries)
+        if (e.key.compareTo(cutoff) >= 0) e.key: e.value,
+      k: now,
+    };
+    return copyWith(scopeDays: next, scopeLast: nextLast);
+  }
+
+  /// Le task in scope in [day], per lo SCORING (punti, attesi, bonus,
+  /// ruggine dell'ambiente). Oggi: lo scope attuale. Un giorno passato: lo
+  /// scope con cui quel giorno si e' chiuso ([scopeLast]; in mancanza
+  /// l'unione [scopeDays]). Senza nessuna registrazione (salvataggi vecchi o
+  /// oltre la finestra tenuta) resta lo scope attuale, come prima.
+  List<Task> tasksInScopeOn(DateTime day) {
+    final k = Dates.key(day);
+    if (k == Dates.key(Dates.today())) return tasksInScope();
+    final ids = scopeLast[k] ?? scopeDays[k];
+    if (ids == null) return tasksInScope();
+    return ids.map(taskById).whereType<Task>().toList(growable: false);
   }
 
   List<Task> tasksOfPack(String packId) =>
       tasks.where((t) => t.packId == packId).toList(growable: false);
 
-  List<Task> tasksFor(DateTime day) => tasksInScope()
+  List<Task> tasksFor(DateTime day) => tasksInScopeOn(day)
       .where((t) => !t.archived && t.activeOn(day))
       .toList(growable: false);
 

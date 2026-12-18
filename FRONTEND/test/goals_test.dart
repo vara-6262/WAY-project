@@ -57,8 +57,8 @@ Task _task(String id,
       reward: RewardCurve.linear,
       target: target,
       level: 0,
-      start: 0,
-      end: 23,
+      startMin: 0,
+      endMin: 23 * 60,
       createdOn: createdOn ?? Dates.addDays(Dates.today(), -90),
     );
 
