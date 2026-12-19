@@ -17,6 +17,7 @@ import 'task_editor_screen.dart';
 import 'pack_upgrade_screen.dart';
 import '../fx/anchors.dart';
 import '../fx/fx_controller.dart';
+import '../fx/haptics.dart';
 import '../fx/reward.dart';
 import '../models/app_data.dart';
 import '../models/models.dart';
@@ -65,6 +66,8 @@ class HomeScreen extends ConsumerWidget {
     final beforeTask = data.percentOf(task, today);
     final beforeDay = data.dayPercentSabus(today) ?? 0;
 
+    // Ogni check-in si sente; il completamento aggiunge il suo colpo sopra.
+    WayHaptics.light();
     ref.read(appProvider.notifier).setValue(task, value, day: today);
 
     final after = ref.read(appProvider);
@@ -629,9 +632,14 @@ class _MaintenanceRow extends ConsumerWidget {
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (var i = 0; i < task.criteria.length; i++)
               GestureDetector(
-                onTap: () => ref
-                    .read(appProvider.notifier)
-                    .toggleMaintenanceCondition(task, i, day: day),
+                onTap: () {
+                  // Infrangere una condizione e' un passo indietro: si sente
+                  // diverso da un tocco qualsiasi.
+                  broken(i) ? WayHaptics.light() : WayHaptics.warning();
+                  ref
+                      .read(appProvider.notifier)
+                      .toggleMaintenanceCondition(task, i, day: day);
+                },
                 child: Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -712,8 +720,10 @@ class _AbstinenceRow extends ConsumerWidget {
         const SizedBox(width: 10),
         evolve ??
             GestureDetector(
-              onTap: () =>
-                  ref.read(appProvider.notifier).toggleAbstinence(task, day: day),
+              onTap: () {
+                relapsed ? WayHaptics.light() : WayHaptics.warning();
+                ref.read(appProvider.notifier).toggleAbstinence(task, day: day);
+              },
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(

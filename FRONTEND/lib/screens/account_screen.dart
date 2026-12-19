@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../data/dates.dart';
+import '../fx/haptics.dart';
 import '../l10n/strings.dart';
 import '../models/app_data.dart';
 import '../models/sabus_scoring.dart';
@@ -141,6 +142,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                     onChanged: (l) => ref.read(localeProvider.notifier).set(l),
                   ),
                   const SizedBox(height: 22),
+                  SectionLabel(s.feedbackSection),
+                  const SizedBox(height: 10),
+                  _feedbackToggles(c, s),
+                  const SizedBox(height: 22),
                   SectionLabel(s.backupAndData),
                   const SizedBox(height: 10),
                   _backupButtons(c, s),
@@ -202,6 +207,58 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         icon: Icon(Icons.edit_outlined, size: 18, color: c.inkFaint),
       ),
     ]);
+  }
+
+  /// Vibrazione e avvisi sui progressi (issue 47): accesi di default,
+  /// spegnibili per chi li trova invadenti.
+  Widget _feedbackToggles(WayColors c, S s) {
+    Widget row(String title, String sub, bool on, ValueChanged<bool> set) =>
+        MergeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+            child: Row(children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        style: WayFonts.ui(
+                            size: 14, weight: FontWeight.w600, color: c.ink)),
+                    const SizedBox(height: 2),
+                    Text(sub,
+                        style: WayFonts.ui(size: 11.5, color: c.inkFaint)),
+                  ],
+                ),
+              ),
+              Switch.adaptive(
+                value: on,
+                activeTrackColor: c.accent,
+                onChanged: set,
+              ),
+            ]),
+          ),
+        );
+    return Container(
+      decoration: BoxDecoration(
+        color: c.surface2,
+        border: Border.all(color: c.line),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(children: [
+        row(s.hapticsLabel, s.hapticsSub, ref.watch(hapticsEnabledProvider),
+            (v) {
+          ref.read(hapticsEnabledProvider.notifier).set(v);
+          // Accendendola si sente subito com'e'.
+          WayHaptics.tap();
+        }),
+        Divider(height: 1, thickness: 1, color: c.lineSoft),
+        row(
+            s.progressAlertsLabel,
+            s.progressAlertsSub,
+            ref.watch(progressAlertsEnabledProvider),
+            (v) => ref.read(progressAlertsEnabledProvider.notifier).set(v)),
+      ]),
+    );
   }
 
   Widget _accountCard(WayColors c, S s) {

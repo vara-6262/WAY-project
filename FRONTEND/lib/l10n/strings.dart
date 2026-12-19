@@ -286,12 +286,13 @@ class S {
       'El color indica cuánto bonus activo tenías ese día (descontado el óxido).',
       'La couleur indique le bonus actif ce jour-là (après la rouille).');
   String get legendHabits =>
-      _p('Nessun bonus', 'No bonus', 'Sin bonus', 'Pas de bonus');
+      _p('Bonus fino a +5%', 'Bonus up to +5%', 'Bonus hasta +5%',
+      'Bonus jusqu’à +5 %');
   String get legendHalf =>
-      _p('Bonus +15%', 'Bonus +15%', 'Bonus +15%', 'Bonus +15 %');
+      _p('Bonus +25%', 'Bonus +25%', 'Bonus +25%', 'Bonus +25 %');
   String get legendBonus =>
-      _p('Bonus +30% o più', 'Bonus +30% or more', 'Bonus +30% o más',
-      'Bonus +30 % ou plus');
+      _p('Bonus +50% o più', 'Bonus +50% or more', 'Bonus +50% o más',
+      'Bonus +50 % ou plus');
   String get ringLegendBase =>
       _p('Abitudini fatte', 'Habits done', 'Hábitos hechos', 'Habitudes faites');
 
@@ -1060,6 +1061,65 @@ class S {
       k == 1 ? '1 linked task unlocked' : '$k linked tasks unlocked',
       k == 1 ? '1 tarea vinculada desbloqueada' : '$k tareas vinculadas desbloqueadas',
       k == 1 ? '1 tâche liée débloquée' : '$k tâches liées débloquées');
+  // --- avvisi attivi sui progressi (issue 47) ---
+  String alertRustUp(String? worst) => worst == null
+      ? _p('Ruggine in aumento', 'Rust is rising', 'El óxido aumenta',
+          'La rouille augmente')
+      : _p('Ruggine in aumento: $worst', 'Rust rising: $worst',
+          'Óxido en aumento: $worst', 'Rouille en hausse : $worst');
+  String get alertRustDown => _p('Ruggine in calo', 'Rust is going down',
+      'El óxido baja', 'La rouille diminue');
+  String get alertRustClean => _p('Ambiente pulito: bonus pieno',
+      'Clean environment: full bonus', 'Ambiente limpio: bonus completo',
+      'Environnement propre : bonus complet');
+  String alertBonusPaused(int p) => _p('Bonus in pausa: $p%',
+      'Bonus paused: $p%', 'Bonus en pausa: $p%', 'Bonus en pause : $p %');
+  String alertBonusWas(int now, int was) => _p('Bonus attivo +$now% (era +$was%)',
+      'Active bonus +$now% (was +$was%)', 'Bonus activo +$now% (era +$was%)',
+      'Bonus actif +$now % (avant +$was %)');
+  String alertBonusUp(int p) => _p('Bonus in aumento: +$p%',
+      'Bonus rising: +$p%', 'Bonus en aumento: +$p%', 'Bonus en hausse : +$p %');
+  String alertBonusDown(int p) => _p('Bonus in calo: +$p%',
+      'Bonus dropping: +$p%', 'Bonus en descenso: +$p%',
+      'Bonus en baisse : +$p %');
+  String alertBonusDelta(int d) {
+    final v = d > 0 ? '+$d' : '$d';
+    return _p('$v punti di bonus', '$v bonus points', '$v puntos de bonus',
+        '$v points de bonus');
+  }
+
+  String alertRecordDayStreak(int n) => _p('Record: $n giorni pieni di fila',
+      'Record: $n full days in a row', 'Récord: $n días completos seguidos',
+      'Record : $n jours complets d’affilée');
+  String alertRecordTaskStreak(String name, int n) => _p(
+      'Record: $name, streak di $n', 'Record: $name, $n streak',
+      'Récord: $name, racha de $n', 'Record : $name, série de $n');
+  String alertRecordWas(int n) => _p('Il precedente era $n', 'Previous best: $n',
+      'El anterior era $n', 'Le précédent était $n');
+  String alertRecordScore(int p) => _p('Record: miglior giornata, $p%',
+      'Record: best day ever, $p%', 'Récord: mejor día, $p%',
+      'Record : meilleure journée, $p %');
+  String alertRecordScoreWas(int p) => _p('Il precedente era $p%',
+      'Previous best: $p%', 'El anterior era $p%', 'Le précédent était $p %');
+  String alertRecordCount(int n) => _p('Record: $n task completate oggi',
+      'Record: $n tasks done today', 'Récord: $n tareas hechas hoy',
+      'Record : $n tâches faites aujourd’hui');
+  String alertRecordCountWas(int n) => _p('Il massimo era $n in un giorno',
+      'Previous best: $n in a day', 'El máximo era $n en un día',
+      'Le maximum était $n en un jour');
+  // --- impostazioni feedback ---
+  String get feedbackSection =>
+      _p('Feedback', 'Feedback', 'Respuesta', 'Retour');
+  String get hapticsLabel =>
+      _p('Vibrazione', 'Haptics', 'Vibración', 'Vibrations');
+  String get hapticsSub => _p('Al tocco, ai traguardi e agli avvisi',
+      'On taps, milestones and alerts', 'Al tocar, en metas y avisos',
+      'Au toucher, aux étapes et aux alertes');
+  String get progressAlertsLabel => _p('Avvisi sui progressi',
+      'Progress alerts', 'Avisos de progreso', 'Alertes de progression');
+  String get progressAlertsSub => _p('Ruggine, bonus e nuovi record',
+      'Rust, bonus and new records', 'Óxido, bonus y nuevos récords',
+      'Rouille, bonus et nouveaux records');
   String get addTaskToEnv => _p('Aggiungi task', 'Add task', 'Añadir tarea',
       'Ajouter une tâche');
   String get noAddableTasks => _p('Nessuna task da aggiungere.',
@@ -1101,6 +1161,71 @@ class S {
       '↑ SUELTA AQUÍ PARA QUITAR DEL NÚCLEO',
       '↑ DÉPOSE ICI POUR RETIRER DU NOYAU');
   String get addShort => _p('Aggiungi', 'Add', 'Añadir', 'Ajouter');
+
+  // --- varianti delle task ---
+  String get variantsCaps =>
+      _p('VARIANTI', 'VARIANTS', 'VARIANTES', 'VARIANTES');
+  String variantHint(String name, int n) => _p(
+      'Hai $n task "$name": uniscile come varianti della stessa abitudine, una per ambiente.',
+      'You have $n "$name" tasks: merge them as variants of the same habit, one per environment.',
+      'Tienes $n tareas "$name": únelas como variantes del mismo hábito, una por entorno.',
+      'Tu as $n tâches « $name » : regroupe-les comme variantes de la même habitude, une par environnement.');
+  String get variantMerge => _p('Unisci come varianti', 'Merge as variants',
+      'Unir como variantes', 'Regrouper en variantes');
+  String get variantKeepApart => _p('Tienile separate', 'Keep them apart',
+      'Mantenerlas separadas', 'Les garder séparées');
+  String get variantsMerged => _p('Varianti unite', 'Variants merged',
+      'Variantes unidas', 'Variantes regroupées');
+  String notInPlace(String name, String place) => _p(
+      '"$name" non è in $place', '"$name" isn\'t in $place',
+      '"$name" no está en $place', '« $name » n\'est pas dans $place');
+  String get notInPlaceBody => _p(
+      'Puoi aggiungerla così com\'è, oppure creare una variante per questo ambiente: stessa abitudine, con orario, nome e livello propri.',
+      'You can add it as it is, or create a variant for this environment: same habit, with its own time, name and level.',
+      'Puedes añadirla tal cual o crear una variante para este entorno: mismo hábito, con horario, nombre y nivel propios.',
+      'Tu peux l\'ajouter telle quelle, ou créer une variante pour cet environnement : même habitude, avec son horaire, son nom et son niveau.');
+  String addToPlace(String place) => _p('Aggiungi a $place', 'Add to $place',
+      'Añadir a $place', 'Ajouter à $place');
+  String addVariantToPlace(String name, int level, String place) => _p(
+      'Aggiungi "$name" (LV$level) a $place',
+      'Add "$name" (LV$level) to $place',
+      'Añadir "$name" (LV$level) a $place',
+      'Ajouter « $name » (LV$level) à $place');
+  String createVariantFor(String place) => _p('Crea una variante per $place',
+      'Create a variant for $place', 'Crear una variante para $place',
+      'Créer une variante pour $place');
+  String get variantCreated => _p(
+      'Variante creata: nome, orario e requisiti si possono sistemare per 12 ore',
+      'Variant created: name, time and requirements can be adjusted for 12 hours',
+      'Variante creada: nombre, horario y requisitos se pueden ajustar durante 12 horas',
+      'Variante créée : nom, horaire et exigences modifiables pendant 12 heures');
+  String addedToPlace(String name, String place) => _p('$name ora è in $place',
+      '$name is now in $place', '$name ahora está en $place',
+      '$name est maintenant dans $place');
+  String get linkAsVariant => _p('Collega come variante di…',
+      'Link as a variant of…', 'Vincular como variante de…',
+      'Lier comme variante de…');
+  String get linkAsVariantTitle => _p('Variante di quale task?',
+      'A variant of which task?', '¿Variante de qué tarea?',
+      'Variante de quelle tâche ?');
+  String get linkAsVariantBody => _p(
+      'Restano task separate, ognuna col suo livello e storico: nella lista Task compaiono insieme.',
+      'They stay separate tasks, each with its own level and history: in the Tasks list they show up together.',
+      'Siguen siendo tareas separadas, cada una con su nivel e historial: en la lista de tareas aparecen juntas.',
+      'Elles restent des tâches distinctes, chacune avec son niveau et son historique : dans la liste des tâches elles apparaissent ensemble.');
+  String get noVariantTargets => _p('Nessun\'altra task da collegare',
+      'No other task to link', 'Ninguna otra tarea para vincular',
+      'Aucune autre tâche à lier');
+  String get unlinkVariant => _p('Separa dalle varianti',
+      'Detach from variants', 'Separar de las variantes',
+      'Détacher des variantes');
+  String get variantLinked => _p('Collegata come variante',
+      'Linked as a variant', 'Vinculada como variante', 'Liée comme variante');
+  String get variantUnlinked => _p('Ora è una task a sé',
+      'Now a task of its own', 'Ahora es una tarea independiente',
+      'C\'est maintenant une tâche à part');
+  String get noPlaceShort => _p('nessun ambiente', 'no environment',
+      'ningún entorno', 'aucun environnement');
 
   // --- sheets (dettaglio task / elimina / criterio / place) ---
   String get inCore =>

@@ -1,70 +1,70 @@
 # Sabus hub (server.js)
 
-Ponte di sincronizzazione tra Sabus desktop e telefono. Node.js, **zero
-dipendenze** (solo moduli built-in): lo lanci senza `npm install`.
+Sync bridge between Sabus desktop and the phone. Node.js, **zero
+dependencies** (built-in modules only): you can run it without `npm install`.
 
-## Avvio
+## Running
 ```bash
-SABUS_TOKEN="una-stringa-segreta-lunga" node server.js
-# opzionali: PORT=8787  DATA_DIR=./data
+SABUS_TOKEN="a-long-secret-string" node server.js
+# optional: PORT=8787  DATA_DIR=./data
 ```
-I dati sono file JSON dentro `DATA_DIR` (`today.json`, `calendar.json`, ecc.):
-puoi aprirli/modificarli a mano con qualsiasi editor quando il server è fermo.
+Data is stored as JSON files inside `DATA_DIR` (`today.json`, `calendar.json`, etc.):
+you can open and edit them by hand with any editor while the server is stopped.
 
-## Modello
-Local-first: i client (desktop = autorità, telefono) tengono il loro stato e lo
-mandano al server. Il server fa da **archivio condiviso** con concorrenza sicura.
-- **`today`** (stato del giorno): scrittura tramite **merge atomico lato server**
-  (LWW per-campo con timestamp), quindi niente race né 409: due dispositivi che
-  scrivono task diverse convivono sempre.
-- **`calendar`** e documenti generici: **PUT versionato** con `If-Match` (409 se
-  la versione non combacia), per l'autorità che pubblica.
+## Model
+Local-first: the clients (desktop = authority, phone) keep their own state and
+send it to the server. The server acts as a **shared store** with safe concurrency.
+- **`today`** (the day's state): written through an **atomic server-side merge**
+  (per-field LWW with timestamps), so there are no races and no 409s: two devices
+  writing different tasks always coexist.
+- **`calendar`** and generic documents: **versioned PUT** with `If-Match` (409 if
+  the version does not match), for the publishing authority.
 
-## Endpoint
-Tutti richiedono l'header `Authorization: Bearer <SABUS_TOKEN>` (tranne `/health`).
+## Endpoints
+All of them require the `Authorization: Bearer <SABUS_TOKEN>` header (except `/health`).
 
-| Metodo | Rotta            | Uso |
+| Method | Route            | Purpose |
 |-------:|------------------|-----|
-| GET    | `/health`        | stato del server (senza token) |
-| GET    | `/today`         | `{ version, updatedAt, data }` dello stato del giorno |
-| POST   | `/today/merge`   | invia il tuo stato/parziale → il server lo **fonde** e ritorna il risultato |
-| GET    | `/calendar`      | il calendario pubblicato |
-| PUT    | `/calendar`      | pubblica il calendario (opz. `If-Match: <version>`) |
-| GET    | `/doc/<nome>`    | documento generico versionato (backup di tasks/history…) |
-| PUT    | `/doc/<nome>`    | scrive un documento generico (opz. `If-Match`) |
+| GET    | `/health`        | server status (no token) |
+| GET    | `/today`         | `{ version, updatedAt, data }` of the day's state |
+| POST   | `/today/merge`   | send your full or partial state → the server **merges** it and returns the result |
+| GET    | `/calendar`      | the published calendar |
+| PUT    | `/calendar`      | publish the calendar (optional `If-Match: <version>`) |
+| GET    | `/doc/<name>`    | generic versioned document (backup of tasks/history…) |
+| PUT    | `/doc/<name>`    | write a generic document (optional `If-Match`) |
 
-`ETag` nella risposta = versione corrente; usalo come `If-Match` nel PUT successivo.
+`ETag` in the response = current version; use it as `If-Match` in the next PUT.
 
-### Schema di `today`
+### `today` schema
 ```json
-{ "date":"AAAA-MM-GG",
+{ "date":"YYYY-MM-DD",
   "completions": { "taskId": { "count":0, "reqs":[true], "done":false, "ts":1737000000000, "dev":"phone" } },
   "flessioni": 100, "flexTs": 1737000000000 }
 ```
-`ts` = millisecondi epoch dell'ultima modifica; `dev` = id dispositivo (tie-break).
+`ts` = epoch milliseconds of the last change; `dev` = device id (tie-break).
 
-## Integrazione con i client Flutter
-È quasi identico al client GitHub che hai già:
-- **push dei completamenti**: `POST /today/merge` con il tuo `today` (o il solo
-  parziale modificato). Il server risponde con lo stato fuso → applicalo in locale.
-  Niente più gestione di sha/409 per lo stato del giorno.
-- **calendario**: il desktop fa `PUT /calendar`; il telefono `GET /calendar` e
-  riprogramma le notifiche.
-Sostituisci l'URL base e il token GitHub con l'URL del server e `SABUS_TOKEN`.
+## Integration with the Flutter clients
+It is almost identical to the GitHub client you already have:
+- **pushing completions**: `POST /today/merge` with your `today` (or only the
+  changed part). The server replies with the merged state → apply it locally.
+  No more sha/409 handling for the day's state.
+- **calendar**: the desktop does `PUT /calendar`; the phone does `GET /calendar` and
+  reschedules its notifications.
+Replace the base URL and the GitHub token with the server URL and `SABUS_TOKEN`.
 
-## Hosting a basso costo
-- **Casa + Tailscale** (consigliato, gratis e privato): fai girare `server.js` sul
-  PC o su un Raspberry; installa Tailscale su PC e telefono; i client usano l'IP
-  Tailscale del server. Funziona anche fuori casa, cifrato, senza aprire porte.
-- **Fly.io / Render / Railway** (tier gratuiti): semplici ma possono "dormire" e —
-  attenzione — su alcuni il filesystem è **effimero**: monta un **volume
-  persistente** e punta `DATA_DIR` lì, altrimenti i dati si perdono al redeploy.
-- **VPS piccolo** (~pochi €/mese): sempre acceso, `DATA_DIR` su disco. Metti il
-  server dietro HTTPS (reverse proxy) se lo esponi pubblicamente.
+## Low-cost hosting
+- **Home + Tailscale** (recommended, free and private): run `server.js` on your
+  PC or on a Raspberry Pi; install Tailscale on the PC and the phone; the clients use the
+  server's Tailscale IP. It also works away from home, encrypted, without opening ports.
+- **Fly.io / Render / Railway** (free tiers): simple, but they may "sleep" and —
+  careful — on some of them the filesystem is **ephemeral**: mount a **persistent
+  volume** and point `DATA_DIR` at it, otherwise data is lost on redeploy.
+- **Small VPS** (a few €/month): always on, `DATA_DIR` on disk. Put the
+  server behind HTTPS (reverse proxy) if you expose it publicly.
 
-## Note / prossimi passi
-- Le **flessioni** qui sono LWW sul timestamp: per renderle davvero incrollabili
-  (somme concorrenti) passa al **registro di delta** (già in FIXLIST): il merge
-  diventerebbe l'unione di transazioni con id.
-- Autenticazione: singolo token condiviso (uso personale). Per più utenti serve
-  un token per dispositivo e uno spazio-dati per utente.
+## Notes / next steps
+- The **push-ups** (`flessioni`) here are LWW on the timestamp: to make them truly robust
+  (concurrent sums), switch to the **delta log** (already in FIXLIST): the merge
+  would become the union of transactions with ids.
+- Authentication: a single shared token (personal use). Multiple users would need
+  one token per device and one data space per user.

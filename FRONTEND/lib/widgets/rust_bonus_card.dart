@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -62,17 +64,74 @@ class InfoButton extends StatelessWidget {
   }
 }
 
-/// Bonus effettivo a cui il grafico e' tutto lilla. Prima la scala era la
-/// quota del punteggio dal bonus con il pieno al 40%: col tetto al 60%
-/// (quota massima ~37%) e la ruggine che ne mette in pausa una parte, i
-/// giorni reali restavano quasi sempre neon. Ora il colore segue il bonus
-/// effettivo del giorno e arriva al lilla a +30% (il ginocchio della curva).
-const double kBonusColorFull = 0.3;
+/// Bonus effettivo sotto cui il grafico resta neon puro.
+const double kBonusColorStart = 0.05;
+
+/// Bonus effettivo a cui il grafico e' tutto lilla. Prima la scala andava da
+/// 0 a +30% con un'interpolazione RGB: neon e lilla sono quasi complementari,
+/// quindi a meta' strada usciva un kaki che l'occhio leggeva ancora giallo e
+/// il passaggio si notava solo alla fine. Ora la scala va da +5% a +50%.
+const double kBonusColorFull = 0.5;
 
 /// Colore di un punto del grafico in base al bonus effettivo del giorno
-/// (frazione): neon (nessun bonus) -> lilla (+30% o piu').
-Color bonusColor(WayColors c, double bonus) =>
-    Color.lerp(c.accent, c.media, (bonus / kBonusColorFull).clamp(0.0, 1.0))!;
+/// (frazione): neon fino a +5%, poi graduale fino al lilla a +50% o piu'.
+/// L'interpolazione e' in OKLab (spazio percettivamente uniforme): ogni punto
+/// di bonus sposta il colore di una quantita' visibile e simile.
+Color bonusColor(WayColors c, double bonus) {
+  final t = ((bonus - kBonusColorStart) / (kBonusColorFull - kBonusColorStart))
+      .clamp(0.0, 1.0);
+  return lerpOklab(c.accent, c.media, t);
+}
+
+/// Interpola due colori in OKLab (Bjorn Ottosson). A differenza di
+/// [Color.lerp], che lavora in sRGB, i passi intermedi cambiano in modo
+/// uniforme per l'occhio.
+Color lerpOklab(Color a, Color b, double t) {
+  if (t <= 0) return a;
+  if (t >= 1) return b;
+  final la = _toOklab(a), lb = _toOklab(b);
+  return _fromOklab(
+    la[0] + (lb[0] - la[0]) * t,
+    la[1] + (lb[1] - la[1]) * t,
+    la[2] + (lb[2] - la[2]) * t,
+    a.a + (b.a - a.a) * t,
+  );
+}
+
+double _toLinear(double c) =>
+    c <= 0.04045 ? c / 12.92 : math.pow((c + 0.055) / 1.055, 2.4).toDouble();
+
+double _toSrgb(double c) {
+  final v = c <= 0.0031308 ? 12.92 * c : 1.055 * math.pow(c, 1 / 2.4) - 0.055;
+  return v.clamp(0.0, 1.0).toDouble();
+}
+
+double _cbrt(double x) =>
+    x < 0 ? -math.pow(-x, 1 / 3).toDouble() : math.pow(x, 1 / 3).toDouble();
+
+List<double> _toOklab(Color c) {
+  final r = _toLinear(c.r), g = _toLinear(c.g), b = _toLinear(c.b);
+  final l = _cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  final m = _cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  final s = _cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+  ];
+}
+
+Color _fromOklab(double lL, double la, double lb, double alpha) {
+  final l = math.pow(lL + 0.3963377774 * la + 0.2158037573 * lb, 3).toDouble();
+  final m = math.pow(lL - 0.1055613458 * la - 0.0638541728 * lb, 3).toDouble();
+  final s = math.pow(lL - 0.0894841775 * la - 1.2914855480 * lb, 3).toDouble();
+  return Color.from(
+    alpha: alpha,
+    red: _toSrgb(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    green: _toSrgb(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+    blue: _toSrgb(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s),
+  );
+}
 
 /// Legenda dei colori del grafico (dentro il foglio info).
 class ChartLegend extends StatelessWidget {
@@ -102,16 +161,19 @@ class ChartLegend extends StatelessWidget {
         height: 8,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(4),
+          // Piu' tappe: l'interpolazione OKLab non e' una retta in sRGB.
           gradient: LinearGradient(colors: [
-            bonusColor(c, 0),
-            bonusColor(c, kBonusColorFull / 2),
-            bonusColor(c, kBonusColorFull),
+            for (var i = 0; i <= 8; i++)
+              bonusColor(
+                  c,
+                  kBonusColorStart +
+                      (kBonusColorFull - kBonusColorStart) * i / 8),
           ]),
         ),
       ),
       const SizedBox(height: 12),
       row(0, s.legendHabits),
-      row(kBonusColorFull / 2, s.legendHalf),
+      row(0.25, s.legendHalf),
       row(kBonusColorFull, s.legendBonus),
     ]);
   }
