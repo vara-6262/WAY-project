@@ -1,99 +1,100 @@
 # WAY
 
-App di produttività in cui il carico della giornata cambia con l'ambiente in
-cui ti trovi. Porting Flutter del prototipo interattivo: stesse quattro
-schermate, stesse meccaniche, stessa identità visiva.
+A productivity app where the day's workload changes with the environment you
+are in. Flutter port of the interactive prototype: same four screens, same
+mechanics, same visual identity.
 
-## Avvio
+## Running
 
 ```bash
 flutter pub get
 flutter run
 ```
 
-Richiede Flutter 3.19 o superiore (usa `onAcceptWithDetails` di `DragTarget`,
-`PopScope` e i pattern di Dart 3).
+Requires Flutter 3.19 or later (it uses `DragTarget`'s `onAcceptWithDetails`,
+`PopScope` and Dart 3 patterns).
 
-Se mancano le cartelle di piattaforma:
+If the platform folders are missing:
 
 ```bash
 flutter create --project-name way .
 flutter pub get
 ```
 
-`flutter create` non tocca `lib/` né `pubspec.yaml` se già esistono.
+`flutter create` does not touch `lib/` or `pubspec.yaml` if they already exist.
 
-## Struttura
+## Structure
 
 ```
 lib/
-  main.dart              avvio: legge l'archivio prima del primo frame
-  app.dart               MaterialApp, tema unico
-  theme/                 palette WAY come ThemeExtension + Manrope e Space Mono
-  models/                Task, Place, Criterion, stato app, stato tutorial
-  data/                  date, icone, demo popolata e archivio vuoto
-  state/                 provider Riverpod, unico punto di scrittura
-  fx/                    capsula notifiche, coriandoli, card, ancore
-  onboarding/            riflettore e tappe del primo utilizzo
-  screens/               Home, Tasks, Places, Trend e i tre wizard
-  widgets/               anello, curva del trend, fiore dei giorni, card
-  sheets/                fogli modali
+  main.dart              startup: reads the store before the first frame
+  app.dart               MaterialApp, single theme
+  theme/                 WAY palette as a ThemeExtension + Manrope and Space Mono
+  models/                Task, Place, Criterion, app state, tutorial state
+  data/                  dates, icons, populated demo and empty store
+  state/                 Riverpod providers, the single write path
+  fx/                    notification capsule, confetti, cards, anchors
+  onboarding/            spotlight and first-run steps
+  screens/               Home, Tasks, Places, Trend and the three wizards
+  widgets/               ring, trend curve, day flower, cards
+  sheets/                modal sheets
 ```
 
-### Stato
+### State
 
-Un solo `NotifierProvider` tiene tutto in un `AppData` immutabile. Ogni
-scrittura passa da `AppController`, che aggiorna lo stato e salva su
-`shared_preferences`. Le letture derivate — punteggio del giorno, task in
-carico, giorni di fila, candidata al passaggio di livello — stanno tutte
-nell'extension `AppStats`: la regola del prodotto vive in un posto solo e
-nessuna schermata ricalcola a modo suo.
+A single `NotifierProvider` holds everything in an immutable `AppData`. Every
+write goes through `AppController`, which updates the state and saves it to
+`shared_preferences`. Derived reads — the day's score, tasks in the current
+load, days in a row, the candidate for a level up — all live in the
+`AppStats` extension: the product rule lives in one place and no screen
+computes it its own way.
 
-Le due modalità del prototipo (**Proxy** e **Configura da 0**) hanno archivi
-separati, quindi passare dall'una all'altra non distrugge il lavoro fatto
-nell'altra. Si cambiano dal foglio del profilo, toccando l'avatar in Home.
+The prototype's two modes (**Proxy** and **Configure from scratch**) have
+separate stores, so switching from one to the other does not destroy the work
+done in the other. You switch them from the profile sheet, by tapping the
+avatar on Home.
 
-## Cosa è stato portato
+## What was ported
 
-- **Quattro schermate** scorribili con swipe o barra a pillola.
-- **Core Session**: si trascina una task dalla lista all'hub per metterla nel
-  nucleo, e un chip fuori per toglierla. Il carico trascinato porta con sé la
-  provenienza, così i due bersagli non si confondono.
-- **Ambienti** con hub di attivazione, un solo ambiente per volta.
-- **Home**: anello che supera il 100%, esecuzione con spunta o contatore,
-  tacca della soglia sulla barra, curva del periodo a 7 / 30 giorni e 12 mesi
-  con cursore per leggere il singolo valore.
-- **Feedback a tre livelli**: soglia superata, task completata (coriandoli dal
-  punto toccato), target del giorno (anello, coriandoli, card a fondo fluido).
-  Più il passaggio di livello, con i coriandoli che scendono dalla capsula.
-- **Tutorial del primo utilizzo**: riflettore a ritaglio sull'elemento vero —
-  niente cloni, niente chiamate all'azione duplicate — e wizard guidato in
-  **4 schermate** (6 se scegli Misura), con barra di avanzamento sempre
-  visibile. L'icona della task viene indovinata dal nome mentre scrivi.
+- **Four screens** you move between with a swipe or the pill bar.
+- **Core Session**: drag a task from the list onto the hub to put it in the
+  core, and drag a chip out to remove it. The dragged payload carries its
+  origin, so the two targets never get mixed up.
+- **Environments** with an activation hub, one environment at a time.
+- **Home**: a ring that can go past 100%, execution with a check or a counter,
+  a threshold notch on the bar, a period curve for 7 / 30 days and 12 months
+  with a cursor to read single values.
+- **Three-level feedback**: threshold passed, task completed (confetti from the
+  tapped point), daily target reached (ring, confetti, fluid-background card).
+  Plus the level up, with confetti falling from the capsule.
+- **First-run tutorial**: a cut-out spotlight on the real element — no clones,
+  no duplicated calls to action — and a guided wizard in **4 screens** (6 if
+  you choose Measure), with an always-visible progress bar. The task icon is
+  guessed from the name as you type.
 
-## Differenze rispetto al prototipo web
+## Differences from the web prototype
 
-- **La Dynamic Island.** Sul telefono vero è un'area di sistema: un'app
-  Flutter non può disegnarci dentro. `IslandBanner` è la sua controparte
-  onesta, una capsula che nasce sotto la barra di stato con la stessa forma e
-  lo stesso comportamento. Per una vera Live Activity servirebbe ActivityKit
-  dietro un platform channel, solo su iOS 16.1+.
-- **Il mockup dell'iPhone non c'è**, ed è giusto così: era un artefatto di
-  presentazione del prototipo web. Qui l'app *è* il telefono.
-- Le icone sono Material invece degli SVG disegnati a mano. La chiave finisce
-  nel JSON, l'icona no: il set grafico si può cambiare senza migrare i dati.
-- I font arrivano da `google_fonts`, scaricati al primo avvio. Per spedire
-  l'app offline metti i .ttf in `assets/fonts/`, dichiarali nel `pubspec.yaml`
-  e cambia le due funzioni in `theme/way_theme.dart`.
-- I coriandoli sono un `CustomPainter` con un `Ticker` che si spegne da solo,
-  al posto della canvas del web.
+- **The Dynamic Island.** On a real phone it is a system area: a Flutter app
+  cannot draw inside it. `IslandBanner` is its honest counterpart, a capsule
+  that grows from under the status bar with the same shape and the same
+  behavior. A real Live Activity would need ActivityKit behind a platform
+  channel, iOS 16.1+ only.
+- **The iPhone mockup is gone**, and rightly so: it was a presentation
+  artifact of the web prototype. Here the app *is* the phone.
+- Icons are Material instead of the hand-drawn SVGs. The key goes into the
+  JSON, the icon does not: the icon set can change without migrating data.
+- Fonts come from `google_fonts`, downloaded on first launch. To ship the
+  app offline, put the .ttf files in `assets/fonts/`, declare them in
+  `pubspec.yaml` and change the two functions in `theme/way_theme.dart`.
+- Confetti is a `CustomPainter` with a `Ticker` that stops by itself,
+  instead of the web canvas.
 
-## Cosa manca ancora
+## Still missing
 
-- La banda dell'ambiente sotto la curva del trend: senza quella il rientro a
-  casa continua a figurare come una settimana storta.
-- Il cambio automatico o retroattivo dell'ambiente.
-- La soglia minima non incide ancora sul punteggio: `AppStats.percentOf` usa
-  solo il target. La regola va decisa prima di implementarla.
-- La verifica dei criteri al momento di segnare "fatto".
-- La sezione Trend, volutamente vuota.
+- The environment band under the trend curve: without it, coming back home
+  still shows up as a bad week.
+- Automatic or retroactive environment switching.
+- The minimum threshold does not affect the score yet: `AppStats.percentOf`
+  uses only the target. The rule must be decided before implementing it.
+- Checking the criteria when marking something "done".
+- The Trend section, intentionally empty.
