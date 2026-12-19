@@ -1,8 +1,8 @@
-# Landing WAY (way-app.it)
+# WAY landing page (way-app.it)
 
-Sito statico, nessuna build. Servito da un Cloudflare Worker con static assets: configurazione in `/wrangler.jsonc` (assets.directory = `landing`), deploy con `npx wrangler deploy`.
+Static site, no build step. Served by a Cloudflare Worker with static assets: configuration in `/wrangler.jsonc` (assets.directory = `landing`), deploy with `npx wrangler deploy`.
 
-- `index.html` / `en/` — landing IT/EN
-- `privacy/` — informativa (completare i campi evidenziati in giallo prima del lancio)
-- `blue/`, `neon/` — redirect verso `/` dalle vecchie varianti
-- `assets/` — font Manrope (OFL) e immagini. Logo (`logo_w.png`), favicon, apple-touch-icon e og.png vengono dall'icona W dell'app (`FRONTEND/assets/icon`). I colori sono i token di `FRONTEND/lib/theme/way_colors.dart`.
+- `index.html` / `en/` — IT/EN landing page
+- `privacy/` — privacy notice (fill in the fields highlighted in yellow before launch)
+- `blue/`, `neon/` — redirects to `/` from the old variants
+- `assets/` — Manrope font (OFL) and images. The logo (`logo_w.png`), favicon, apple-touch-icon and og.png come from the app's W icon (`FRONTEND/assets/icon`). The colors are the tokens from `FRONTEND/lib/theme/way_colors.dart`.

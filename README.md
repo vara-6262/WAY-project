@@ -1,37 +1,41 @@
 # WAY — Official Flutter App
 
-> **Applicazione Mobile Ufficiale (iOS & Android)**
-> 
-> WAY è un'applicazione cross-platform sviluppata in Flutter per il monitoraggio e la gestione dell'attenzione, delle routine quotidiane e degli ambienti di lavoro/studio.
-
----## 🌟 Vision del Progetto
-
-WAY nasce con l'obiettivo di offrire un'esperienza fluida e nativa per aiutare le persone a tracciare le proprie abitudini e i propri obiettivi in base all'ambiente in cui si trovano (*Casa*, *Studio*, *In viaggio*). 
-
-Grazie a un sistema di gamification (livelli, criteri di avanzamento e analytics visive), l'app trasforma l'organizzazione personale in un percorso chiaro e motivante.
-
----## Funzionalità Principali
-
-- **Tracciamento dinamico delle routine**: Monitoraggio visivo con indicatori di progresso e livelli di avanzamento per ogni attività.
-- **Gestione basata sugli Ambienti**: Selezione e filtro dinamico delle task in base al contesto e alla posizione.
-- **Analytics e Trend storici**: Grafici e statistiche dettagliate sull'andamento nel tempo.
-- **Design System Nativo**: Interfaccia curata nei dettagli con modalità Dark nativa, micro-interazioni e tipografia personalizzata (`Manrope`, `Space Mono`, `Unbounded`).
-- **Cross-Platform**: Supporto nativo completo per iOS e Android.
+> **Official Mobile App (iOS & Android)**
+>
+> WAY is a cross-platform app built with Flutter for tracking and managing focus, daily routines, and work/study environments.
 
 ---
 
-## Tech Stack & Architettura
+## 🌟 Project Vision
+
+WAY was created to offer a smooth, native experience that helps people track their habits and goals based on the environment they are in (*Home*, *Study*, *Travelling*).
+
+Through a gamification system (levels, progression criteria, and visual analytics), the app turns personal organization into a clear and motivating journey.
+
+---
+
+## Main Features
+
+- **Dynamic routine tracking**: visual monitoring with progress indicators and progression levels for each activity.
+- **Environment-based management**: dynamic selection and filtering of tasks based on context and location.
+- **Analytics and historical trends**: detailed charts and statistics on progress over time.
+- **Native design system**: a carefully crafted interface with native Dark mode, micro-interactions, and custom typography (`Manrope`, `Space Mono`, `Unbounded`).
+- **Cross-platform**: full native support for iOS and Android.
+
+---
+
+## Tech Stack & Architecture
 
 - **Framework**: [Flutter](https://flutter.dev/) (Dart)
 - **State Management**: Riverpod (`flutter_riverpod`)
-- **Local Storage / Persistence**: SharedPreferences (stato JSON locale, backup esportabile)
-- **UI & Animations**: CustomPainter e animazioni native di Flutter.
+- **Local Storage / Persistence**: SharedPreferences (local JSON state, exportable backup)
+- **UI & Animations**: CustomPainter and native Flutter animations.
 
 ---
 
-## Guida all'Installazione e Avvio
+## Installation and Getting Started
 
-### Requisiti Prerequisiti
-- [Flutter SDK](https://docs.flutter.dev/get-started/install) (versione `>=3.0.0`)
+### Prerequisites
+- [Flutter SDK](https://docs.flutter.dev/get-started/install) (version `>=3.0.0`)
 - Dart SDK
-- Android Studio / Xcode (per gli emulatori o la build su dispositivo reale)
+- Android Studio / Xcode (for emulators or building on a real device)
