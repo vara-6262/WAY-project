@@ -331,6 +331,98 @@ void main() {
     });
   });
 
+  group('ruggine del mantenimento pesata sui requisiti violati (#45)', () {
+    final today = Dates.today();
+    String day(int ago) => Dates.key(Dates.addDays(today, -ago));
+    Criterion cr(String t) => Criterion(id: t, text: t);
+    // Livello 2: "a" c'e' dal livello 0, "b" dal livello 1, "c" e' nuovo.
+    final mant = _task('m', sinceDays: 30).copyWith(
+      kind: TaskKind.maintenance,
+      level: 2,
+      criteria: [cr('a'), cr('B '), cr('c')],
+      levelHistory: [
+        {
+          ...const {'kind': 'maintenance', 'target': 1.0, 'period': 'daily'},
+          'days': const [0, 1, 2, 3, 4, 5, 6],
+          'windowMinutes': 120,
+          'criteria': [cr('a').toJson()],
+          'until': day(20),
+        },
+        {
+          ...const {'kind': 'maintenance', 'target': 1.0, 'period': 'daily'},
+          'days': const [0, 1, 2, 3, 4, 5, 6],
+          'windowMinutes': 120,
+          'criteria': [cr('a').toJson(), cr('b').toJson()],
+          'until': day(10),
+        },
+      ],
+    );
+    double rustWith(int mask) => buildEmptyData()
+        .copyWith(
+          tasks: [mant],
+          coreIds: const ['m'],
+          log: {
+            day(3): {'m': mask.toDouble()},
+          },
+          presentDays: _present(30),
+        )
+        .foldRustUpTo(mant, Dates.addDays(today, -3));
+
+    test('anzianita\' dei requisiti per livello', () {
+      expect(mant.criteriaAgeOn(Dates.addDays(today, -3)), [2, 1, 0]);
+      expect(mant.criteriaAgeOn(Dates.addDays(today, -15)), [1, 0]);
+      expect(mant.criteriaAgeOn(Dates.addDays(today, -25)), [0]);
+    });
+
+    test('un solo requisito nuovo violato = passo base', () {
+      expect(rustWith(4), closeTo(SabusScoring.rustGrowK, 1e-9));
+    });
+
+    test('piu\' requisiti violati = piu\' ruggine', () {
+      expect(rustWith(4 | 2), greaterThan(rustWith(2)));
+      expect(rustWith(7), greaterThan(rustWith(4 | 2)));
+      expect(rustWith(7), lessThan(1));
+    });
+
+    test('i requisiti piu\' vecchi pesano di piu\'', () {
+      expect(rustWith(1), greaterThan(rustWith(2)));
+      expect(rustWith(2), greaterThan(rustWith(4)));
+    });
+
+    test('settimanale: conta il giorno migliore (logica OR)', () {
+      final w = mant.copyWith(period: DomainPeriod.weekly);
+      final sunday = Dates.addDays(
+          Dates.mondayOf(Dates.addDays(today, -7)), 6);
+      final log = <String, Map<String, double>>{
+        for (var i = 0; i < 7; i++)
+          Dates.key(Dates.addDays(sunday, -i)): {'m': 7.0},
+      };
+      // Un solo giorno con un solo requisito (nuovo) violato.
+      log[Dates.key(Dates.addDays(sunday, -2))] = {'m': 4.0};
+      final d = buildEmptyData().copyWith(
+        tasks: [w],
+        coreIds: const ['m'],
+        log: log,
+        presentDays: _present(30),
+      );
+      expect(d.missSeverity(w, sunday), 1);
+    });
+
+    test('le altre task restano al passo base', () {
+      final t = _task('x', sinceDays: 30);
+      final d = buildEmptyData().copyWith(
+        tasks: [t],
+        coreIds: const ['x'],
+        log: {
+          for (var i = 1; i <= 30; i++)
+            if (i != 3) day(i): {'x': 1.0},
+        },
+        presentDays: _present(30),
+      );
+      expect(d.missSeverity(t, Dates.addDays(today, -3)), 1);
+    });
+  });
+
   group('codipendente col trigger saltato', () {
     final today = Dates.today();
     final trig = _task('a', sinceDays: 30);

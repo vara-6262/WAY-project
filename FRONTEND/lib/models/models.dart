@@ -503,6 +503,48 @@ class Task {
     return this;
   }
 
+  /// Indice della configurazione valida in [day] nella pila dei livelli:
+  /// 0..levelHistory.length-1 = snapshot storici, levelHistory.length = la
+  /// configurazione attuale. Stessa logica di [configOn].
+  int configIndexOn(DateTime day) {
+    if (levelHistory.isEmpty) return 0;
+    final k = Dates.key(day);
+    final last = _snapshotUntil(levelHistory.length - 1);
+    if (last == null || k.compareTo(last) >= 0) return levelHistory.length;
+    for (var i = 0; i < levelHistory.length; i++) {
+      final u = _snapshotUntil(i);
+      if (u != null && k.compareTo(u) < 0) return i;
+    }
+    return levelHistory.length;
+  }
+
+  /// Anzianita' (in livelli) di ogni requisito della configurazione valida in
+  /// [day]: 0 = introdotto proprio a quel livello, n = presente senza
+  /// interruzioni negli n livelli precedenti. I requisiti si riconoscono dal
+  /// testo (l'upgrade li rigenera con id nuovi), ignorando maiuscole e spazi.
+  List<int> criteriaAgeOn(DateTime day) {
+    final k = configIndexOn(day);
+    String norm(String s) => s.trim().toLowerCase();
+    Set<String> textsAt(int i) => i == levelHistory.length
+        ? {for (final c in criteria) norm(c.text)}
+        : {
+            for (final j in (levelHistory[i]['criteria'] as List? ?? const []))
+              norm(((j as Map)['text'] as String?) ?? ''),
+          };
+    final cur = k == levelHistory.length ? this : restoredFrom(levelHistory[k]);
+    return [
+      for (final c in cur.criteria)
+        () {
+          final t = norm(c.text);
+          var age = 0;
+          for (var i = k - 1; i >= 0 && textsAt(i).contains(t); i--) {
+            age++;
+          }
+          return age;
+        }(),
+    ];
+  }
+
   /// Configurazione sostituita proprio in [day] (il giorno dell'upgrade), se
   /// c'e'. Quel giorno resta riuscito anche se raggiunto col vecchio target.
   Task? replacedOn(DateTime day) {

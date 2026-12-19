@@ -128,6 +128,11 @@ extension SabusScoring on AppData {
   static const double absEndK = 3.0; // fine astinenza a ~absEndK * tau
   // Ruggine (trascuramento): tarabili.
   static const double rustGrowK = 0.3; // crescita asintotica per occorrenza mancata
+  // Mantenimento: ogni requisito violato pesa 1, piu' [rustClauseAgeK] per
+  // ogni livello di anzianita' (i requisiti piu' vecchi pesano di piu'),
+  // fino a [rustClauseAgeCap] livelli. I pesi si sommano.
+  static const double rustClauseAgeK = 0.5;
+  static const int rustClauseAgeCap = 4;
   static const double rustRepairK = 0.3; // riparazione lineare per occorrenza riuscita
   static const int rustRepairRun = 2; // completamenti CONSECUTIVI prima che la riparazione parta
   static const int rustWindowDays = 60; // finestra di fold dello storico
@@ -1077,6 +1082,59 @@ extension SabusScoring on AppData {
     return taskCounts(t, day);
   }
 
+  /// Un passo di crescita della ruggine per un'occorrenza mancata di gravita'
+  /// [severity]: con 1 e' il passo base ([rustGrowK]); una gravita' S vale
+  /// come S mancate base in fila, quindi resta asintotica verso 1.
+  static double rustGrow(double r, double severity) {
+    final g = 1 - math.pow(1 - rustGrowK, severity).toDouble();
+    return (r + (1 - r) * g).clamp(0.0, 1.0);
+  }
+
+  /// Peso di un requisito violato in base alla sua anzianita' in livelli.
+  static double clauseWeight(int age) =>
+      1 + rustClauseAgeK * age.clamp(0, rustClauseAgeCap);
+
+  /// Gravita' di un'occorrenza mancata: 1 per tutte le task, tranne il
+  /// mantenimento, dove e' la somma dei pesi dei requisiti violati (piu'
+  /// requisiti = piu' ruggine; quelli dei livelli bassi pesano di piu').
+  /// Settimanale: basta UN giorno intatto (logica OR), quindi la settimana
+  /// fallisce solo se tutti i giorni attivi sono infranti, e conta il giorno
+  /// MIGLIORE (quello con la gravita' piu' bassa).
+  double missSeverity(Task t, DateTime day) {
+    if (t.kind != TaskKind.maintenance) return 1;
+    if (t.period == DomainPeriod.weekly) {
+      final monday = Dates.mondayOf(day);
+      double? best;
+      for (var i = 0; i < 7; i++) {
+        final d = Dates.addDays(monday, i);
+        if (d.isAfter(day)) break;
+        if (!t.configOn(d).activeOn(d)) continue;
+        final s = _dayClauseSeverity(t, d);
+        if (s > 0 && (best == null || s < best)) best = s;
+      }
+      return best ?? 1;
+    }
+    final s = _dayClauseSeverity(t, day);
+    return s > 0 ? s : 1;
+  }
+
+  /// Somma dei pesi dei requisiti violati in [day] (0 se nessuno).
+  double _dayClauseSeverity(Task t, DateTime day) {
+    final mask = valueOf(t, day).toInt();
+    if (mask == 0) return 0;
+    final ages = t.criteriaAgeOn(day);
+    var s = 0.0;
+    var counted = false;
+    for (var i = 0; i < ages.length; i++) {
+      if ((mask & (1 << i)) != 0) {
+        s += clauseWeight(ages[i]);
+        counted = true;
+      }
+    }
+    // Infranta senza requisiti riconoscibili: vale come una mancata base.
+    return counted ? s : 1;
+  }
+
   /// La task settimanale e' stata in scope almeno un giorno della settimana?
   bool weekInScope(Task t, DateTime monday) {
     for (var i = 0; i < 7; i++) {
@@ -1121,7 +1179,7 @@ extension SabusScoring on AppData {
           }
         } else {
           run = 0;
-          r = (r + (1 - r) * rustGrowK).clamp(0.0, 1.0);
+          r = rustGrow(r, missSeverity(t, day));
         }
       }
       day = Dates.addDays(day, 1);
@@ -1146,7 +1204,7 @@ extension SabusScoring on AppData {
         scheduledOn(t, today) &&
         !taskCounts(t, today) &&
         windowPassedToday(t)) {
-      r = r + (1 - r) * rustGrowK;
+      r = rustGrow(r, missSeverity(t, today));
     }
     return r.clamp(0.0, 1.0);
   }
