@@ -29,9 +29,10 @@ enum GoalUnit {
 /// Forma della curva (prima solo da modello, ora scelta sui dati).
 enum GoalCurve { linear, saturating, accelerating, sCurve, steps }
 
-/// active: in corso. reached: nella collezione degli obiettivi raggiunti.
-/// archived: tolto dall'utente, resta solo nello storico dei badge.
-enum GoalStatus { active, reached, archived }
+/// active: in corso. completed: arrivo raggiunto, l'utente sceglie se
+/// archiviarlo o estenderlo. reached: nella collezione degli obiettivi
+/// raggiunti. archived: tolto dall'utente, resta solo nello storico dei badge.
+enum GoalStatus { active, completed, reached, archived }
 
 class UnitSpec {
   const UnitSpec({
@@ -212,6 +213,45 @@ class ReachedStep {
       value: (j['value'] as num).toDouble(), day: j['day'] as String);
 }
 
+/// Un tratto concluso di un obiettivo esteso: partenza, arrivo e date. Le
+/// tappe raggiunte restano nel conteggio ([steps]) per numerare le nuove.
+class GoalLeg {
+  const GoalLeg({
+    required this.start,
+    required this.target,
+    required this.from,
+    required this.to,
+    this.steps = 0,
+    this.mastery = false,
+  });
+
+  final double start;
+  final double target;
+  final String from; // dataKey di inizio
+  final String to; // dataKey di arrivo
+  final int steps;
+
+  /// Tratto generato dall'app (o piu' ambizioso): vale una stella.
+  final bool mastery;
+
+  Map<String, dynamic> toJson() => {
+        'start': start,
+        'target': target,
+        'from': from,
+        'to': to,
+        'steps': steps,
+        if (mastery) 'mastery': true,
+      };
+  factory GoalLeg.fromJson(Map<String, dynamic> j) => GoalLeg(
+        start: (j['start'] as num).toDouble(),
+        target: (j['target'] as num).toDouble(),
+        from: j['from'] as String,
+        to: j['to'] as String,
+        steps: (j['steps'] as num?)?.toInt() ?? 0,
+        mastery: j['mastery'] == true,
+      );
+}
+
 /// Una milestone della roadmap: valore e giorno attivo previsto.
 class GoalStep {
   const GoalStep({required this.value, required this.atDay, this.reachedOn});
@@ -239,6 +279,8 @@ class Goal {
     this.reached = const [],
     this.status = GoalStatus.active,
     this.reachedOn,
+    this.legs = const [],
+    this.mastery = false,
   });
 
   final String id;
@@ -273,10 +315,36 @@ class Goal {
   final GoalStatus status;
   final String? reachedOn;
 
+  /// Tratti gia' conclusi, se l'obiettivo e' stato esteso (dal primo).
+  final List<GoalLeg> legs;
+
+  /// Il tratto in corso e' un livello di maestria: raggiungerlo vale una
+  /// stella.
+  final bool mastery;
+
   UnitSpec get spec => unitSpecs[unit]!;
   bool get descending => target < start;
   bool get collecting => horizonDays == null;
   bool get active => status == GoalStatus.active;
+
+  /// Arrivo raggiunto, in attesa della scelta: archiviare o estendere.
+  bool get awaitingChoice => status == GoalStatus.completed;
+
+  /// Livello dell'obiettivo: 1 + le estensioni.
+  int get level => legs.length + 1;
+
+  /// Tappe raggiunte in tutto, tratti precedenti compresi.
+  int get totalSteps =>
+      legs.fold<int>(0, (s, l) => s + l.steps) + reached.length;
+
+  /// Stelle di maestria: tratti di maestria conclusi.
+  int get masteryStars =>
+      legs.where((l) => l.mastery).length +
+      (mastery && status != GoalStatus.active ? 1 : 0);
+
+  /// Partenza e giorno d'inizio del primo tratto (per lo storico).
+  double get originStart => legs.isEmpty ? start : legs.first.start;
+  String get originDay => legs.isEmpty ? Dates.key(createdOn) : legs.first.from;
 
   String symbol(bool it) => unit == GoalUnit.custom
       ? customUnit
@@ -296,6 +364,7 @@ class Goal {
     List<ReachedStep>? reached,
     GoalStatus? status,
     String? reachedOn,
+    List<GoalLeg>? legs,
   }) =>
       Goal(
         id: id,
@@ -314,6 +383,48 @@ class Goal {
         reached: reached ?? this.reached,
         status: status ?? this.status,
         reachedOn: reachedOn ?? this.reachedOn,
+        legs: legs ?? this.legs,
+        mastery: mastery,
+      );
+
+  /// Estende l'obiettivo raggiunto: il tratto concluso va nello storico e ne
+  /// parte uno nuovo da [from] (il valore attuale) a [newTarget], con
+  /// tappe nuove. [horizon]: durata stimata del nuovo tratto, cosi' le tappe
+  /// si vedono subito; poi la ricalibrazione settimanale la aggiusta.
+  Goal extended({
+    required double from,
+    required double newTarget,
+    required DateTime on,
+    required double horizon,
+    required bool mastery,
+  }) =>
+      Goal(
+        id: id,
+        name: name,
+        unit: unit,
+        customUnit: customUnit,
+        start: from,
+        target: newTarget,
+        createdOn: on,
+        readings: readings,
+        taskIds: taskIds,
+        sourceTaskId: sourceTaskId,
+        curve: curve ?? spec.curve,
+        horizonDays: horizon,
+        fitWeek: Dates.key(Dates.mondayOf(on)),
+        status: GoalStatus.active,
+        legs: [
+          ...legs,
+          GoalLeg(
+            start: start,
+            target: target,
+            from: Dates.key(createdOn),
+            to: reachedOn ?? Dates.key(on),
+            steps: reached.length,
+            mastery: this.mastery,
+          ),
+        ],
+        mastery: mastery,
       );
 
   Map<String, dynamic> toJson() => {
@@ -334,6 +445,8 @@ class Goal {
         'reached': reached.map((r) => r.toJson()).toList(),
         'status': status.name,
         'reachedOn': reachedOn,
+        if (legs.isNotEmpty) 'legs': legs.map((l) => l.toJson()).toList(),
+        if (mastery) 'mastery': true,
       };
 
   /// Legge anche gli obiettivi della prima versione (modelli del catalogo):
@@ -393,6 +506,10 @@ class Goal {
           .toList(),
       status: pick(GoalStatus.values, legacyStatus) ?? GoalStatus.active,
       reachedOn: j['reachedOn'] as String?,
+      legs: (j['legs'] as List<dynamic>? ?? const [])
+          .map((e) => GoalLeg.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList(),
+      mastery: j['mastery'] == true,
     );
   }
 }
@@ -594,4 +711,93 @@ double activeDaysBetween(
     d = Dates.addDays(d, 1);
   }
   return n.toDouble();
+}
+
+// ---------------------------------------------------------------------------
+// Estensione: il prossimo traguardo
+// ---------------------------------------------------------------------------
+
+/// Unita' in cui lo sforzo segue il rapporto tra arrivo e partenza (raddoppi,
+/// percentuali) e non la differenza.
+const Set<GoalUnit> ratioUnits = {
+  GoalUnit.sprint,
+  GoalUnit.duration,
+  GoalUnit.distance,
+  GoalUnit.reps,
+};
+
+/// Rapporto massimo per un tratto di maestria in salita (mai piu' del doppio)
+/// e minimo in discesa (mai sotto la meta').
+const double extendMaxRatio = 2.0;
+
+/// Se il tratto e' durato meno di questa quota della durata prevista
+/// dall'unita', era troppo facile: il prossimo chiede [extendHarder] volte
+/// lo sforzo. *Tarabili.*
+const double extendEasyShare = 0.5;
+const double extendHarder = 1.25;
+
+/// Il prossimo traguardo suggerito per estendere [g], partendo da [current]
+/// (il valore di oggi, che puo' aver superato l'arrivo) dopo [activeDays]
+/// giorni attivi spesi sul tratto concluso. Chiede lo stesso sforzo del
+/// tratto concluso, o di piu' se e' stato troppo facile: stessa differenza
+/// per le unita' lineari, stesso rapporto per quelle a raddoppi. null se non
+/// c'e' un passo sensato (es. gia' 7 volte a settimana).
+double? suggestExtension(Goal g, double current, double activeDays) {
+  final dir = g.descending ? -1.0 : 1.0;
+  final base = (current - g.target) * dir > 0 ? current : g.target;
+  final span = (g.target - g.start).abs();
+  if (span == 0) return null;
+  final prior = priorDays(g.unit, g.start, g.target);
+  final expected = prior == null ? null : math.sqrt(prior.lo * prior.hi);
+  final harder = expected != null && activeDays < expected * extendEasyShare
+      ? extendHarder
+      : 1.0;
+  double next;
+  if (ratioUnits.contains(g.unit) && g.start > 0 && g.target > 0) {
+    var r = math.pow(g.target / g.start, harder).toDouble();
+    r = g.descending
+        ? r.clamp(1 / extendMaxRatio, 1.0)
+        : r.clamp(1.0, extendMaxRatio);
+    next = base * r;
+  } else if (ratioUnits.contains(g.unit) && !g.descending) {
+    // Partenza da zero: il rapporto non si legge, al massimo un raddoppio.
+    next = math.min(base + span * harder, base * extendMaxRatio);
+  } else {
+    next = base + dir * span * harder;
+  }
+  if (g.unit == GoalUnit.perWeek) next = math.min(next, 7);
+  final gr = stepGranularity(g);
+  next = roundTo(next, gr);
+  if ((next - base) * dir < gr - 1e-9) {
+    next = base + dir * gr;
+    if (g.unit == GoalUnit.perWeek && next > 7) return null;
+  }
+  // Pesi, tempi e distanze non scendono a zero o sotto.
+  if (g.descending &&
+      next <= 0 &&
+      g.unit != GoalUnit.eur &&
+      g.unit != GoalUnit.custom) {
+    return null;
+  }
+  return next;
+}
+
+/// Il nuovo traguardo [target] chiede almeno lo sforzo di [suggested]? Allora
+/// e' un livello di maestria.
+bool isMasteryTarget(Goal g, double target, double? suggested) {
+  if (suggested == null) return false;
+  final dir = g.descending ? -1.0 : 1.0;
+  return (target - suggested) * dir >= -1e-9;
+}
+
+/// Durata stimata del nuovo tratto: quella del tratto concluso, scalata con
+/// la distanza da percorrere rispetto al suggerimento. Tra 2 settimane e 10
+/// anni.
+double extensionHorizon(
+    double prevDays, double from, double target, double? suggested) {
+  var h = math.max(prevDays, 14.0);
+  if (suggested != null && (suggested - from).abs() > 1e-9) {
+    h *= (target - from).abs() / (suggested - from).abs();
+  }
+  return h.clamp(14.0, 3650.0).toDouble();
 }

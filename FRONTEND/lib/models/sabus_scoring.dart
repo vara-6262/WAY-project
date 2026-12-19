@@ -128,6 +128,11 @@ extension SabusScoring on AppData {
   static const double absEndK = 3.0; // fine astinenza a ~absEndK * tau
   // Ruggine (trascuramento): tarabili.
   static const double rustGrowK = 0.3; // crescita asintotica per occorrenza mancata
+  // Mantenimento: ogni requisito violato pesa 1, piu' [rustClauseAgeK] per
+  // ogni livello di anzianita' (i requisiti piu' vecchi pesano di piu'),
+  // fino a [rustClauseAgeCap] livelli. I pesi si sommano.
+  static const double rustClauseAgeK = 0.5;
+  static const int rustClauseAgeCap = 4;
   static const double rustRepairK = 0.3; // riparazione lineare per occorrenza riuscita
   static const int rustRepairRun = 2; // completamenti CONSECUTIVI prima che la riparazione parta
   static const int rustWindowDays = 60; // finestra di fold dello storico
@@ -252,7 +257,7 @@ extension SabusScoring on AppData {
     var overN = 0;
     for (var i = 0; i < 400 && scheduled < window; i++) {
       if (floor != null && day.isBefore(Dates.dayOf(floor))) break;
-      if (appliesOn(t, day)) {
+      if (scheduledOn(t, day)) {
         scheduled++;
         if (taskCounts(t, day)) {
           counted++;
@@ -437,7 +442,7 @@ extension SabusScoring on AppData {
     var day = Dates.today();
     for (var i = 0; i < 400 && out.length < max; i++) {
       if (floor != null && day.isBefore(Dates.dayOf(floor))) break;
-      if (wasPresent(day) && inScopeOn(t, day) && appliesOn(t, day)) {
+      if (wasPresent(day) && inScopeOn(t, day) && scheduledOn(t, day)) {
         if (taskCounts(t, day)) {
           out.add(day);
         } else if (i != 0) {
@@ -571,16 +576,20 @@ extension SabusScoring on AppData {
   /// Vale solo per complete/measure (gli altri tipi falliscono con regole loro).
   /// Codipendente: passata solo se il trigger e' stato fatto e il tempo e'
   /// scaduto. Timeframe fisso: ora oltre l'orario di fine.
-  bool windowPassedToday(Task t) {
+  bool windowPassedToday(Task t, [int depth = 0]) {
     if (t.kind != TaskKind.complete && t.kind != TaskKind.measure) return false;
     final today = Dates.today();
-    if (!appliesOn(t, today)) return false;
+    if (!scheduledOn(t, today)) return false;
     if (taskCounts(t, today)) return false;
     if (t.isCodependent) {
       final trig = t.triggerId;
       if (trig == null) return false;
-      final w = windowNow(t);
-      return !w.open && doneMinute(trig, today) != null;
+      if (doneMinute(trig, today) != null) return !windowNow(t).open;
+      // Trigger non fatto: la finestra non si aprira' piu' quando e' passata
+      // la finestra del trigger stesso (se ne ha una). Altrimenti si chiude a
+      // fine giornata e la mancata entra col fold di domani.
+      final tt = taskById(trig);
+      return tt != null && depth < 8 && windowPassedToday(tt, depth + 1);
     }
     final now = DateTime.now();
     return now.hour * 60 + now.minute >= t.endMin;
@@ -679,7 +688,7 @@ extension SabusScoring on AppData {
   /// percentuale: una codipendente non e' un dovere nuovo che spunta quando
   /// checki il trigger, c'era gia' da inizio giornata, quindi deve contare
   /// fin dall'inizio (checkare il trigger fa salire la %, non scendere).
-  bool scheduledOn(Task t, DateTime day) {
+  bool scheduledOn(Task t, DateTime day, [int depth = 0]) {
     // Boostate: mai "in programma" prima che accadano (fuori dal denominatore
     // finche' non le registri). Un mese senza uscite non pesa sulla %.
     if (t.isRecord ||
@@ -692,7 +701,14 @@ extension SabusScoring on AppData {
     if (trig == null) return true;
     final tt = taskById(trig);
     if (tt == null) return true;
-    return existsOn(tt, day); // il trigger e' previsto quel giorno (non serve fatto)
+    // Trigger archiviato: la finestra non puo' piu' aprirsi, la codipendente
+    // resta neutra (non deve arrugginire per una cosa impossibile).
+    if (tt.archived) return false;
+    // Il trigger e' previsto quel giorno (non serve fatto): esiste ed e' a
+    // sua volta in programma (nei suoi giorni; se e' un'occasione, solo
+    // quando accade). Guardia di profondita' contro catene cicliche.
+    if (!existsOn(tt, day)) return false;
+    return depth >= 8 ? true : scheduledOn(tt, day, depth + 1);
   }
 
   /// Stato della finestra di codipendenza ADESSO (solo per oggi, uso live UI).
@@ -801,7 +817,7 @@ extension SabusScoring on AppData {
         day = Dates.addDays(day, -1);
         continue;
       }
-      if (inScopeOn(t, day) && appliesOn(t, day)) {
+      if (inScopeOn(t, day) && scheduledOn(t, day)) {
         if (taskCounts(t, day)) {
           streak++;
         } else {
@@ -1060,8 +1076,63 @@ extension SabusScoring on AppData {
     // Fuori scope (ambiente non attivo quel giorno) = neutro.
     if (!inScopeOn(t, day)) return null;
     if (t.kind == TaskKind.abstinence) return taskCounts(t, day);
-    if (!appliesOn(t, day)) return null;
+    // [scheduledOn], non [appliesOn]: una codipendente il cui trigger e' stato
+    // saltato e' comunque mancata (non neutra), come gia' nella percentuale.
+    if (!scheduledOn(t, day)) return null;
     return taskCounts(t, day);
+  }
+
+  /// Un passo di crescita della ruggine per un'occorrenza mancata di gravita'
+  /// [severity]: con 1 e' il passo base ([rustGrowK]); una gravita' S vale
+  /// come S mancate base in fila, quindi resta asintotica verso 1.
+  static double rustGrow(double r, double severity) {
+    final g = 1 - math.pow(1 - rustGrowK, severity).toDouble();
+    return (r + (1 - r) * g).clamp(0.0, 1.0);
+  }
+
+  /// Peso di un requisito violato in base alla sua anzianita' in livelli.
+  static double clauseWeight(int age) =>
+      1 + rustClauseAgeK * age.clamp(0, rustClauseAgeCap);
+
+  /// Gravita' di un'occorrenza mancata: 1 per tutte le task, tranne il
+  /// mantenimento, dove e' la somma dei pesi dei requisiti violati (piu'
+  /// requisiti = piu' ruggine; quelli dei livelli bassi pesano di piu').
+  /// Settimanale: basta UN giorno intatto (logica OR), quindi la settimana
+  /// fallisce solo se tutti i giorni attivi sono infranti, e conta il giorno
+  /// MIGLIORE (quello con la gravita' piu' bassa).
+  double missSeverity(Task t, DateTime day) {
+    if (t.kind != TaskKind.maintenance) return 1;
+    if (t.period == DomainPeriod.weekly) {
+      final monday = Dates.mondayOf(day);
+      double? best;
+      for (var i = 0; i < 7; i++) {
+        final d = Dates.addDays(monday, i);
+        if (d.isAfter(day)) break;
+        if (!t.configOn(d).activeOn(d)) continue;
+        final s = _dayClauseSeverity(t, d);
+        if (s > 0 && (best == null || s < best)) best = s;
+      }
+      return best ?? 1;
+    }
+    final s = _dayClauseSeverity(t, day);
+    return s > 0 ? s : 1;
+  }
+
+  /// Somma dei pesi dei requisiti violati in [day] (0 se nessuno).
+  double _dayClauseSeverity(Task t, DateTime day) {
+    final mask = valueOf(t, day).toInt();
+    if (mask == 0) return 0;
+    final ages = t.criteriaAgeOn(day);
+    var s = 0.0;
+    var counted = false;
+    for (var i = 0; i < ages.length; i++) {
+      if ((mask & (1 << i)) != 0) {
+        s += clauseWeight(ages[i]);
+        counted = true;
+      }
+    }
+    // Infranta senza requisiti riconoscibili: vale come una mancata base.
+    return counted ? s : 1;
   }
 
   /// La task settimanale e' stata in scope almeno un giorno della settimana?
@@ -1108,7 +1179,7 @@ extension SabusScoring on AppData {
           }
         } else {
           run = 0;
-          r = (r + (1 - r) * rustGrowK).clamp(0.0, 1.0);
+          r = rustGrow(r, missSeverity(t, day));
         }
       }
       day = Dates.addDays(day, 1);
@@ -1130,10 +1201,10 @@ extension SabusScoring on AppData {
       }
     } else if (wasPresent(today) &&
         inScopeOn(t, today) &&
-        appliesOn(t, today) &&
+        scheduledOn(t, today) &&
         !taskCounts(t, today) &&
         windowPassedToday(t)) {
-      r = r + (1 - r) * rustGrowK;
+      r = rustGrow(r, missSeverity(t, today));
     }
     return r.clamp(0.0, 1.0);
   }

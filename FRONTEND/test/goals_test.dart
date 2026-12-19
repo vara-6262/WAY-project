@@ -413,6 +413,62 @@ void main() {
     });
   });
 
+  group('estensione', () {
+    test('unita lineari: stessa differenza', () {
+      final g = _goal(unit: GoalUnit.kg, start: 85, target: 80);
+      // 5 kg in 150 giorni: nella forchetta, stesso sforzo.
+      expect(suggestExtension(g, 80, 150), 75);
+      // Gia' sotto l'arrivo: si parte da li'.
+      expect(suggestExtension(g, 79, 150), 74);
+    });
+
+    test('troppo facile: il prossimo tratto chiede di piu', () {
+      final g = _goal(unit: GoalUnit.kg, start: 85, target: 80);
+      expect(suggestExtension(g, 80, 10), 74); // 5 x 1,25 = 6,25 -> 73,75 -> 74
+    });
+
+    test('unita a raddoppi: stesso rapporto, al massimo il doppio', () {
+      final g = _goal(unit: GoalUnit.duration, start: 2, target: 3);
+      expect(suggestExtension(g, 3, 200), 4.5);
+      final big = _goal(unit: GoalUnit.reps, start: 2, target: 10);
+      expect(suggestExtension(big, 10, 2000), 20);
+    });
+
+    test('volte a settimana: mai oltre 7', () {
+      final g = _goal(unit: GoalUnit.perWeek, start: 3, target: 7);
+      expect(suggestExtension(g, 7, 100), isNull);
+      final h = _goal(unit: GoalUnit.perWeek, start: 2, target: 5);
+      expect(suggestExtension(h, 5, 200), 7);
+    });
+
+    test('maestria: almeno lo sforzo suggerito', () {
+      final g = _goal(unit: GoalUnit.kg, start: 85, target: 80);
+      expect(isMasteryTarget(g, 75, 75), isTrue);
+      expect(isMasteryTarget(g, 74, 75), isTrue);
+      expect(isMasteryTarget(g, 77, 75), isFalse);
+      expect(isMasteryTarget(g, 74, null), isFalse);
+    });
+
+    test('un obiettivo esteso si serializza con i tratti', () {
+      final g = _goal(unit: GoalUnit.kg, start: 85, target: 80)
+          .copyWith(status: GoalStatus.completed, reachedOn: _k(0));
+      final e = g.extended(
+          from: 80,
+          newTarget: 75,
+          on: Dates.today(),
+          horizon: 120,
+          mastery: true);
+      final back = Goal.fromJson(e.toJson());
+      expect(back.legs.single.start, 85);
+      expect(back.legs.single.target, 80);
+      expect(back.mastery, isTrue);
+      expect(back.level, 2);
+      expect(back.originStart, 85);
+      expect(back.start, 80);
+      expect(back.horizonDays, 120);
+    });
+  });
+
   group('azioni', () {
     test('crea, rileva, festeggia e raggiunge', () async {
       final c = await _container();
@@ -429,9 +485,69 @@ void main() {
       r = n.addGoalReading(id, 5.5);
       expect(r.reached, isTrue);
       final d = c.read(appProvider);
-      expect(d.goalById(id)!.status, GoalStatus.reached);
+      // Al traguardo l'utente sceglie: archiviare o estendere.
+      expect(d.goalById(id)!.status, GoalStatus.completed);
+      expect(d.goalsAwaitingChoice.single.id, id);
       expect(d.badges.containsKey('goal:$id'), isTrue);
-      expect(d.reachedGoals.single.id, id);
+      expect(d.reachedGoals, isEmpty);
+      n.archiveGoal(id);
+      final a = c.read(appProvider);
+      expect(a.goalById(id)!.status, GoalStatus.reached);
+      expect(a.goalsAwaitingChoice, isEmpty);
+      expect(a.reachedGoals.single.id, id);
+    });
+
+    test('estendere: nuovo traguardo, nuove tappe, stella di maestria',
+        () async {
+      final c = await _container();
+      final n = c.read(appProvider.notifier);
+      final id = n.createGoal(
+          name: 'Correre', unit: GoalUnit.distance, start: 2, target: 5);
+      n.addGoalReading(id, 5);
+      var d = c.read(appProvider);
+      final g = d.goalById(id)!;
+      expect(g.awaitingChoice, isTrue);
+      // Stesso sforzo a raddoppi, finito in fretta: piu' difficile, ma mai
+      // oltre il doppio.
+      final s = d.goalExtensionSuggestion(g)!;
+      expect(s, 10);
+      expect(n.extendGoal(id, 4), isFalse); // non va oltre il valore attuale
+      expect(n.extendGoal(id, s), isTrue);
+      d = c.read(appProvider);
+      var e = d.goalById(id)!;
+      expect(e.active, isTrue);
+      expect(e.start, 5);
+      expect(e.target, s);
+      expect(e.level, 2);
+      expect(e.mastery, isTrue);
+      expect(e.legs.single.target, 5);
+      expect(e.collecting, isFalse); // le tappe si vedono subito
+      expect(d.goalRoadmap(e).where((x) => !x.reached), isNotEmpty);
+      expect(e.readings, isNotEmpty); // lo storico resta
+      n.addGoalReading(id, s);
+      d = c.read(appProvider);
+      e = d.goalById(id)!;
+      expect(e.awaitingChoice, isTrue);
+      expect(e.masteryStars, 1);
+      expect(d.badges.containsKey('mastery:$id:1'), isTrue);
+      expect(d.badges.containsKey('goal:$id'), isTrue);
+    });
+
+    test('estendere con un traguardo piu facile: niente stella', () async {
+      final c = await _container();
+      final n = c.read(appProvider.notifier);
+      final id =
+          n.createGoal(name: 'Esami', unit: GoalUnit.cfu, start: 0, target: 30);
+      n.addGoalReading(id, 30);
+      n.archiveGoal(id);
+      expect(n.extendGoal(id, 36), isTrue);
+      var e = c.read(appProvider).goalById(id)!;
+      expect(e.mastery, isFalse);
+      n.addGoalReading(id, 36);
+      final d = c.read(appProvider);
+      e = d.goalById(id)!;
+      expect(e.masteryStars, 0);
+      expect(d.badges.containsKey('goal:$id:2'), isTrue);
     });
 
     test('collega, scollega e trascina una task nel tracker', () async {

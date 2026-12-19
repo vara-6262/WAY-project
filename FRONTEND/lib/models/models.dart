@@ -132,7 +132,17 @@ class Task {
     this.companionOf,
     this.companionLevel = 0,
     this.boost = TaskBoost.none,
+    this.variantOf,
   });
+
+  /// Variante: id della task principale di cui questa e' una variante (stessa
+  /// abitudine, pensata per un altro ambiente: es. "Pulizie" di casa e
+  /// dell'ufficio). Ogni variante resta una task a se' (livello, ruggine,
+  /// storico propri); il legame serve solo a mostrarle insieme nella lista
+  /// Task. null = task principale o task senza varianti.
+  final String? variantOf;
+
+  bool get isVariant => variantOf != null;
 
   /// Meccanica speciale (task boostata), vedi [TaskBoost].
   final TaskBoost boost;
@@ -299,6 +309,8 @@ class Task {
     int? companionLevel,
     bool clearCompanion = false,
     TaskBoost? boost,
+    String? variantOf,
+    bool clearVariant = false,
   }) {
     return Task(
       id: id,
@@ -338,6 +350,7 @@ class Task {
       companionLevel:
           clearCompanion ? 0 : (companionLevel ?? this.companionLevel),
       boost: boost ?? this.boost,
+      variantOf: clearVariant ? null : (variantOf ?? this.variantOf),
     );
   }
 
@@ -375,6 +388,7 @@ class Task {
         'companionOf': companionOf,
         'companionLevel': companionLevel,
         if (boost != TaskBoost.none) 'boost': boost.name,
+        if (variantOf != null) 'variantOf': variantOf,
       };
 
   factory Task.fromJson(Map<String, dynamic> j) => Task(
@@ -442,6 +456,7 @@ class Task {
           (b) => b.name == j['boost'],
           orElse: () => TaskBoost.none,
         ),
+        variantOf: j['variantOf'] as String?,
       );
 
   // --- Storico livelli ------------------------------------------------------
@@ -501,6 +516,48 @@ class Task {
       if (u != null && k.compareTo(u) < 0) return restoredFrom(levelHistory[i]);
     }
     return this;
+  }
+
+  /// Indice della configurazione valida in [day] nella pila dei livelli:
+  /// 0..levelHistory.length-1 = snapshot storici, levelHistory.length = la
+  /// configurazione attuale. Stessa logica di [configOn].
+  int configIndexOn(DateTime day) {
+    if (levelHistory.isEmpty) return 0;
+    final k = Dates.key(day);
+    final last = _snapshotUntil(levelHistory.length - 1);
+    if (last == null || k.compareTo(last) >= 0) return levelHistory.length;
+    for (var i = 0; i < levelHistory.length; i++) {
+      final u = _snapshotUntil(i);
+      if (u != null && k.compareTo(u) < 0) return i;
+    }
+    return levelHistory.length;
+  }
+
+  /// Anzianita' (in livelli) di ogni requisito della configurazione valida in
+  /// [day]: 0 = introdotto proprio a quel livello, n = presente senza
+  /// interruzioni negli n livelli precedenti. I requisiti si riconoscono dal
+  /// testo (l'upgrade li rigenera con id nuovi), ignorando maiuscole e spazi.
+  List<int> criteriaAgeOn(DateTime day) {
+    final k = configIndexOn(day);
+    String norm(String s) => s.trim().toLowerCase();
+    Set<String> textsAt(int i) => i == levelHistory.length
+        ? {for (final c in criteria) norm(c.text)}
+        : {
+            for (final j in (levelHistory[i]['criteria'] as List? ?? const []))
+              norm(((j as Map)['text'] as String?) ?? ''),
+          };
+    final cur = k == levelHistory.length ? this : restoredFrom(levelHistory[k]);
+    return [
+      for (final c in cur.criteria)
+        () {
+          final t = norm(c.text);
+          var age = 0;
+          for (var i = k - 1; i >= 0 && textsAt(i).contains(t); i--) {
+            age++;
+          }
+          return age;
+        }(),
+    ];
   }
 
   /// Configurazione sostituita proprio in [day] (il giorno dell'upgrade), se
