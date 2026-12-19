@@ -70,7 +70,8 @@ final prefsProvider = Provider<SharedPreferences>(
   (ref) => throw UnimplementedError('prefsProvider va sovrascritto in main()'),
 );
 final bootstrapProvider = Provider<Bootstrap>(
-  (ref) => throw UnimplementedError('bootstrapProvider va sovrascritto in main()'),
+  (ref) =>
+      throw UnimplementedError('bootstrapProvider va sovrascritto in main()'),
 );
 
 final modeProvider =
@@ -208,8 +209,8 @@ class AppController extends Notifier<AppData> {
   bool importState(String raw) {
     try {
       final j = jsonDecode(raw) as Map<String, dynamic>;
-      final data = _migrateImported(
-          AppData.fromJson(j['data'] as Map<String, dynamic>));
+      final data =
+          _migrateImported(AppData.fromJson(j['data'] as Map<String, dynamic>));
       _write(data);
       return true;
     } catch (_) {
@@ -473,10 +474,7 @@ class AppController extends Notifier<AppData> {
     _write(state.copyWith(
       tasks: [
         for (final t in state.tasks)
-          if (drop.contains(t.id))
-            t.copyWith(clearCompanion: true)
-          else
-            t,
+          if (drop.contains(t.id)) t.copyWith(clearCompanion: true) else t,
       ],
       coreIds: state.coreIds.where((id) => !drop.contains(id)).toList(),
       places: [
@@ -518,7 +516,6 @@ class AppController extends Notifier<AppData> {
       name: name,
       iconKey: iconKey ?? t.iconKey,
       criteria: _mkCriteria(requirements),
-
       kind: kind ?? t.kind,
       target: target ?? t.target,
       reward: reward ?? t.reward,
@@ -554,14 +551,14 @@ class AppController extends Notifier<AppData> {
     }
     final snap = hist.removeLast();
     final r = t.restoredFrom(snap).copyWith(
-      level: t.level - 1,
-      fail: 0,
-      streakSince: Dates.today(),
-      editableUntil: DateTime.now().add(const Duration(hours: 12)),
-      levelHistory: hist,
-      rust: 0,
-      rustSince: Dates.today(), // foglio pulito: il fold riparte da oggi
-    );
+          level: t.level - 1,
+          fail: 0,
+          streakSince: Dates.today(),
+          editableUntil: DateTime.now().add(const Duration(hours: 12)),
+          levelHistory: hist,
+          rust: 0,
+          rustSince: Dates.today(), // foglio pulito: il fold riparte da oggi
+        );
     updateTask(r);
   }
 
@@ -735,7 +732,8 @@ class AppController extends Notifier<AppData> {
   void updateTask(Task task) => _write(
         state.copyWith(
           tasks: [
-            for (final t in state.tasks) if (t.id == task.id) task else t,
+            for (final t in state.tasks)
+              if (t.id == task.id) task else t,
           ],
         ),
       );
@@ -746,7 +744,8 @@ class AppController extends Notifier<AppData> {
           coreIds: state.coreIds.where((id) => id != taskId).toList(),
           places: [
             for (final p in state.places)
-              p.copyWith(taskIds: p.taskIds.where((id) => id != taskId).toList()),
+              p.copyWith(
+                  taskIds: p.taskIds.where((id) => id != taskId).toList()),
           ],
         ),
       );
@@ -764,8 +763,9 @@ class AppController extends Notifier<AppData> {
         ),
       );
 
-  void toggleCore(String taskId) =>
-      state.coreIds.contains(taskId) ? removeFromCore(taskId) : addToCore(taskId);
+  void toggleCore(String taskId) => state.coreIds.contains(taskId)
+      ? removeFromCore(taskId)
+      : addToCore(taskId);
 
   // --- Ambienti -------------------------------------------------------------
 
@@ -797,7 +797,8 @@ class AppController extends Notifier<AppData> {
   void updatePlace(Place place) => _write(
         state.copyWith(
           places: [
-            for (final p in state.places) if (p.id == place.id) place else p,
+            for (final p in state.places)
+              if (p.id == place.id) place else p,
           ],
         ),
       );
@@ -864,13 +865,10 @@ class AppController extends Notifier<AppData> {
         editableUntil: editUntil,
       ));
     }
-    _write(state
-        .copyWith(
-          tasks: [...state.tasks, ...newTasks],
-          pausedPackIds:
-              state.pausedPackIds.where((id) => id != pack.id).toSet(),
-        )
-        .linkAnchors());
+    _write(state.copyWith(
+      tasks: [...state.tasks, ...newTasks],
+      pausedPackIds: state.pausedPackIds.where((id) => id != pack.id).toSet(),
+    ).linkAnchors());
   }
 
   /// Rimuove un pack. Un'ancora che serve ancora a un altro pack non sparisce:
@@ -878,7 +876,8 @@ class AppController extends Notifier<AppData> {
   void removePack(String packId) {
     final heir = <String, String>{}; // id ancora -> pack che la eredita
     for (final t in state.tasks) {
-      if (t.packId == null || t.packId == packId || t.triggerId == null) continue;
+      if (t.packId == null || t.packId == packId || t.triggerId == null)
+        continue;
       final trig = state.taskById(t.triggerId!);
       if (trig != null && trig.packId == packId) heir[trig.id] = t.packId!;
     }
@@ -977,8 +976,8 @@ class AppController extends Notifier<AppData> {
       ],
       badges: {
         ...state.badges,
-        'branch:${branch.id}': state.badges['branch:${branch.id}'] ??
-            Dates.key(today),
+        'branch:${branch.id}':
+            state.badges['branch:${branch.id}'] ?? Dates.key(today),
       },
     ).linkAnchors());
   }
@@ -1055,8 +1054,8 @@ class AppController extends Notifier<AppData> {
   }
 
   /// Toglie l'obiettivo. Le task restano: perdono solo il collegamento.
-  void removeGoal(String goalId) => _write(state.copyWith(
-      goals: state.goals.where((x) => x.id != goalId).toList()));
+  void removeGoal(String goalId) => _write(
+      state.copyWith(goals: state.goals.where((x) => x.id != goalId).toList()));
 
   /// Rilevazione del tracker (una per giorno: la nuova sostituisce).
   /// Restituisce cosa festeggiare.
@@ -1084,9 +1083,37 @@ class AppController extends Notifier<AppData> {
     return (
       progress: (v - before) * dir > 0,
       milestone: after.reached.length > steps,
-      reached: after.status == GoalStatus.reached &&
-          g.status != GoalStatus.reached,
+      reached: after.awaitingChoice && !g.awaitingChoice,
     );
+  }
+
+  /// Obiettivo raggiunto: va nella collezione degli obiettivi raggiunti.
+  void archiveGoal(String goalId) {
+    final g = state.goalById(goalId);
+    if (g == null || g.active) return;
+    _replaceGoal(g.copyWith(status: GoalStatus.reached));
+  }
+
+  /// Obiettivo raggiunto: riparte con un nuovo traguardo e nuove tappe. Se
+  /// il traguardo chiede almeno lo sforzo suggerito dall'app, il tratto e' un
+  /// livello di maestria e al traguardo vale una stella. Restituisce false
+  /// se il traguardo non va oltre il valore attuale.
+  bool extendGoal(String goalId, double newTarget) {
+    final g = state.goalById(goalId);
+    if (g == null || g.active) return false;
+    final from = state.goalExtensionBase(g);
+    final dir = g.descending ? -1 : 1;
+    if ((newTarget - from) * dir <= 0) return false;
+    final suggested = state.goalExtensionSuggestion(g);
+    _replaceGoal(g.extended(
+      from: from,
+      newTarget: newTarget,
+      on: Dates.today(),
+      horizon:
+          extensionHorizon(state.goalLegDays(g), from, newTarget, suggested),
+      mastery: isMasteryTarget(g, newTarget, suggested),
+    ));
+    return true;
   }
 
   void linkTaskToGoal(String goalId, String taskId) {
@@ -1113,9 +1140,8 @@ class AppController extends Notifier<AppData> {
         ? g.copyWith(clearSource: true)
         : g.copyWith(
             sourceTaskId: taskId,
-            taskIds: g.taskIds.contains(taskId)
-                ? g.taskIds
-                : [...g.taskIds, taskId],
+            taskIds:
+                g.taskIds.contains(taskId) ? g.taskIds : [...g.taskIds, taskId],
           ));
   }
 
@@ -1138,8 +1164,8 @@ class AppController extends Notifier<AppData> {
         for (final p in state.pauses) p.copyWith(acknowledged: true),
       ]));
 
-  void markRecapSeen() => _write(state.copyWith(
-      recapSeenWeek: Dates.key(state.lastClosedMonday)));
+  void markRecapSeen() =>
+      _write(state.copyWith(recapSeenWeek: Dates.key(state.lastClosedMonday)));
 
   /// Wrapped aperto: spegne il pallino del profilo per quel periodo.
   void markWrappedSeen(String key) {
@@ -1153,12 +1179,15 @@ class AppController extends Notifier<AppData> {
     final when = day ?? DateTime.now();
     final key = Dates.key(when);
     final v = value < 0 ? 0.0 : value;
-    final log = {for (final e in state.log.entries) e.key: {...e.value}};
+    final log = {
+      for (final e in state.log.entries) e.key: {...e.value}
+    };
     final entry = log.putIfAbsent(key, () => <String, double>{});
     final old = entry[task.id] ?? 0.0;
     entry[task.id] = v;
 
-    final isTrig = task.kind == TaskKind.complete || task.kind == TaskKind.measure;
+    final isTrig =
+        task.kind == TaskKind.complete || task.kind == TaskKind.measure;
     bool trigDone(double x) =>
         task.kind == TaskKind.complete ? x > 0 : x >= task.target;
     final wasDone = isTrig && trigDone(old);
@@ -1179,7 +1208,9 @@ class AppController extends Notifier<AppData> {
     var doneAt = state.doneAt;
     if (isTrig && isDone) {
       final isToday = key == Dates.key(Dates.today());
-      final map = {for (final e in state.doneAt.entries) e.key: {...e.value}};
+      final map = {
+        for (final e in state.doneAt.entries) e.key: {...e.value}
+      };
       final dayMap = map.putIfAbsent(key, () => <String, int>{});
       dayMap[task.id] ??=
           isToday ? DateTime.now().hour * 60 + DateTime.now().minute : 0;
@@ -1219,8 +1250,8 @@ class AppController extends Notifier<AppData> {
   /// passata la mezzanotte) e ricalcola finestre e ruggine dell'ora attuale.
   void refresh() {
     // Rientro in app (resume, mezzanotte): rileva l'inattivita' (spec 16).
-    final next = _consolidate(state.withInactivityDetected())
-        .withWeekRecordBadges();
+    final next =
+        _consolidate(state.withInactivityDetected()).withWeekRecordBadges();
     if (!identical(next, state)) {
       _write(next);
     } else {
@@ -1240,8 +1271,8 @@ class AppController extends Notifier<AppData> {
 
   // --- Primo utilizzo -------------------------------------------------------
 
-  void setStage(OnboardingStage stage) =>
-      _write(state.copyWith(onboarding: state.onboarding.copyWith(stage: stage)));
+  void setStage(OnboardingStage stage) => _write(
+      state.copyWith(onboarding: state.onboarding.copyWith(stage: stage)));
 
   void finishOnboarding() =>
       _write(state.copyWith(onboarding: OnboardingState.finished));
@@ -1249,16 +1280,15 @@ class AppController extends Notifier<AppData> {
   /// Debug: rigioca il tutorial da capo (richiede modalita' zero per comparire).
   void restartOnboarding() =>
       _write(state.copyWith(onboarding: OnboardingState.start));
-
 }
-
 
 /// Palette dell'app: un solo tema (neon), niente piu' cambio tema.
 final themeProvider = Provider<WayColors>((ref) => WayColors.dark);
 
 /// Servizio notifiche (istanza inizializzata in main).
 final notificationsProvider = Provider<NotificationService>(
-  (ref) => throw UnimplementedError('notificationsProvider va sovrascritto in main()'),
+  (ref) => throw UnimplementedError(
+      'notificationsProvider va sovrascritto in main()'),
 );
 
 /// Filtro selezionato nella Home (sessione, non persistito).

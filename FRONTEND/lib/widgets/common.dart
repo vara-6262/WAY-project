@@ -164,9 +164,13 @@ class PrimaryButton extends StatelessWidget {
                   Icon(icon, size: 18, color: fg),
                   const SizedBox(width: 8),
                 ],
-                Text(
-                  label,
-                  style: WayFonts.ui(size: 14, weight: FontWeight.w600, color: fg),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: WayFonts.ui(size: 14, weight: FontWeight.w600, color: fg),
+                  ),
                 ),
               ],
             ),

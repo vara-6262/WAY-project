@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:way/data/dates.dart';
+import 'package:way/models/goal_engine.dart';
 import 'package:way/models/goals.dart';
 import 'package:way/data/seed.dart';
 import 'package:way/l10n/strings.dart';
@@ -87,6 +88,32 @@ void main() {
     }
     await tester.pumpWidget(_wrap(c, const TrackerScreen()));
     await tester.pump();
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('traguardo: archivia o estendi', (tester) async {
+    _phone(tester);
+    final c = await _container();
+    final n = c.read(appProvider.notifier);
+    final id = n.createGoal(
+        name: 'Corsa lunga', unit: GoalUnit.distance, start: 2, target: 5);
+    n.addGoalReading(id, 5);
+    await tester.pumpWidget(_wrap(c, const GoalsScreen()));
+    await tester.pump();
+    expect(find.text('TRAGUARDO RAGGIUNTO'), findsOneWidget);
+    await tester.tap(find.text('Estendi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Estendi “Corsa lunga”'), findsOneWidget);
+    expect(find.textContaining('Livello di maestria'), findsOneWidget);
+    await tester.tap(find.text('Estendi').last);
+    await tester.pumpAndSettle();
+    final g = c.read(appProvider).goalById(id)!;
+    expect(g.active, isTrue);
+    expect(g.level, 2);
+    await tester.pumpWidget(_wrap(c, GoalPage(goalId: id)));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Livello 2'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 3));
   });
