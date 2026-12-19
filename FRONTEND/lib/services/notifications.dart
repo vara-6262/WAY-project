@@ -169,19 +169,32 @@ class NotificationService {
           if (weeklyDone.contains(wk)) continue;
           weeklyDone.add(wk);
         }
-        final a = DateTime(day.year, day.month, day.day, 0, t.startMin);
+        // Codipendente: la finestra non e' l'orario fisso (0-23 di default)
+        // ma quella che si apre quando si fa il trigger. Finche' il trigger
+        // non e' fatto non si sa quando aprira' ne' quando scadra', e se la
+        // finestra e' gia' persa (task fallita) non c'e' piu' nulla da
+        // ricordare: prima partiva comunque "scade tra 30/10 minuti" a fine
+        // giornata, anche a task gia' fallita. scheduleFor gira a ogni
+        // cambio di stato, quindi checkare il trigger riprogramma gli avvisi.
+        final codepWindow = t.isCodependent ? _codepWindow(data, t, day) : null;
+        if (t.isCodependent && codepWindow == null) continue;
+        final a = codepWindow?.open ??
+            DateTime(day.year, day.month, day.day, 0, t.startMin);
 
         switch (t.kind) {
           case TaskKind.complete:
           case TaskKind.measure:
             // Niente promemoria se la task e' gia' completata oggi.
             if (isToday && data.percentOf(t, day) >= 100) continue;
-            if (a.isAfter(now)) {
+            // Codipendente: la finestra si apre quando checki il trigger,
+            // niente "è il momento" (lo sai gia').
+            if (codepWindow == null && a.isAfter(now)) {
               (startMsgs[a] ??= <String>[]).add('${t.name}: è il momento');
             }
             // Scadenza = ora di fine finestra. Due avvisi: 30 e 10 minuti
             // prima (prima esisteva solo quello dei 30, e quello dei 10 no).
-            final deadline = DateTime(day.year, day.month, day.day, 0, t.endMin);
+            final deadline = codepWindow?.close ??
+                DateTime(day.year, day.month, day.day, 0, t.endMin);
             final st = data.derivedStreak(t);
             final streak = st >= 3 ? ' · non perdere la streak di $st giorni' : '';
             for (final m in const [30, 10]) {
@@ -239,6 +252,26 @@ class NotificationService {
 
     out.sort((a, b) => a.when.compareTo(b.when));
     return out;
+  }
+
+  /// Finestra REALE di una codipendente in [day], o null se non c'e' nulla
+  /// da ricordare: giorni futuri (il trigger non e' ancora fatto), trigger
+  /// non fatto oggi, task fuori programma, o finestra gia' persa (fallita).
+  /// [open] = minuto in cui e' stato fatto il trigger; [close] = fine della
+  /// finestra (fine giornata se la codipendente non ha un limite).
+  ({DateTime open, DateTime close})? _codepWindow(
+      AppData data, Task t, DateTime day) {
+    if (Dates.key(day) != Dates.key(Dates.today())) return null;
+    if (!data.appliesOn(t, day)) return null; // trigger non fatto oggi
+    if (data.windowPassedToday(t)) return null; // gia' fallita
+    final w = data.windowNow(t);
+    if (!w.open) return null;
+    final trigMin = data.doneMinute(t.triggerId!, day) ?? 0;
+    final closeMin = w.closesAt ?? 24 * 60;
+    return (
+      open: DateTime(day.year, day.month, day.day, 0, trigMin),
+      close: DateTime(day.year, day.month, day.day, 0, closeMin),
+    );
   }
 
   Reminder? next(AppData data) {
