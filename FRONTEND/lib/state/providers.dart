@@ -18,6 +18,8 @@ import '../models/app_data.dart';
 import '../models/sabus_scoring.dart';
 import '../theme/way_colors.dart';
 import '../services/notifications.dart';
+import '../fx/haptics.dart';
+import '../fx/progress_alerts.dart';
 import '../models/models.dart';
 
 const proxyKey = 'way.prototype.v1';
@@ -1288,3 +1290,37 @@ class LocaleController extends Notifier<AppLang> {
     state = lang;
   }
 }
+
+/// Vibrazione al tocco, ai traguardi e agli avvisi (issue 47). Accesa di
+/// default; tiene allineato [WayHaptics.enabled], che i premi leggono senza ref.
+final hapticsEnabledProvider = NotifierProvider<_PrefToggle, bool>(
+    () => _PrefToggle('way.haptics', onSet: (v) => WayHaptics.enabled = v));
+
+/// Capsule attive su ruggine, bonus e record (issue 47). Accese di default.
+final progressAlertsEnabledProvider =
+    NotifierProvider<_PrefToggle, bool>(() => _PrefToggle('way.progressAlerts'));
+
+class _PrefToggle extends Notifier<bool> {
+  _PrefToggle(this._key, {this.onSet});
+
+  final String _key;
+  final void Function(bool)? onSet;
+
+  @override
+  bool build() {
+    final v = ref.read(prefsProvider).getBool(_key) ?? true;
+    onSet?.call(v);
+    return v;
+  }
+
+  void set(bool v) {
+    ref.read(prefsProvider).setBool(_key, v);
+    onSet?.call(v);
+    state = v;
+  }
+}
+
+/// Avvisi sui progressi: la base (ultima ruggine/bonus annunciati) vive in
+/// SharedPreferences, cosi' sopravvive ai riavvii.
+final progressAlertsProvider =
+    Provider<ProgressAlerts>((ref) => ProgressAlerts(ref.read(prefsProvider)));

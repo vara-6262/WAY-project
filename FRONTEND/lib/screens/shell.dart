@@ -7,7 +7,9 @@ import '../fx/anchors.dart';
 import '../l10n/strings.dart';
 import '../fx/fx_controller.dart';
 import '../fx/fx_overlays.dart';
+import '../fx/haptics.dart';
 import '../fx/level_up_unlock.dart';
+import '../fx/progress_alerts.dart';
 import '../fx/reward_layer.dart';
 import '../onboarding/onboarding_flow.dart';
 import '../data/dates.dart';
@@ -124,11 +126,15 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Allinea l'interruttore della vibrazione prima del primo tocco.
+    ref.read(hapticsEnabledProvider);
     // Bentornato dopo una pausa per inattivita' (spec 16).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !ref.read(tutorialActiveProvider)) {
         showWelcomeBack(context, ref);
       }
+      // Ruggine e bonus cambiati da quando l'app era chiusa.
+      _checkProgress(null, ref.read(appProvider));
     });
     _tick = Timer.periodic(const Duration(minutes: 1), (_) {
       if (!mounted) return;
@@ -148,6 +154,33 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
       ref.read(clockProvider.notifier).state = DateTime.now();
       ref.read(appProvider.notifier).refresh();
       if (!ref.read(tutorialActiveProvider)) showWelcomeBack(context, ref);
+      Future.microtask(() => _checkProgress(null, ref.read(appProvider)));
+    }
+  }
+
+  /// Avvisi attivi sui progressi (issue 47): record superati tra [prev] e
+  /// [next], ruggine e bonus rispetto all'ultimo avviso. Vanno in coda,
+  /// dietro al premio del check-in se c'e', e vibrano quando compaiono.
+  void _checkProgress(AppData? prev, AppData next) {
+    if (!mounted) return;
+    final alerts = ref.read(progressAlertsProvider);
+    if (ref.read(tutorialActiveProvider) ||
+        !ref.read(progressAlertsEnabledProvider)) {
+      alerts.rebase(next);
+      return;
+    }
+    final s = context.s;
+    final list = <ProgressAlert>[
+      if (prev != null) ...ProgressAlerts.records(prev, next, s),
+      ...alerts.trend(next, s),
+    ];
+    final fx = ref.read(fxProvider);
+    for (final a in list) {
+      fx.enqueue(a.notification, onShow: switch (a.tone) {
+        AlertTone.up => WayHaptics.success,
+        AlertTone.down => WayHaptics.warning,
+        AlertTone.record => WayHaptics.celebrate,
+      });
     }
   }
 
@@ -161,6 +194,7 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
 
   void goTo(int index, {bool animate = true}) {
     if (!_controller.hasClients) return;
+    if (animate && index != _index) WayHaptics.tap();
     if (animate) {
       _controller.animateToPage(
         index,
@@ -204,6 +238,9 @@ class ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
           if (n != null) ref.read(fxProvider).notify(n);
         }
       }
+      // Dopo il giro sincrono: il premio del check-in (Home) prende la
+      // capsula per primo, gli avvisi sui progressi si mettono in coda.
+      Future.microtask(() => _checkProgress(prev, next));
     });
 
     return Scaffold(

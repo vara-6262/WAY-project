@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../data/glyphs.dart';
 import '../l10n/strings.dart';
@@ -13,6 +12,7 @@ import '../theme/way_theme.dart';
 import '../widgets/common.dart';
 import 'fx_controller.dart';
 import 'fx_overlays.dart';
+import 'haptics.dart';
 import 'reward_layer.dart';
 
 /// Il momento dello sblocco: quando una task diventa pronta a salire di
@@ -48,7 +48,7 @@ Future<void> showLevelUpUnlocked(
     reasons.add(s.reasonStandard(data.upgradeThreshold(task)));
   }
 
-  HapticFeedback.heavyImpact();
+  WayHaptics.celebrate();
 
   return showGeneralDialog<void>(
     context: context,

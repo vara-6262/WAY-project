@@ -99,10 +99,38 @@ class FxController extends ChangeNotifier {
     _notification = n;
     notifyListeners();
     _notifyTimer?.cancel();
-    _notifyTimer = Timer(hold, () {
+    _notifyTimer = Timer(hold, _next);
+  }
+
+  /// Avvisi in coda: non scavalcano la capsula di un premio gia' in scena,
+  /// partono quando si libera, uno alla volta.
+  final List<(FxNotification, Duration, VoidCallback?)> _queue = [];
+
+  /// Mette in coda un avviso secondario (progressi, record). Se la capsula
+  /// e' libera parte subito. [onShow] scatta quando compare davvero (es. la
+  /// vibrazione, che deve arrivare insieme alla capsula e non prima).
+  void enqueue(
+    FxNotification n, {
+    Duration hold = const Duration(milliseconds: 2600),
+    VoidCallback? onShow,
+  }) {
+    if (_notification == null) {
+      onShow?.call();
+      notify(n, hold: hold);
+    } else {
+      _queue.add((n, hold, onShow));
+    }
+  }
+
+  void _next() {
+    if (_queue.isEmpty) {
       _notification = null;
       notifyListeners();
-    });
+      return;
+    }
+    final (n, hold, onShow) = _queue.removeAt(0);
+    onShow?.call();
+    notify(n, hold: hold);
   }
 
   void showCard(FxCard c, {Duration hold = const Duration(milliseconds: 2200)}) {

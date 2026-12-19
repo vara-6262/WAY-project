@@ -1,10 +1,11 @@
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
+import 'package:flutter/painting.dart';
 
 import '../l10n/strings.dart';
 import '../models/models.dart';
 import 'fx_controller.dart';
+import 'haptics.dart';
 
 /// Tre livelli di feedback, in scala con quello che l'utente ha ottenuto.
 /// Chi chiama passa solo il fatto avvenuto: la regia decide quanto festeggiare.
@@ -13,7 +14,7 @@ class Reward {
 
   /// Livello 1 · soglia minima superata.
   static void threshold(S s, FxController fx, Task task) {
-    HapticFeedback.selectionClick();
+    WayHaptics.light();
     fx.notify(
       FxNotification(
         title: s.rewardGoal(task.name),
@@ -26,7 +27,7 @@ class Reward {
 
   /// Livello 2 · task completata. Il premio nasce dove hai toccato.
   static void taskDone(S s, FxController fx, Task task, Offset? origin) {
-    HapticFeedback.mediumImpact();
+    WayHaptics.success();
     if (origin != null) {
       fx.burst(FxBurst(origin: origin, count: 12, power: 300, spread: 2.0));
     }
@@ -51,7 +52,7 @@ class Reward {
     required int streak,
     required String placeName,
   }) {
-    HapticFeedback.heavyImpact();
+    WayHaptics.celebrate();
     fx.notify(
       FxNotification(
         title: s.rewardDayDone,
@@ -90,7 +91,7 @@ class Reward {
     int fromLevel,
     Offset islandOrigin,
   ) {
-    HapticFeedback.heavyImpact();
+    WayHaptics.celebrate();
     fx.notify(
       FxNotification(
         title: s.rewardLevelUp(task.name, task.level),

@@ -1060,6 +1060,65 @@ class S {
       k == 1 ? '1 linked task unlocked' : '$k linked tasks unlocked',
       k == 1 ? '1 tarea vinculada desbloqueada' : '$k tareas vinculadas desbloqueadas',
       k == 1 ? '1 tâche liée débloquée' : '$k tâches liées débloquées');
+  // --- avvisi attivi sui progressi (issue 47) ---
+  String alertRustUp(String? worst) => worst == null
+      ? _p('Ruggine in aumento', 'Rust is rising', 'El óxido aumenta',
+          'La rouille augmente')
+      : _p('Ruggine in aumento: $worst', 'Rust rising: $worst',
+          'Óxido en aumento: $worst', 'Rouille en hausse : $worst');
+  String get alertRustDown => _p('Ruggine in calo', 'Rust is going down',
+      'El óxido baja', 'La rouille diminue');
+  String get alertRustClean => _p('Ambiente pulito: bonus pieno',
+      'Clean environment: full bonus', 'Ambiente limpio: bonus completo',
+      'Environnement propre : bonus complet');
+  String alertBonusPaused(int p) => _p('Bonus in pausa: $p%',
+      'Bonus paused: $p%', 'Bonus en pausa: $p%', 'Bonus en pause : $p %');
+  String alertBonusWas(int now, int was) => _p('Bonus attivo +$now% (era +$was%)',
+      'Active bonus +$now% (was +$was%)', 'Bonus activo +$now% (era +$was%)',
+      'Bonus actif +$now % (avant +$was %)');
+  String alertBonusUp(int p) => _p('Bonus in aumento: +$p%',
+      'Bonus rising: +$p%', 'Bonus en aumento: +$p%', 'Bonus en hausse : +$p %');
+  String alertBonusDown(int p) => _p('Bonus in calo: +$p%',
+      'Bonus dropping: +$p%', 'Bonus en descenso: +$p%',
+      'Bonus en baisse : +$p %');
+  String alertBonusDelta(int d) {
+    final v = d > 0 ? '+$d' : '$d';
+    return _p('$v punti di bonus', '$v bonus points', '$v puntos de bonus',
+        '$v points de bonus');
+  }
+
+  String alertRecordDayStreak(int n) => _p('Record: $n giorni pieni di fila',
+      'Record: $n full days in a row', 'Récord: $n días completos seguidos',
+      'Record : $n jours complets d’affilée');
+  String alertRecordTaskStreak(String name, int n) => _p(
+      'Record: $name, streak di $n', 'Record: $name, $n streak',
+      'Récord: $name, racha de $n', 'Record : $name, série de $n');
+  String alertRecordWas(int n) => _p('Il precedente era $n', 'Previous best: $n',
+      'El anterior era $n', 'Le précédent était $n');
+  String alertRecordScore(int p) => _p('Record: miglior giornata, $p%',
+      'Record: best day ever, $p%', 'Récord: mejor día, $p%',
+      'Record : meilleure journée, $p %');
+  String alertRecordScoreWas(int p) => _p('Il precedente era $p%',
+      'Previous best: $p%', 'El anterior era $p%', 'Le précédent était $p %');
+  String alertRecordCount(int n) => _p('Record: $n task completate oggi',
+      'Record: $n tasks done today', 'Récord: $n tareas hechas hoy',
+      'Record : $n tâches faites aujourd’hui');
+  String alertRecordCountWas(int n) => _p('Il massimo era $n in un giorno',
+      'Previous best: $n in a day', 'El máximo era $n en un día',
+      'Le maximum était $n en un jour');
+  // --- impostazioni feedback ---
+  String get feedbackSection =>
+      _p('Feedback', 'Feedback', 'Respuesta', 'Retour');
+  String get hapticsLabel =>
+      _p('Vibrazione', 'Haptics', 'Vibración', 'Vibrations');
+  String get hapticsSub => _p('Al tocco, ai traguardi e agli avvisi',
+      'On taps, milestones and alerts', 'Al tocar, en metas y avisos',
+      'Au toucher, aux étapes et aux alertes');
+  String get progressAlertsLabel => _p('Avvisi sui progressi',
+      'Progress alerts', 'Avisos de progreso', 'Alertes de progression');
+  String get progressAlertsSub => _p('Ruggine, bonus e nuovi record',
+      'Rust, bonus and new records', 'Óxido, bonus y nuevos récords',
+      'Rouille, bonus et nouveaux records');
   String get addTaskToEnv => _p('Aggiungi task', 'Add task', 'Añadir tarea',
       'Ajouter une tâche');
   String get noAddableTasks => _p('Nessuna task da aggiungere.',
