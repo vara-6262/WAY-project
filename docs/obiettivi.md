@@ -548,6 +548,28 @@ Badges give no points and are never lost.
 - **Abstinence**: the task closes as it does today and a classic monitoring
   maintenance is proposed.
 
+### 18.1 Archiviare o estendere (issue #48)
+
+Al traguardo l'obiettivo passa a `completed` e l'utente sceglie:
+
+- **Archivia**: va nella collezione degli obiettivi raggiunti (`reached`). Dalla
+  collezione si può comunque estendere più tardi.
+- **Estendi**: il tratto concluso finisce nello storico (`legs`) e ne parte uno
+  nuovo dal valore attuale, con nuove tappe calcolate subito (la durata parte
+  da quella del tratto concluso, poi la ricalibrazione settimanale la aggiusta).
+  Le task collegate restano, le tappe continuano la numerazione.
+
+**Chi sceglie il nuovo traguardo: entrambi.** L'app suggerisce un traguardo che
+chiede lo stesso sforzo del tratto concluso: stessa differenza per le unità
+lineari (kg, CFU, €, giorni), stesso rapporto per quelle a raddoppi (durata,
+distanza, ripetizioni, sprint), mai oltre il doppio. Se il tratto è durato meno
+della metà di quanto prevede l'unità era troppo facile e il suggerimento chiede
+1,25 volte lo sforzo (*tarabile*). L'utente può tenerlo o scriverne un altro:
+
+- traguardo uguale o più ambizioso del suggerito → **livello di maestria**: al
+  traguardo vale una stella (badge `mastery:<id>:<n>`);
+- traguardo più facile → va bene, ma niente stella (badge `goal:<id>:<livello>`).
+
 ---
 
 ## 19. Initial catalog

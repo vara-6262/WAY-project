@@ -178,7 +178,7 @@ void celebrateReading(BuildContext context, WidgetRef ref, Goal g,
           bigValue: goalNum(v),
           bigSuffix: g.symbol(_it(context)),
           stats: [
-            tr(context, 'Entra nella collezione', 'Added to your collection')
+            tr(context, 'Archivialo o estendilo', 'Archive it or extend it')
           ],
         ),
         hold: const Duration(milliseconds: 3200));
@@ -212,6 +212,7 @@ class GoalsScreen extends ConsumerWidget {
     final data = ref.watch(appProvider);
     final c = context.c;
     final active = data.activeGoals;
+    final choosing = data.goalsAwaitingChoice;
     final reached = data.reachedGoals;
     final today = Dates.today();
     final weekend = today.weekday >= DateTime.saturday;
@@ -236,7 +237,11 @@ class GoalsScreen extends ConsumerWidget {
                 _RecapCard(),
                 const SizedBox(height: 12),
               ],
-              if (active.isEmpty) const _EmptyGoals(),
+              for (final g in choosing) ...[
+                GoalChoiceCard(goal: g),
+                const SizedBox(height: 12),
+              ],
+              if (active.isEmpty && choosing.isEmpty) const _EmptyGoals(),
               for (final g in active) ...[
                 GoalCard(goal: g),
                 const SizedBox(height: 12),
@@ -462,6 +467,10 @@ class GoalCard extends ConsumerWidget {
                               size: 15.5,
                               weight: FontWeight.w700,
                               color: c.ink)),
+                      if (g.level > 1) ...[
+                        const SizedBox(height: 4),
+                        GoalLevelTag(goal: g),
+                      ],
                       const SizedBox(height: 8),
                       Wrap(
                           crossAxisAlignment: WrapCrossAlignment.end,
@@ -540,10 +549,304 @@ class _Collection extends ConsumerWidget {
                     const SizedBox(height: 2),
                     Text(goalVal(context, g, g.target),
                         style: WayFonts.mono(size: 11, color: c.inkSoft)),
+                    if (g.masteryStars > 0)
+                      Text('★' * math.min(g.masteryStars, 5),
+                          style: WayFonts.ui(size: 11, color: col)),
                   ]),
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------ archivia o estendi
+
+/// Livello e stelle di maestria di un obiettivo esteso.
+class GoalLevelTag extends StatelessWidget {
+  const GoalLevelTag({super.key, required this.goal});
+  final Goal goal;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final col = unitColor(goal.unit);
+    final stars = goal.masteryStars;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Text(tr(context, 'Livello ${goal.level}', 'Level ${goal.level}'),
+          style: WayFonts.label(color: col)),
+      if (stars > 0) ...[
+        const SizedBox(width: 6),
+        Icon(Icons.star_rounded, size: 14, color: col),
+        Text('$stars', style: WayFonts.mono(size: 11.5, color: col)),
+      ],
+      if (goal.mastery && goal.active) ...[
+        const SizedBox(width: 6),
+        Icon(Icons.star_outline_rounded, size: 14, color: c.inkFaint),
+      ],
+    ]);
+  }
+}
+
+/// Obiettivo al traguardo: archiviarlo nella collezione o estenderlo con un
+/// nuovo traguardo e nuove tappe.
+class GoalChoiceCard extends ConsumerWidget {
+  const GoalChoiceCard({super.key, required this.goal, this.onPage = false});
+  final Goal goal;
+
+  /// Dentro la pagina dell'obiettivo: niente link alla pagina.
+  final bool onPage;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final g = goal;
+    final col = unitColor(g.unit);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: onPage
+            ? null
+            : () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => GoalPage(goalId: g.id))),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+          decoration: _glow(context, col),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Icon(Icons.emoji_events_rounded, color: col, size: 26),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                          tr(context, 'Traguardo raggiunto', 'Target reached')
+                              .toUpperCase(),
+                          style: WayFonts.label(color: col)),
+                      const SizedBox(height: 2),
+                      Text(
+                          onPage
+                              ? tr(context, 'E adesso?', 'What now?')
+                              : '${g.name} · ${goalVal(context, g, g.target)}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: WayFonts.ui(
+                              size: 15, weight: FontWeight.w700, color: c.ink)),
+                    ]),
+              ),
+            ]),
+            const SizedBox(height: 8),
+            Text(
+                tr(
+                    context,
+                    'Archivialo nella collezione, oppure estendilo: nuovo traguardo, nuove tappe, stesse task.',
+                    'Archive it in your collection, or extend it: new target, new milestones, same tasks.'),
+                style: WayFonts.ui(size: 12.5, color: c.inkSoft)),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: c.ink,
+                    side: BorderSide(color: col.withValues(alpha: 0.5)),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: const Icon(Icons.inventory_2_outlined, size: 18),
+                  label: Text(tr(context, 'Archivia', 'Archive')),
+                  onPressed: () {
+                    ref.read(appProvider.notifier).archiveGoal(g.id);
+                    showToast(
+                        context,
+                        tr(context, 'Nella tua collezione',
+                            'Added to your collection'));
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: PrimaryButton(
+                  label: tr(context, 'Estendi', 'Extend'),
+                  icon: Icons.trending_up_rounded,
+                  color: col,
+                  onPressed: () => showExtendGoalSheet(context, ref, g),
+                ),
+              ),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Scelta del nuovo traguardo. L'app suggerisce un traguardo che chiede lo
+/// stesso sforzo del tratto concluso (o di piu', se e' stato facile):
+/// tenerlo, o sceglierne uno piu' ambizioso, rende il tratto un livello di
+/// maestria che al traguardo vale una stella.
+Future<void> showExtendGoalSheet(BuildContext context, WidgetRef ref, Goal g) {
+  return showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: context.c.surface,
+    isScrollControlled: true,
+    builder: (_) => _ExtendSheet(goal: g),
+  );
+}
+
+class _ExtendSheet extends ConsumerStatefulWidget {
+  const _ExtendSheet({required this.goal});
+  final Goal goal;
+
+  @override
+  ConsumerState<_ExtendSheet> createState() => _ExtendSheetState();
+}
+
+class _ExtendSheetState extends ConsumerState<_ExtendSheet> {
+  late final TextEditingController _ctl;
+  double? _suggested;
+
+  @override
+  void initState() {
+    super.initState();
+    _suggested = ref.read(appProvider).goalExtensionSuggestion(widget.goal);
+    _ctl = TextEditingController(
+        text: _suggested == null ? '' : goalNum(_suggested!));
+  }
+
+  @override
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
+  }
+
+  double? get _value => double.tryParse(_ctl.text.replaceAll(',', '.'));
+
+  @override
+  Widget build(BuildContext context) {
+    final data = ref.watch(appProvider);
+    final c = context.c;
+    final g = data.goalById(widget.goal.id) ?? widget.goal;
+    final col = unitColor(g.unit);
+    final base = data.goalExtensionBase(g);
+    final v = _value;
+    final dir = g.descending ? -1 : 1;
+    final valid = v != null && (v - base) * dir > 0;
+    final mastery = valid && isMasteryTarget(g, v, _suggested);
+    final String? problem = v == null
+        ? tr(context, 'Scrivi il nuovo traguardo', 'Enter the new target')
+        : !valid
+            ? (g.descending
+                ? tr(context, 'Deve essere sotto ${goalVal(context, g, base)}',
+                    'Must be below ${goalVal(context, g, base)}')
+                : tr(context, 'Deve essere oltre ${goalVal(context, g, base)}',
+                    'Must be above ${goalVal(context, g, base)}'))
+            : null;
+    final suggested = _suggested;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+            20, 20, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+        child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(tr(context, 'Estendi “${g.name}”', 'Extend “${g.name}”'),
+                  style: WayFonts.display(size: 19, color: c.ink)),
+              const SizedBox(height: 6),
+              Text(
+                  tr(
+                      context,
+                      'Riparti da ${goalVal(context, g, base)} con nuove tappe. Le task collegate restano le stesse.',
+                      'You restart from ${goalVal(context, g, base)} with new milestones. Linked tasks stay the same.'),
+                  style: WayFonts.ui(size: 12.5, color: c.inkSoft)),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _ctl,
+                autofocus: suggested == null,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))
+                ],
+                decoration: fieldDecoration(
+                        context, tr(context, 'Nuovo traguardo', 'New target'))
+                    .copyWith(suffixText: g.symbol(_it(context))),
+                onChanged: (_) => setState(() {}),
+              ),
+              if (suggested != null) ...[
+                const SizedBox(height: 10),
+                Wrap(spacing: 8, children: [
+                  ActionChip(
+                    avatar:
+                        Icon(Icons.auto_awesome_rounded, size: 16, color: col),
+                    label: Text(tr(
+                        context,
+                        'Suggerito: ${goalVal(context, g, suggested)}',
+                        'Suggested: ${goalVal(context, g, suggested)}')),
+                    onPressed: () =>
+                        setState(() => _ctl.text = goalNum(suggested)),
+                  ),
+                ]),
+              ],
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: _glow(context, mastery ? col : c.line, radius: 14),
+                child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                          mastery
+                              ? Icons.star_rounded
+                              : Icons.star_outline_rounded,
+                          color: mastery ? col : c.inkFaint,
+                          size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                            suggested == null
+                                ? tr(
+                                    context,
+                                    'Scegli tu il prossimo traguardo: le tappe le calcolo io.',
+                                    'Pick the next target yourself: I’ll work out the milestones.')
+                                : mastery
+                                    ? tr(
+                                        context,
+                                        'Livello di maestria: chiede almeno lo sforzo del tratto che hai concluso. Al traguardo guadagni una stella.',
+                                        'Mastery level: it takes at least the effort of the leg you just finished. Reach it to earn a star.')
+                                    : tr(
+                                        context,
+                                        'Più facile del suggerito: va bene, ma al traguardo niente stella di maestria.',
+                                        'Easier than suggested: that’s fine, but no mastery star at the target.'),
+                            style: WayFonts.ui(size: 12.5, color: c.ink)),
+                      ),
+                    ]),
+              ),
+              const SizedBox(height: 16),
+              PrimaryButton(
+                label: problem ?? tr(context, 'Estendi', 'Extend'),
+                icon: problem == null ? Icons.trending_up_rounded : null,
+                color: problem == null ? col : null,
+                onPressed: problem == null
+                    ? () {
+                        final ok =
+                            ref.read(appProvider.notifier).extendGoal(g.id, v!);
+                        if (ok) {
+                          showToast(
+                              context,
+                              tr(context, 'Nuovo traguardo, nuove tappe',
+                                  'New target, new milestones'));
+                        }
+                        Navigator.of(context).pop();
+                      }
+                    : null,
+              ),
+            ]),
       ),
     );
   }
@@ -1092,8 +1395,13 @@ class GoalPage extends ConsumerWidget {
               onSelected: (a) {
                 if (a == 'rename') _rename(context, ref, g);
                 if (a == 'delete') _delete(context, ref, g);
+                if (a == 'extend') showExtendGoalSheet(context, ref, g);
               },
               itemBuilder: (_) => [
+                if (g.status == GoalStatus.reached)
+                  PopupMenuItem(
+                      value: 'extend',
+                      child: Text(tr(context, 'Estendi', 'Extend'))),
                 PopupMenuItem(
                     value: 'rename',
                     child: Text(tr(context, 'Rinomina', 'Rename'))),
@@ -1122,8 +1430,17 @@ class GoalPage extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      Text(unitName(context, g.unit).toUpperCase(),
-                          style: WayFonts.label(color: col)),
+                      Row(children: [
+                        Flexible(
+                          child: Text(unitName(context, g.unit).toUpperCase(),
+                              overflow: TextOverflow.ellipsis,
+                              style: WayFonts.label(color: col)),
+                        ),
+                        if (g.level > 1) ...[
+                          const SizedBox(width: 10),
+                          GoalLevelTag(goal: g),
+                        ],
+                      ]),
                       const SizedBox(height: 6),
                       Text(g.name,
                           maxLines: 2,
@@ -1162,6 +1479,10 @@ class GoalPage extends ConsumerWidget {
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(18, 6, 18, 36),
           sliver: SliverList.list(children: [
+            if (g.awaitingChoice) ...[
+              GoalChoiceCard(goal: g, onPage: true),
+              const SizedBox(height: 14),
+            ],
             _MoodCard(goal: g),
             const SizedBox(height: 14),
             _Panel(
@@ -1338,8 +1659,15 @@ class _MoodCard extends ConsumerWidget {
       GoalMood.reached => (
           Icons.emoji_events_rounded,
           unitColor(g.unit),
-          tr(context, 'Ce l’hai fatta. L’obiettivo è nella tua collezione.',
-              'You made it. The goal is in your collection.'),
+          g.awaitingChoice
+              ? tr(
+                  context,
+                  'Ce l’hai fatta. Decidi tu se chiuderlo qui o alzare l’asticella.',
+                  'You made it. You decide whether to stop here or raise the bar.')
+              : tr(
+                  context,
+                  'Ce l’hai fatta. L’obiettivo è nella tua collezione.',
+                  'You made it. The goal is in your collection.'),
         ),
     };
     return Container(
@@ -1366,9 +1694,9 @@ class _NextMilestone extends ConsumerWidget {
     final g = goal;
     final col = unitColor(g.unit);
     final next = data.goalNextStep(g);
-    final reachedCount = g.reached.length;
+    final reachedCount = g.totalSteps;
     final Widget body;
-    if (g.status == GoalStatus.reached) {
+    if (!g.active && g.reachedOn != null) {
       body = Text(
           tr(
               context,
@@ -1811,9 +2139,13 @@ class GoalProgressChart extends ConsumerWidget {
     final data = ref.watch(appProvider);
     final c = context.c;
     final g = goal;
+    // Un obiettivo esteso mostra tutta la strada, dal primo tratto.
+    final origin = Dates.parse(g.originDay);
     final pts = <({DateTime d, double v})>[
-      (d: Dates.dayOf(g.createdOn), v: g.start),
-      for (final r in g.readings) (d: Dates.parse(r.day), v: r.value),
+      (d: origin, v: g.originStart),
+      for (final r in g.readings)
+        if (!Dates.parse(r.day).isBefore(origin))
+          (d: Dates.parse(r.day), v: r.value),
     ];
     final auto = data.goalAutoValue(g);
     if (auto != null) pts.add((d: Dates.today(), v: auto));
@@ -1826,7 +2158,7 @@ class GoalProgressChart extends ConsumerWidget {
         size: Size.infinite,
         painter: _ProgressPainter(
           points: pts,
-          start: g.start,
+          start: g.originStart,
           target: g.target,
           next: next?.value,
           color: unitColor(g.unit),
@@ -1835,7 +2167,7 @@ class GoalProgressChart extends ConsumerWidget {
           reveal: t,
           targetLabel: goalNum(g.target),
           nextLabel: next == null ? null : goalNum(next.value),
-          minEnd: Dates.addDays(Dates.dayOf(g.createdOn), 21),
+          minEnd: Dates.addDays(origin, 21),
         ),
       ),
     );
@@ -1989,8 +2321,15 @@ String badgeLabel(BuildContext context, AppData data, String id) {
       return tr(context, 'Tappa ${parts[2]} · ${goalName(parts[1])}',
           'Milestone ${parts[2]} · ${goalName(parts[1])}');
     case 'goal':
+      if (parts.length > 2) {
+        return tr(context, 'Livello ${parts[2]} · ${goalName(parts[1])}',
+            'Level ${parts[2]} · ${goalName(parts[1])}');
+      }
       return tr(context, 'Obiettivo raggiunto · ${goalName(parts[1])}',
           'Goal reached · ${goalName(parts[1])}');
+    case 'mastery':
+      return tr(context, 'Maestria ★${parts[2]} · ${goalName(parts[1])}',
+          'Mastery ★${parts[2]} · ${goalName(parts[1])}');
     case 'clean':
       return tr(context, 'Pulito · ${goalName(parts[1])}',
           'Clean · ${goalName(parts[1])}');
@@ -2010,6 +2349,7 @@ IconData badgeIcon(String id) => switch (id.split(':').first) {
       'first_step' => Icons.directions_walk_rounded,
       'step' => Icons.military_tech_outlined,
       'goal' => Icons.emoji_events_outlined,
+      'mastery' => Icons.star_rounded,
       'clean' => Icons.spa_outlined,
       'branch' => Icons.park_outlined,
       'record' => Icons.bolt_rounded,

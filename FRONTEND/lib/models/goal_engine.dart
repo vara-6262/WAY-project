@@ -47,6 +47,14 @@ extension GoalEngine on AppData {
         for (final g in goals)
           if (g.active) g
       ];
+
+  /// Obiettivi arrivati al traguardo che aspettano la scelta dell'utente:
+  /// archiviarli nella collezione o estenderli.
+  List<Goal> get goalsAwaitingChoice => [
+        for (final g in goals)
+          if (g.awaitingChoice) g
+      ];
+
   List<Goal> get reachedGoals => [
         for (final g in goals)
           if (g.status == GoalStatus.reached) g,
@@ -197,7 +205,8 @@ extension GoalEngine on AppData {
       for (final g in goals)
         if (Dates.key(g.createdOn).compareTo(k) <= 0 &&
             (g.status == GoalStatus.active ||
-                (g.status == GoalStatus.reached &&
+                ((g.status == GoalStatus.reached ||
+                        g.status == GoalStatus.completed) &&
                     (g.reachedOn ?? '').compareTo(k) >= 0)))
           g,
     ];
@@ -282,7 +291,9 @@ extension GoalEngine on AppData {
   }
 
   GoalMood goalMood(Goal g) {
-    if (g.status == GoalStatus.reached) return GoalMood.reached;
+    if (g.status == GoalStatus.reached || g.awaitingChoice) {
+      return GoalMood.reached;
+    }
     if (goalTasks(g).isEmpty) return GoalMood.noTasks;
     final e = goalEffort(g);
     final lessEffort = e.health < 0.6 || (e.ratio != null && e.ratio! < 0.8);
@@ -292,6 +303,23 @@ extension GoalEngine on AppData {
     if (slow) return GoalMood.slowDespiteEffort;
     if (g.collecting) return GoalMood.collecting;
     return GoalMood.keepGoing;
+  }
+
+  // ------------------------------------------------------------ estensione
+
+  /// Giorni attivi spesi sul tratto in corso, fino all'arrivo se raggiunto.
+  double goalLegDays(Goal g) =>
+      goalActiveDay(g, g.reachedOn == null ? null : Dates.parse(g.reachedOn!));
+
+  /// Prossimo traguardo suggerito per estendere [g] (vedi [suggestExtension]).
+  double? goalExtensionSuggestion(Goal g) =>
+      suggestExtension(g, goalValue(g), goalLegDays(g));
+
+  /// Il valore da cui parte un'estensione: quello di oggi se ha superato
+  /// l'arrivo, altrimenti l'arrivo stesso.
+  double goalExtensionBase(Goal g) {
+    final v = goalValue(g);
+    return (v - g.target) * (g.descending ? -1 : 1) > 0 ? v : g.target;
   }
 
   // ---------------------------------------------------------- congelamento
@@ -505,7 +533,8 @@ extension GoalEngine on AppData {
         if (s.reached) continue;
         if (!passes(g, v, s.value)) break;
         reached.add(ReachedStep(value: s.value, day: today));
-        final n = reached.length;
+        // Le tappe di un obiettivo esteso continuano la numerazione.
+        final n = reached.length + g.totalSteps - g.reached.length;
         newBadges.putIfAbsent(
             n == 1 ? 'first_step:${g.id}' : 'step:${g.id}:$n', () => today);
         if (_recentlyPaused()) {
@@ -517,8 +546,17 @@ extension GoalEngine on AppData {
         changed = true;
       }
       if (passes(g, v, g.target)) {
-        g = g.copyWith(status: GoalStatus.reached, reachedOn: today);
-        newBadges.putIfAbsent('goal:${g.id}', () => today);
+        // Traguardo: l'utente sceglie se archiviarlo o estenderlo.
+        g = g.copyWith(status: GoalStatus.completed, reachedOn: today);
+        final String badge;
+        if (g.legs.isEmpty) {
+          badge = 'goal:${g.id}';
+        } else if (g.mastery) {
+          badge = 'mastery:${g.id}:${g.masteryStars}';
+        } else {
+          badge = 'goal:${g.id}:${g.level}';
+        }
+        newBadges.putIfAbsent(badge, () => today);
         changed = true;
       }
       next.add(g);
