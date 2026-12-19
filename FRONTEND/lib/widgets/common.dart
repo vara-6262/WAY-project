@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../fx/fx_controller.dart';
+import '../fx/haptics.dart';
 
 import '../models/models.dart';
 import '../l10n/strings.dart';
@@ -354,7 +355,10 @@ class Segmented<T> extends StatelessWidget {
                 selected: values[i] == selected,
                 child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: () => onChanged(values[i]),
+                onTap: () {
+                  if (values[i] != selected) WayHaptics.tap();
+                  onChanged(values[i]);
+                },
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 160),
                   padding: const EdgeInsets.symmetric(vertical: 7),
@@ -866,7 +870,10 @@ class OptionList<T> extends StatelessWidget {
       selected: on,
       child: GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => onChanged(v),
+      onTap: () {
+        if (!on) WayHaptics.tap();
+        onChanged(v);
+      },
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         child: Row(children: [
