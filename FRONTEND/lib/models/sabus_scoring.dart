@@ -655,6 +655,23 @@ extension SabusScoring on AppData {
 
   double sabusMult(Task t) => 1 + _levelK * t.level; // livello 0 = base
 
+  /// Difficolta' mostrata (colore e badge). Per le task normali viene dal
+  /// livello. L'astinenza non sale di livello: il suo valore lo da' la
+  /// campana, quindi il colore segue i punti che oggi paga stare puliti,
+  /// letti sulla stessa scala dei livelli (il livello il cui valore
+  /// 1 + 0.7*LV e' raggiunto da quei punti).
+  Difficulty difficultyOf(Task t) {
+    if (t.kind != TaskKind.abstinence) return t.difficulty;
+    return difficultyForLevel(levelForPoints(expectedAtTarget(t)));
+  }
+
+  /// Livello equivalente a [points] sulla scala del moltiplicatore di livello:
+  /// il livello piu' alto il cui valore base non supera [points].
+  static int levelForPoints(double points) {
+    final lv = ((points - 1) / _levelK + 1e-9).floor();
+    return lv < 0 ? 0 : lv;
+  }
+
   /// La task esiste in [day]? Prima di createdOn non conta e non da' punti.
   bool existsOn(Task t, DateTime day) =>
       t.createdOn == null ||

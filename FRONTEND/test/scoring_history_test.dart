@@ -366,4 +366,40 @@ void main() {
       expect(d.derivedStreak(trig, asOf: yesterday), 1);
     });
   });
+
+  group('difficolta delle astinenze (issue 49)', () {
+    Task abs(int days) => _task('abs', sinceDays: 120).copyWith(
+          kind: TaskKind.abstinence,
+          tau: 14,
+          streakSince: Dates.addDays(Dates.today(), -days),
+        );
+    AppData data(Task t) => buildEmptyData().copyWith(
+          tasks: [t],
+          coreIds: [t.id],
+          presentDays: _present(120),
+        );
+
+    test('livello equivalente ai punti', () {
+      expect(SabusScoring.levelForPoints(0.3), 0);
+      expect(SabusScoring.levelForPoints(1.0), 0);
+      expect(SabusScoring.levelForPoints(1.7), 1);
+      expect(SabusScoring.levelForPoints(2.4), 2);
+      expect(SabusScoring.levelForPoints(4.5), 5);
+    });
+
+    test('il colore segue la campana: facile, media al picco, poi facile',
+        () {
+      final start = abs(0);
+      expect(data(start).difficultyOf(start), Difficulty.easy);
+      final peak = abs(14);
+      expect(data(peak).difficultyOf(peak), Difficulty.media);
+      final late = abs(80);
+      expect(data(late).difficultyOf(late), Difficulty.easy);
+    });
+
+    test('le task normali restano legate al livello', () {
+      final t = _task('a', level: 5);
+      expect(data(t).difficultyOf(t), Difficulty.hard);
+    });
+  });
 }
