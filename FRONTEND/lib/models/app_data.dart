@@ -76,7 +76,12 @@ class AppData {
     this.badges = const {},
     this.recapSeenWeek = '',
     this.wrappedSeen = const {},
+    this.variantHintsDismissed = const {},
   });
+
+  /// Suggerimenti di varianti scartati: chiavi nome+icona (vedi
+  /// [variantSuggestions]) che l'utente non vuole unire.
+  final Set<String> variantHintsDismissed;
 
   /// Obiettivi: oggetti liberi con unita', rilevazioni e task collegate.
   final List<Goal> goals;
@@ -234,6 +239,7 @@ class AppData {
     Map<String, String>? badges,
     String? recapSeenWeek,
     Set<String>? wrappedSeen,
+    Set<String>? variantHintsDismissed,
   }) {
     return AppData(
       tasks: tasks ?? this.tasks,
@@ -261,6 +267,8 @@ class AppData {
       badges: badges ?? this.badges,
       recapSeenWeek: recapSeenWeek ?? this.recapSeenWeek,
       wrappedSeen: wrappedSeen ?? this.wrappedSeen,
+      variantHintsDismissed:
+          variantHintsDismissed ?? this.variantHintsDismissed,
     );
   }
 
@@ -293,6 +301,8 @@ class AppData {
         'badges': badges,
         'recapSeenWeek': recapSeenWeek,
         'wrappedSeen': wrappedSeen.toList(),
+        if (variantHintsDismissed.isNotEmpty)
+          'variantHintsDismissed': variantHintsDismissed.toList(),
       };
 
   factory AppData.fromJson(Map<String, dynamic> j) {
@@ -396,6 +406,9 @@ class AppData {
       recapSeenWeek: j['recapSeenWeek'] as String? ?? '',
       wrappedSeen: ((j['wrappedSeen'] as List<dynamic>? ?? const [])
           .map((e) => e as String)).toSet(),
+      variantHintsDismissed:
+          ((j['variantHintsDismissed'] as List<dynamic>? ?? const [])
+              .map((e) => e as String)).toSet(),
     ).linkAnchors(
       // Scelte di primaria dei salvataggi vecchi: decidono quale doppione resta.
       primary: (j['anchorPrimary'] as Map<String, dynamic>? ?? const {})
@@ -579,5 +592,91 @@ extension AppStats on AppData {
   int ownLoadOf(Place place) {
     final core = coreIds.toSet();
     return place.taskIds.where((id) => !core.contains(id)).length;
+  }
+
+  // --- Varianti --------------------------------------------------------------
+
+  /// Id della principale del gruppo di varianti di [t] (se stessa quando non
+  /// e' una variante, o quando la principale non esiste piu').
+  String variantRootId(Task t) {
+    final r = t.variantOf;
+    if (r != null && r != t.id && taskById(r) != null) return r;
+    return t.id;
+  }
+
+  /// Il gruppo di varianti di [t]: principale per prima, poi le varianti
+  /// nell'ordine della lista.
+  List<Task> variantGroupOf(Task t) {
+    final root = variantRootId(t);
+    return [
+      for (final x in tasks)
+        if (x.id == root) x,
+      for (final x in tasks)
+        if (x.id != root && variantRootId(x) == root) x,
+    ];
+  }
+
+  /// La lista Task raggruppata: un gruppo per abitudine, nell'ordine in cui
+  /// compare per la prima volta. Le task senza varianti sono gruppi da uno.
+  List<List<Task>> variantGroups() {
+    final order = <String>[];
+    for (final t in tasks) {
+      final r = variantRootId(t);
+      if (!order.contains(r)) order.add(r);
+    }
+    return [for (final r in order) variantGroupOf(taskById(r)!)];
+  }
+
+  /// La variante da mostrare per un gruppo: la prima in scope nell'ambiente
+  /// attivo (e' quella che si sta allenando qui, col suo livello), altrimenti
+  /// la principale.
+  Task variantShown(List<Task> group) {
+    final scope = {for (final t in tasksInScope()) t.id};
+    for (final t in group) {
+      if (!t.archived && scope.contains(t.id)) return t;
+    }
+    return group.first;
+  }
+
+  /// Il gruppo e' fuori dall'ambiente attivo: c'e' un ambiente attivo e
+  /// nessuna sua variante e' in scope li'. Senza ambiente attivo niente e'
+  /// "fuori ambiente" (resta la sola Core Session, che si gestisce a parte).
+  bool groupOutsidePlace(List<Task> group) {
+    if (activePlace == null) return false;
+    final scope = {for (final t in tasksInScope()) t.id};
+    return !group.any((t) => scope.contains(t.id));
+  }
+
+  /// Gli ambienti (per nome) in cui [t] e' presente, nucleo compreso.
+  List<Place> placesOf(Task t) => [
+        for (final p in places)
+          if (p.taskIds.contains(t.id) || (p.useCore && isCore(t.id))) p,
+      ];
+
+  /// Chiave di somiglianza per le varianti create prima che esistessero:
+  /// stesso nome (senza maiuscole/spazi) e stessa icona.
+  static String variantHintKey(Task t) =>
+      '${t.name.trim().toLowerCase()}|${t.iconKey}';
+
+  /// Una task puo' far parte di un gruppo di varianti? Le task dei pack e le
+  /// compagne hanno gia' un legame loro (pack / livello della principale).
+  static bool variantEligible(Task t) => !t.isPackTask && !t.isCompanion;
+
+  /// Gruppi di task "gemelle" non ancora legate (stesso nome e icona), da
+  /// proporre come varianti: sono le varianti nate prima di questa funzione,
+  /// create a mano una per ambiente. Esclusi i suggerimenti gia' scartati.
+  List<List<Task>> variantSuggestions() {
+    final byKey = <String, List<Task>>{};
+    for (final t in tasks) {
+      if (t.archived || !variantEligible(t)) continue;
+      if (variantRootId(t) != t.id) continue; // gia' variante di qualcuno
+      final k = variantHintKey(t);
+      if (variantHintsDismissed.contains(k)) continue;
+      (byKey[k] ??= []).add(t);
+    }
+    return [
+      for (final g in byKey.values)
+        if (g.length > 1) g,
+    ];
   }
 }

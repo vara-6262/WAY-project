@@ -301,6 +301,25 @@ Future<void> showTaskContextSheet(
               showEditTaskSheet(context, ref, task);
             },
           ),
+        if (AppStats.variantEligible(task) && !task.archived)
+          SheetAction(
+            icon: Icons.call_merge_rounded,
+            label: context.s.linkAsVariant,
+            onTap: () {
+              Navigator.of(ctx).pop();
+              showLinkVariantSheet(context, ref, task);
+            },
+          ),
+        if (data.variantGroupOf(task).length > 1)
+          SheetAction(
+            icon: Icons.call_split_rounded,
+            label: context.s.unlinkVariant,
+            onTap: () {
+              ref.read(appProvider.notifier).unlinkVariant(task);
+              Navigator.of(ctx).pop();
+              showToast(context, context.s.variantUnlinked);
+            },
+          ),
         if (!task.isPackTask)
           SheetAction(
             icon: Icons.delete_outline,
@@ -320,6 +339,135 @@ Future<void> showTaskContextSheet(
       ],
     ),
   );
+}
+
+/// Tocco su un'abitudine spenta (nessuna sua variante e' nell'ambiente
+/// attivo): aggiungerla qui cosi' com'e', oppure crearne una variante.
+Future<void> showNotInPlaceSheet(
+  BuildContext context,
+  WidgetRef ref,
+  List<Task> group,
+) async {
+  final data = ref.read(appProvider);
+  final place = data.activePlace;
+  if (place == null) return showTaskDetailSheet(context, ref, group.first);
+  final addable = group.where((t) => !t.archived).toList();
+  final root = group.first;
+
+  await showAppSheet<void>(
+    context,
+    builder: (ctx) {
+      final s = context.s;
+      void add(Task t) {
+        ref
+            .read(appProvider.notifier)
+            .addTaskToPlace(place.id, t.id, alsoTrigger: t.triggerId);
+        Navigator.of(ctx).pop();
+        showToast(context, s.addedToPlace(t.name, place.name));
+      }
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SheetTitle(
+            s.notInPlace(root.name, place.name),
+            subtitle: s.notInPlaceBody,
+          ),
+          const SizedBox(height: 14),
+          for (final t in addable)
+            SheetAction(
+              icon: Icons.add_rounded,
+              label: addable.length == 1
+                  ? s.addToPlace(place.name)
+                  : s.addVariantToPlace(t.name, t.level, place.name),
+              onTap: () => add(t),
+            ),
+          if (AppStats.variantEligible(root))
+            SheetAction(
+              icon: Icons.call_split_rounded,
+              label: s.createVariantFor(place.name),
+              onTap: () {
+                final id = ref
+                    .read(appProvider.notifier)
+                    .createVariant(root, place.id);
+                Navigator.of(ctx).pop();
+                showToast(context, s.variantCreated);
+                final created = ref.read(appProvider).taskById(id);
+                if (created != null) showEditTaskSheet(context, ref, created);
+              },
+            ),
+          SheetAction(
+            icon: Icons.visibility_outlined,
+            label: s.openDetails,
+            onTap: () {
+              Navigator.of(ctx).pop();
+              showTaskDetailSheet(context, ref, root);
+            },
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// Collega [task] come variante di un'altra task (per le varianti create a
+/// mano prima che esistessero, anche con nomi diversi: "Pulizie mattina" e
+/// "Pulizie sera").
+Future<void> showLinkVariantSheet(
+  BuildContext context,
+  WidgetRef ref,
+  Task task,
+) {
+  return showAppSheet<void>(context, builder: (ctx) {
+    final c = context.c;
+    final s = context.s;
+    final data = ref.read(appProvider);
+    final mine = data.variantRootId(task);
+    final targets = [
+      for (final g in data.variantGroups())
+        if (data.variantRootId(g.first) != mine &&
+            AppStats.variantEligible(g.first) &&
+            !g.first.archived)
+          g.first,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SheetTitle(s.linkAsVariantTitle, subtitle: s.linkAsVariantBody),
+        const SizedBox(height: 12),
+        if (targets.isEmpty)
+          Text(s.noVariantTargets, style: WayFonts.ui(size: 13, color: c.inkFaint))
+        else
+          for (final t in targets)
+            InkWell(
+              onTap: () {
+                ref.read(appProvider.notifier).linkVariant(task, t);
+                Navigator.of(ctx).pop();
+                showToast(context, s.variantLinked);
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Row(
+                  children: [
+                    Icon(taskIcon(t.iconKey), size: 20, color: c.inkSoft),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(t.name,
+                          style: WayFonts.ui(size: 14, color: c.ink)),
+                    ),
+                    Text('LV${t.level}',
+                        style: WayFonts.mono(size: 11, color: c.inkFaint)),
+                    const SizedBox(width: 10),
+                    Icon(Icons.call_merge_rounded, size: 20, color: c.accent),
+                  ],
+                ),
+              ),
+            ),
+      ],
+    );
+  });
 }
 
 Future<void> showDeleteTaskSheet(
