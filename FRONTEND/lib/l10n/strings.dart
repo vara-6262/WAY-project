@@ -286,12 +286,13 @@ class S {
       'El color indica cuánto bonus activo tenías ese día (descontado el óxido).',
       'La couleur indique le bonus actif ce jour-là (après la rouille).');
   String get legendHabits =>
-      _p('Nessun bonus', 'No bonus', 'Sin bonus', 'Pas de bonus');
+      _p('Bonus fino a +5%', 'Bonus up to +5%', 'Bonus hasta +5%',
+      'Bonus jusqu’à +5 %');
   String get legendHalf =>
-      _p('Bonus +15%', 'Bonus +15%', 'Bonus +15%', 'Bonus +15 %');
+      _p('Bonus +25%', 'Bonus +25%', 'Bonus +25%', 'Bonus +25 %');
   String get legendBonus =>
-      _p('Bonus +30% o più', 'Bonus +30% or more', 'Bonus +30% o más',
-      'Bonus +30 % ou plus');
+      _p('Bonus +50% o più', 'Bonus +50% or more', 'Bonus +50% o más',
+      'Bonus +50 % ou plus');
   String get ringLegendBase =>
       _p('Abitudini fatte', 'Habits done', 'Hábitos hechos', 'Habitudes faites');
 
