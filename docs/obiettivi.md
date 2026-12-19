@@ -376,6 +376,14 @@ task è di **mantenimento** (intatta = pulita, segnalare = ricaduta), mantiene
 campana e ruggine, e la sua chiusura chiude l'obiettivo. Un solo oggetto
 contenitore (l'obiettivo) e un solo motore giornaliero (la task).
 
+**Colore dell'astinenza.** Senza level up il colore non può venire dal
+livello, e la campana (max 3,3 punti) non raggiunge mai la soglia di
+"difficile" della scala punti→livello (LV5 = 4,5). Il colore segue quindi la
+posizione sulla campana, `x·e^(1−x)` con x = streak/τ, divisa in terzi: sotto
+1/3 facile (primi giorni e coda), sotto 2/3 media, sopra difficile (intorno al
+picco della fase critica). Solo visivo: i punti non cambiano
+(`SabusScoring.difficultyOf`). Alternative in 22.
+
 **Dove si ottengono:** dagli obiettivi del catalogo e, per chi ha il premium,
 dall'editor premium (11).
 
@@ -653,6 +661,17 @@ class Goal {
 
 Non specificati qui: temi sbloccabili, acceleratori di restauro, chest (solo
 guadagnabili, mai acquistabili), crediti e scambio di pack/task tra utenti.
+
+Possibili aggiornamenti del colore delle astinenze (9, issue #49):
+
+- **Punteggio adattato a costanza e durata.** Il picco della campana (e quindi
+  i punti) cresce con la costanza e la durata dell'astinenza, ad esempio con i
+  fallimenti passati o la lunghezza della curva (τ) come proxy della
+  difficoltà, così che le astinenze più dure arrivino a 4,5 punti (LV5).
+- **Ritorno al mapping precedente.** Il colore torna a derivare dai punti
+  letti sulla scala dei livelli (`1 + 0,7·LV`) come per le altre task, invece
+  che dai terzi della campana; ha senso solo insieme a un picco che raggiunge
+  la soglia di "difficile".
 
 ---
 
