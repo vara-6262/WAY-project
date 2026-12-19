@@ -1097,19 +1097,22 @@ extension SabusScoring on AppData {
   /// Gravita' di un'occorrenza mancata: 1 per tutte le task, tranne il
   /// mantenimento, dove e' la somma dei pesi dei requisiti violati (piu'
   /// requisiti = piu' ruggine; quelli dei livelli bassi pesano di piu').
-  /// Settimanale: il giorno peggiore della settimana.
+  /// Settimanale: basta UN giorno intatto (logica OR), quindi la settimana
+  /// fallisce solo se tutti i giorni attivi sono infranti, e conta il giorno
+  /// MIGLIORE (quello con la gravita' piu' bassa).
   double missSeverity(Task t, DateTime day) {
     if (t.kind != TaskKind.maintenance) return 1;
     if (t.period == DomainPeriod.weekly) {
       final monday = Dates.mondayOf(day);
-      var worst = 0.0;
+      double? best;
       for (var i = 0; i < 7; i++) {
         final d = Dates.addDays(monday, i);
         if (d.isAfter(day)) break;
+        if (!t.configOn(d).activeOn(d)) continue;
         final s = _dayClauseSeverity(t, d);
-        if (s > worst) worst = s;
+        if (s > 0 && (best == null || s < best)) best = s;
       }
-      return worst > 0 ? worst : 1;
+      return best ?? 1;
     }
     final s = _dayClauseSeverity(t, day);
     return s > 0 ? s : 1;

@@ -389,6 +389,25 @@ void main() {
       expect(rustWith(2), greaterThan(rustWith(4)));
     });
 
+    test('settimanale: conta il giorno migliore (logica OR)', () {
+      final w = mant.copyWith(period: DomainPeriod.weekly);
+      final sunday = Dates.addDays(
+          Dates.mondayOf(Dates.addDays(today, -7)), 6);
+      final log = <String, Map<String, double>>{
+        for (var i = 0; i < 7; i++)
+          Dates.key(Dates.addDays(sunday, -i)): {'m': 7.0},
+      };
+      // Un solo giorno con un solo requisito (nuovo) violato.
+      log[Dates.key(Dates.addDays(sunday, -2))] = {'m': 4.0};
+      final d = buildEmptyData().copyWith(
+        tasks: [w],
+        coreIds: const ['m'],
+        log: log,
+        presentDays: _present(30),
+      );
+      expect(d.missSeverity(w, sunday), 1);
+    });
+
     test('le altre task restano al passo base', () {
       final t = _task('x', sinceDays: 30);
       final d = buildEmptyData().copyWith(
