@@ -1102,6 +1102,71 @@ class S {
       '↑ DÉPOSE ICI POUR RETIRER DU NOYAU');
   String get addShort => _p('Aggiungi', 'Add', 'Añadir', 'Ajouter');
 
+  // --- varianti delle task ---
+  String get variantsCaps =>
+      _p('VARIANTI', 'VARIANTS', 'VARIANTES', 'VARIANTES');
+  String variantHint(String name, int n) => _p(
+      'Hai $n task "$name": uniscile come varianti della stessa abitudine, una per ambiente.',
+      'You have $n "$name" tasks: merge them as variants of the same habit, one per environment.',
+      'Tienes $n tareas "$name": únelas como variantes del mismo hábito, una por entorno.',
+      'Tu as $n tâches « $name » : regroupe-les comme variantes de la même habitude, une par environnement.');
+  String get variantMerge => _p('Unisci come varianti', 'Merge as variants',
+      'Unir como variantes', 'Regrouper en variantes');
+  String get variantKeepApart => _p('Tienile separate', 'Keep them apart',
+      'Mantenerlas separadas', 'Les garder séparées');
+  String get variantsMerged => _p('Varianti unite', 'Variants merged',
+      'Variantes unidas', 'Variantes regroupées');
+  String notInPlace(String name, String place) => _p(
+      '"$name" non è in $place', '"$name" isn\'t in $place',
+      '"$name" no está en $place', '« $name » n\'est pas dans $place');
+  String get notInPlaceBody => _p(
+      'Puoi aggiungerla così com\'è, oppure creare una variante per questo ambiente: stessa abitudine, con orario, nome e livello propri.',
+      'You can add it as it is, or create a variant for this environment: same habit, with its own time, name and level.',
+      'Puedes añadirla tal cual o crear una variante para este entorno: mismo hábito, con horario, nombre y nivel propios.',
+      'Tu peux l\'ajouter telle quelle, ou créer une variante pour cet environnement : même habitude, avec son horaire, son nom et son niveau.');
+  String addToPlace(String place) => _p('Aggiungi a $place', 'Add to $place',
+      'Añadir a $place', 'Ajouter à $place');
+  String addVariantToPlace(String name, int level, String place) => _p(
+      'Aggiungi "$name" (LV$level) a $place',
+      'Add "$name" (LV$level) to $place',
+      'Añadir "$name" (LV$level) a $place',
+      'Ajouter « $name » (LV$level) à $place');
+  String createVariantFor(String place) => _p('Crea una variante per $place',
+      'Create a variant for $place', 'Crear una variante para $place',
+      'Créer une variante pour $place');
+  String get variantCreated => _p(
+      'Variante creata: nome, orario e requisiti si possono sistemare per 12 ore',
+      'Variant created: name, time and requirements can be adjusted for 12 hours',
+      'Variante creada: nombre, horario y requisitos se pueden ajustar durante 12 horas',
+      'Variante créée : nom, horaire et exigences modifiables pendant 12 heures');
+  String addedToPlace(String name, String place) => _p('$name ora è in $place',
+      '$name is now in $place', '$name ahora está en $place',
+      '$name est maintenant dans $place');
+  String get linkAsVariant => _p('Collega come variante di…',
+      'Link as a variant of…', 'Vincular como variante de…',
+      'Lier comme variante de…');
+  String get linkAsVariantTitle => _p('Variante di quale task?',
+      'A variant of which task?', '¿Variante de qué tarea?',
+      'Variante de quelle tâche ?');
+  String get linkAsVariantBody => _p(
+      'Restano task separate, ognuna col suo livello e storico: nella lista Task compaiono insieme.',
+      'They stay separate tasks, each with its own level and history: in the Tasks list they show up together.',
+      'Siguen siendo tareas separadas, cada una con su nivel e historial: en la lista de tareas aparecen juntas.',
+      'Elles restent des tâches distinctes, chacune avec son niveau et son historique : dans la liste des tâches elles apparaissent ensemble.');
+  String get noVariantTargets => _p('Nessun\'altra task da collegare',
+      'No other task to link', 'Ninguna otra tarea para vincular',
+      'Aucune autre tâche à lier');
+  String get unlinkVariant => _p('Separa dalle varianti',
+      'Detach from variants', 'Separar de las variantes',
+      'Détacher des variantes');
+  String get variantLinked => _p('Collegata come variante',
+      'Linked as a variant', 'Vinculada como variante', 'Liée comme variante');
+  String get variantUnlinked => _p('Ora è una task a sé',
+      'Now a task of its own', 'Ahora es una tarea independiente',
+      'C\'est maintenant une tâche à part');
+  String get noPlaceShort => _p('nessun ambiente', 'no environment',
+      'ningún entorno', 'aucun environnement');
+
   // --- sheets (dettaglio task / elimina / criterio / place) ---
   String get inCore =>
       _p('nel nucleo', 'in the core', 'en el núcleo', 'dans le noyau');

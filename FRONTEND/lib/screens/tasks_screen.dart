@@ -8,6 +8,7 @@ import '../models/sabus_scoring.dart';
 import '../sheets/sheets.dart';
 import '../state/providers.dart';
 import '../widgets/common.dart';
+import '../theme/way_theme.dart';
 import '../widgets/task_strip.dart';
 import 'task_wizard.dart';
 
@@ -49,13 +50,15 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                   title: context.s.nothingYet,
                   body: context.s.noTasksBody,
                 ),
-              for (final task in data.tasks)
+              for (final hint in data.variantSuggestions())
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Opacity(
-                    opacity: task.archived ? 0.45 : 1.0,
-                    child: _TaskRow(task: task, inCore: data.isCore(task.id)),
-                  ),
+                  child: _VariantHintCard(group: hint),
+                ),
+              for (final group in data.variantGroups())
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _TaskGroup(group: group),
                 ),
             ],
           ),
@@ -65,21 +68,153 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
   }
 }
 
-/// Riga di una task: tocco = dettaglio, pressione prolungata = opzioni (dove
-/// si mette o toglie anche dalla Core Session, che ora vive negli Ambienti).
-class _TaskRow extends ConsumerWidget {
-  const _TaskRow({required this.task, required this.inCore});
+/// Un'abitudine nella lista: la task (o la sua variante per l'ambiente
+/// attivo, col SUO livello) e, se ha varianti, la fila delle varianti sotto.
+/// Fuori dall'ambiente attivo e' spenta: il tocco propone di aggiungerla qui
+/// o di crearne una variante. Pressione prolungata = opzioni.
+class _TaskGroup extends ConsumerWidget {
+  const _TaskGroup({required this.group});
 
-  final Task task;
-  final bool inCore;
+  final List<Task> group;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final progress = ref.watch(appProvider).upgradeProgress(task);
+    final data = ref.watch(appProvider);
+    final shown = data.variantShown(group);
+    final outside = data.groupOutsidePlace(group);
+    final progress = data.upgradeProgress(shown);
+    final c = context.c;
+    return Opacity(
+      opacity: shown.archived || outside ? 0.45 : 1.0,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          GestureDetector(
+            onTap: () => outside
+                ? showNotInPlaceSheet(context, ref, group)
+                : showTaskDetailSheet(context, ref, shown),
+            onLongPress: () => showTaskContextSheet(context, ref, shown),
+            child: TaskStrip(
+              task: shown,
+              inCore: data.isCore(shown.id),
+              progress: progress,
+            ),
+          ),
+          if (group.length > 1)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 6, 4, 0),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(context.s.variantsCaps,
+                      style: WayFonts.mono(size: 9.5, color: c.inkFaint)),
+                  for (final v in group)
+                    _VariantChip(task: v, selected: v.id == shown.id),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Una variante nella fila: nome, ambienti e livello. Tocco = dettaglio.
+class _VariantChip extends ConsumerWidget {
+  const _VariantChip({required this.task, required this.selected});
+
+  final Task task;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final data = ref.watch(appProvider);
+    final places = data.placesOf(task).map((p) => p.name).toList();
+    final where = places.isEmpty ? context.s.noPlaceShort : places.join(', ');
     return GestureDetector(
       onTap: () => showTaskDetailSheet(context, ref, task),
       onLongPress: () => showTaskContextSheet(context, ref, task),
-      child: TaskStrip(task: task, inCore: inCore, progress: progress),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: selected ? c.accentSoft : c.surface2,
+          border: Border.all(color: selected ? c.accent : c.line),
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Text(
+          '${task.name} · $where · LV${task.level}',
+          style: WayFonts.ui(
+            size: 11.5,
+            weight: selected ? FontWeight.w600 : FontWeight.w400,
+            color: task.archived ? c.inkFaint : c.ink,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Suggerimento per le varianti nate prima di questa funzione: task con lo
+/// stesso nome e la stessa icona, create a mano una per ambiente.
+class _VariantHintCard extends ConsumerWidget {
+  const _VariantHintCard({required this.group});
+
+  final List<Task> group;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final s = context.s;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
+      decoration: BoxDecoration(
+        color: c.surface2,
+        border: Border.all(color: c.accentSoft),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.call_merge_rounded, size: 18, color: c.accent),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  s.variantHint(group.first.name, group.length),
+                  style: WayFonts.ui(size: 12.5, color: c.ink, height: 1.3),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: GhostButton(
+                  label: s.variantKeepApart,
+                  onPressed: () => ref
+                      .read(appProvider.notifier)
+                      .dismissVariantHint(AppStats.variantHintKey(group.first)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: PrimaryButton(
+                  label: s.variantMerge,
+                  onPressed: () {
+                    ref.read(appProvider.notifier).mergeVariants(group);
+                    showToast(context, s.variantsMerged);
+                  },
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

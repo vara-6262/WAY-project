@@ -742,7 +742,9 @@ class AppController extends Notifier<AppData> {
 
   void deleteTask(String taskId) => _write(
         state.copyWith(
-          tasks: state.tasks.where((t) => t.id != taskId).toList(),
+          tasks: _promoteVariants(taskId)
+              .where((t) => t.id != taskId)
+              .toList(),
           coreIds: state.coreIds.where((id) => id != taskId).toList(),
           places: [
             for (final p in state.places)
@@ -750,6 +752,107 @@ class AppController extends Notifier<AppData> {
           ],
         ),
       );
+
+  // --- Varianti -------------------------------------------------------------
+
+  /// Le task con [removedId] tolta dal ruolo di principale: se aveva varianti,
+  /// la prima diventa la nuova principale e le altre la seguono. Cosi'
+  /// eliminare la principale non scioglie il gruppo.
+  List<Task> _promoteVariants(String removedId) {
+    final heirs = [
+      for (final t in state.tasks)
+        if (t.variantOf == removedId && t.id != removedId) t,
+    ];
+    if (heirs.isEmpty) return state.tasks;
+    final heir = heirs.first.id;
+    return [
+      for (final t in state.tasks)
+        if (t.id == heir)
+          t.copyWith(clearVariant: true)
+        else if (t.variantOf == removedId)
+          t.copyWith(variantOf: heir)
+        else
+          t,
+    ];
+  }
+
+  /// Crea una variante di [source] per l'ambiente [placeId] e la mette li'.
+  /// Parte dal livello 0 con la configurazione del livello 0 di [source]
+  /// (stesso albero di level up, percorso da capo: l'ambiente nuovo e' una
+  /// costanza nuova). Nome, orario e requisiti si correggono nelle 12 ore
+  /// di modifica, come per ogni task appena nata. Ritorna l'id creato.
+  String createVariant(Task source, String placeId) {
+    final root = state.variantRootId(source);
+    final base = source.levelHistory.isEmpty
+        ? source
+        : source.restoredFrom(source.levelHistory.first);
+    final trigger = base.triggerId != null && state.taskById(base.triggerId!) != null
+        ? base.triggerId
+        : null;
+    final variant = Task(
+      id: newId(),
+      name: base.name,
+      iconKey: base.iconKey,
+      description: base.description,
+      days: [...base.days],
+      criteria: [
+        for (var i = 0; i < base.criteria.length; i++)
+          Criterion(
+              id: 'c${DateTime.now().microsecondsSinceEpoch}_$i',
+              text: base.criteria[i].text),
+      ],
+      kind: base.kind,
+      reward: base.reward,
+      target: base.target,
+      startMin: base.startMin,
+      endMin: base.endMin,
+      period: base.period,
+      tau: base.tau,
+      level: 0,
+      triggerId: trigger,
+      windowMinutes: base.windowMinutes,
+      variantOf: root,
+    );
+    addTask(variant);
+    addTaskToPlace(placeId, variant.id, alsoTrigger: trigger);
+    return variant.id;
+  }
+
+  /// Lega [task] (e le sue eventuali varianti) come variante di [main]: per
+  /// le task create prima delle varianti, una per ambiente.
+  void linkVariant(Task task, Task main) {
+    final root = state.variantRootId(main);
+    final moving = state.variantRootId(task);
+    if (moving == root) return;
+    _write(state.copyWith(tasks: [
+      for (final t in state.tasks)
+        if (t.id == moving || t.variantOf == moving)
+          t.copyWith(variantOf: root)
+        else
+          t,
+    ]));
+  }
+
+  /// Scioglie [task] dal suo gruppo: torna una task a se'. Se era la
+  /// principale, la prima variante prende il suo posto.
+  void unlinkVariant(Task task) {
+    final promoted = _promoteVariants(task.id);
+    _write(state.copyWith(tasks: [
+      for (final t in promoted)
+        if (t.id == task.id) t.copyWith(clearVariant: true) else t,
+    ]));
+  }
+
+  /// Unisce un suggerimento (task gemelle): la prima diventa la principale.
+  void mergeVariants(List<Task> group) {
+    if (group.length < 2) return;
+    for (final t in group.skip(1)) {
+      linkVariant(state.taskById(t.id)!, state.taskById(group.first.id)!);
+    }
+  }
+
+  void dismissVariantHint(String key) => _write(state.copyWith(
+      variantHintsDismissed: {...state.variantHintsDismissed, key}));
 
   // --- Core Session ---------------------------------------------------------
 

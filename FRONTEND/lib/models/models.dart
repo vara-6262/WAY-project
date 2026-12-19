@@ -132,7 +132,17 @@ class Task {
     this.companionOf,
     this.companionLevel = 0,
     this.boost = TaskBoost.none,
+    this.variantOf,
   });
+
+  /// Variante: id della task principale di cui questa e' una variante (stessa
+  /// abitudine, pensata per un altro ambiente: es. "Pulizie" di casa e
+  /// dell'ufficio). Ogni variante resta una task a se' (livello, ruggine,
+  /// storico propri); il legame serve solo a mostrarle insieme nella lista
+  /// Task. null = task principale o task senza varianti.
+  final String? variantOf;
+
+  bool get isVariant => variantOf != null;
 
   /// Meccanica speciale (task boostata), vedi [TaskBoost].
   final TaskBoost boost;
@@ -299,6 +309,8 @@ class Task {
     int? companionLevel,
     bool clearCompanion = false,
     TaskBoost? boost,
+    String? variantOf,
+    bool clearVariant = false,
   }) {
     return Task(
       id: id,
@@ -338,6 +350,7 @@ class Task {
       companionLevel:
           clearCompanion ? 0 : (companionLevel ?? this.companionLevel),
       boost: boost ?? this.boost,
+      variantOf: clearVariant ? null : (variantOf ?? this.variantOf),
     );
   }
 
@@ -375,6 +388,7 @@ class Task {
         'companionOf': companionOf,
         'companionLevel': companionLevel,
         if (boost != TaskBoost.none) 'boost': boost.name,
+        if (variantOf != null) 'variantOf': variantOf,
       };
 
   factory Task.fromJson(Map<String, dynamic> j) => Task(
@@ -442,6 +456,7 @@ class Task {
           (b) => b.name == j['boost'],
           orElse: () => TaskBoost.none,
         ),
+        variantOf: j['variantOf'] as String?,
       );
 
   // --- Storico livelli ------------------------------------------------------
