@@ -656,20 +656,26 @@ extension SabusScoring on AppData {
   double sabusMult(Task t) => 1 + _levelK * t.level; // livello 0 = base
 
   /// Difficolta' mostrata (colore e badge). Per le task normali viene dal
-  /// livello. L'astinenza non sale di livello: il suo valore lo da' la
-  /// campana, quindi il colore segue i punti che oggi paga stare puliti,
-  /// letti sulla stessa scala dei livelli (il livello il cui valore
-  /// 1 + 0.7*LV e' raggiunto da quei punti).
+  /// livello. L'astinenza non sale di livello: il colore segue la posizione
+  /// sulla sua campana (quanto e' vicina al picco della fase critica), divisa
+  /// in terzi: facile all'inizio e in coda, media in salita e in discesa,
+  /// difficile intorno al picco (n ~ tau). I punti non cambiano.
   Difficulty difficultyOf(Task t) {
     if (t.kind != TaskKind.abstinence) return t.difficulty;
-    return difficultyForLevel(levelForPoints(expectedAtTarget(t)));
+    return difficultyForBellShare(bellShare(derivedStreak(t), t.tau));
   }
 
-  /// Livello equivalente a [points] sulla scala del moltiplicatore di livello:
-  /// il livello piu' alto il cui valore base non supera [points].
-  static int levelForPoints(double points) {
-    final lv = ((points - 1) / _levelK + 1e-9).floor();
-    return lv < 0 ? 0 : lv;
+  /// Posizione sulla campana dell'astinenza [0,1]: 0 al pavimento, 1 al picco.
+  static double bellShare(int n, int tau) {
+    final x = tau <= 0 ? 0.0 : n / tau;
+    return x * math.exp(1 - x);
+  }
+
+  /// Terzi della campana: sotto 1/3 facile, sotto 2/3 media, poi difficile.
+  static Difficulty difficultyForBellShare(double share) {
+    if (share < 1 / 3) return Difficulty.easy;
+    if (share < 2 / 3) return Difficulty.media;
+    return Difficulty.hard;
   }
 
   /// La task esiste in [day]? Prima di createdOn non conta e non da' punti.

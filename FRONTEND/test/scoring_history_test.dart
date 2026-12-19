@@ -379,20 +379,22 @@ void main() {
           presentDays: _present(120),
         );
 
-    test('livello equivalente ai punti', () {
-      expect(SabusScoring.levelForPoints(0.3), 0);
-      expect(SabusScoring.levelForPoints(1.0), 0);
-      expect(SabusScoring.levelForPoints(1.7), 1);
-      expect(SabusScoring.levelForPoints(2.4), 2);
-      expect(SabusScoring.levelForPoints(4.5), 5);
+    test('terzi della campana', () {
+      expect(SabusScoring.bellShare(0, 14), 0);
+      expect(SabusScoring.bellShare(14, 14), closeTo(1, 1e-9));
+      expect(SabusScoring.difficultyForBellShare(0.2), Difficulty.easy);
+      expect(SabusScoring.difficultyForBellShare(0.5), Difficulty.media);
+      expect(SabusScoring.difficultyForBellShare(0.9), Difficulty.hard);
     });
 
-    test('il colore segue la campana: facile, media al picco, poi facile',
+    test('il colore segue la campana: facile, media, difficile al picco',
         () {
       final start = abs(0);
       expect(data(start).difficultyOf(start), Difficulty.easy);
+      final rising = abs(2);
+      expect(data(rising).difficultyOf(rising), Difficulty.media);
       final peak = abs(14);
-      expect(data(peak).difficultyOf(peak), Difficulty.media);
+      expect(data(peak).difficultyOf(peak), Difficulty.hard);
       final late = abs(80);
       expect(data(late).difficultyOf(late), Difficulty.easy);
     });
